@@ -60,7 +60,7 @@ dimensions:
       - key supplier
   - name: Supplier Ingredient
     expr: COALESCE(supplier.ingredient, 'Unknown')
-    comment: "The single ingredient the supplier provides; 'Unknown' when no supplier is on file. Not linked to the products sold."
+    comment: "The single ingredient the supplier provides; 'Unknown' when no supplier is on file. Not linked to the products sold. Values are stored in lowercase (for example 'almonds', 'cane sugar', 'cocoa butter'); filter with = on the lowercase value, so 'Almonds' means = 'almonds'."
     synonyms:
       - ingredient
   - name: Supplier Continent

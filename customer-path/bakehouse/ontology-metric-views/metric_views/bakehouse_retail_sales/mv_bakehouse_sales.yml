@@ -76,7 +76,7 @@ dimensions:
       - store id
   - name: Franchise Name
     expr: franchise.name
-    comment: "Franchise store name. Not unique: Sugar Rush and Sweet Temptations each name two stores."
+    comment: "Franchise store name. Not unique: Sugar Rush and Sweet Temptations each name two stores. Never use it to order or break ties when ranking stores: two stores share a name; ORDER BY the measure, then Franchise ID."
     synonyms:
       - store
       - store name

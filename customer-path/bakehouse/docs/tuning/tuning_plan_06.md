@@ -1,5 +1,7 @@
 # Tuning Plan 06 - Bakehouse Retail Sales Agent
 
+**Applied by iteration 6** (session 17, build run 409860738864401; eval run `01f1eb2222531e67a0911aed0bf5a2a7`): tuning 135/146 (92.5%, +1.4 pp), holdout 36/41. Both actions fixed their target question; b-045 regressed (not caused by a plan 06 field, see `iterations/06.md`). Asymptote not reached, `exhausted=True`.
+
 * Source: iteration 5, Genie eval run `01f1eb1ac8b81eafb4ed2a621d77348a`, started 2026-11-28T10:59:29Z (build run 409860738864401, session 16). See `docs/tuning/iterations/05.md`.
 * Current: tuning 133/146 (91.1%; best 135/146 in iteration 4), holdout 36/41 (87.8%, numbers only; best 37/41 in iteration 3). `benchmark.asymptote`: not reached (5 plans; last deltas +1.37, -1.37 pp; holdout gap 2.4 pp > 2.0 pp tolerance; `exhausted=False`, one plan left before `MAX_FIX_ITERATIONS` = 6).
 * Scope of triage: the **13 tuning-split failures only**. No holdout question is listed or cited.
@@ -22,13 +24,13 @@ R1 raised holdout from 34 to 36 of 41 and regressed x-047. Keep R1 (the G1 text)
 
 | # | Ladder step | Category | Question ids | Change | Expected effect | Status | Outcome |
 |---|---|---|---|---|---|---|---|
-| S16 | 1 (comment) | Ambiguity | x-047 | `Franchise Name` comment: append "Never use it to order or break ties when ranking stores: two stores share a name; ORDER BY the measure, then Franchise ID." | x-047 tie broken by Franchise ID; x-004 unchanged | planned | |
+| S16 | 1 (comment) | Ambiguity | x-047 | `Franchise Name` comment: append "Never use it to order or break ties when ranking stores: two stores share a name; ORDER BY the measure, then Franchise ID." | x-047 tie broken by Franchise ID; x-004 unchanged | applied | x-047 fixed; x-004 stays fixed; registered run 603057752537246 |
 
 ### mv_bakehouse_supplier_coverage
 
 | # | Ladder step | Category | Question ids | Change | Expected effect | Status | Outcome |
 |---|---|---|---|---|---|---|---|
-| C11 | 1 (comment) | Filter / edge | b-044 | `Supplier Ingredient` comment: append "Values are stored in lowercase (for example 'almonds', 'cane sugar', 'cocoa butter'); filter with = on the lowercase value, so 'Almonds' means = 'almonds'." | b-044 returns 1 store | planned | |
+| C11 | 1 (comment) | Filter / edge | b-044 | `Supplier Ingredient` comment: append "Values are stored in lowercase (for example 'almonds', 'cane sugar', 'cocoa butter'); filter with = on the lowercase value, so 'Almonds' means = 'almonds'." | b-044 returns 1 store | applied | b-044 fixed; registered run 603057752537246 |
 
 ### Agent (bakehouse_retail_sales_agent)
 

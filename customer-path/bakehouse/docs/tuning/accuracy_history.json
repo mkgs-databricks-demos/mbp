@@ -315,5 +315,37 @@
       "correct": 133,
       "n": 146
     }
+  },
+  {
+    "changes": [
+      {
+        "id": "S16",
+        "plan": "tuning_plan_06",
+        "status": "applied",
+        "step": 1,
+        "view": "mv_bakehouse_sales"
+      },
+      {
+        "id": "C11",
+        "plan": "tuning_plan_06",
+        "status": "applied",
+        "step": 1,
+        "view": "mv_bakehouse_supplier_coverage"
+      }
+    ],
+    "eval_run_id": "01f1eb2222531e67a0911aed0bf5a2a7",
+    "holdout": {
+      "accuracy": 0.8780487804878049,
+      "correct": 36,
+      "n": 41
+    },
+    "iteration": 6,
+    "label": "tuning_plan_06",
+    "started_at": "2026-11-28T11:52:06+00:00",
+    "tuning": {
+      "accuracy": 0.9246575342465754,
+      "correct": 135,
+      "n": 146
+    }
   }
 ]
