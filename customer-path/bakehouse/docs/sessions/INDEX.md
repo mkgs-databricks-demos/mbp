@@ -4,6 +4,7 @@ Genie build session summaries, newest first.
 
 | Date | Wave | Session | Title | Mode | Status | Summary |
 |---|---|---|---|---|---|---|
+| 2026-11-29 | 14 | 18 | Independent Report Simulation (4 personas x 10 turns, one Genie conversation each; overall 36/40 90.0%, target 80% met; 40/40 ground-truth statements SUCCEEDED; no docs/tuning/ or agent instructions read) | edit | pass | [2026-11-29_w14-18-report-simulation.md](2026-11-29_w14-18-report-simulation.md) |
 | 2026-11-28 | 13 | 17 | Tuning Iteration 6 (Conditional) & Tuning Summary (tuning 135/146 92.5%, holdout 36/41 87.8%; 2 metric view comments, asymptote not reached, exhausted after 6 plans; owner accepted tuning result) | edit | pass | [2026-11-28_w13-17-tuning-iteration-6.md](2026-11-28_w13-17-tuning-iteration-6.md) |
 | 2026-11-28 | 12 | 16 | Tuning Iteration 5 (Conditional, MV-First) (tuning 133/146 91.1%, holdout 36/41 87.8%; 1 metric view comment change + agent G1 text restored, plan 06 written) | edit | pass | [2026-11-28_w12-16-tuning-iteration-5.md](2026-11-28_w12-16-tuning-iteration-5.md) |
 | 2026-11-28 | 11 | 15 | Tuning Iteration 4 (Conditional, MV-First) (tuning 135/146 92.5%, holdout 34/41 82.9%; 2 metric views + 1 agent instruction partial revert, plan 05 written) | edit | pass | [2026-11-28_w11-15-tuning-iteration-4.md](2026-11-28_w11-15-tuning-iteration-4.md) |
