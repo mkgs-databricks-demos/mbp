@@ -252,6 +252,15 @@ def test_generate_manifest_sets_metric_view_list():
     assert 'taskValues.set(key="metric_view_list"' in body
 
 
+@pytest.mark.parametrize("bundle", [TEMPLATE, TEMPLATE.parents[1] / "examples" / "tpch" / "ontology-metric-views"])
+def test_register_single_mv_sets_no_task_values(bundle):
+    """register_single_mv runs inside a for_each iteration, where Jobs rejects taskValues.set."""
+    nb = json.loads((bundle / "notebooks" / "register_single_mv.ipynb").read_text())
+    body = "\n".join(_src(c) for c in nb["cells"] if c["cell_type"] == "code")
+    assert "taskValues.set(" not in body
+    assert "dbutils.notebook.exit(" in body
+
+
 def test_vendored_loader_imports_sdk(tmp_path):
     """The notebooks' load_sdk cell works against a vendored copy of src/genie_ontology_modeled_knowledge_sdk."""
     import shutil
