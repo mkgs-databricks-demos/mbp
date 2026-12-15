@@ -1,0 +1,69 @@
+# 2026-12-15: Build-2 Deploy and Devin Hand-off
+
+## Goal
+Owner prerequisites P2-1 and P2-2 for build 2 (waves 2-0..2-19, sessions 46-83), then hand the build to Devin as the external monitor at level 4.
+
+## State checked before starting
+* The mbp Git folder is on `mg-genie-ontology-build-2-plan` and contains main (`bd12c05`). No run of the build job was active.
+* The branch head was `abe7e3b` ("ensure not stray files"), one commit after `20853af`. It commits the SDK `pyproject.toml`, `uv.lock` and the Start Session notebook. **Owner decision: keep it** (session 46 owns `pyproject.toml`).
+* mkgs-devin (`72bab3e9-303d-4443-b43e-9eaab474d8bb`) has `CAN_MANAGE_RUN` on the build and setup jobs.
+
+## Decisions (owner)
+* `build_root`: **option A**, a dedicated Git folder `/Workspace/Users/matthew.giglia@databricks.com/builds/mbp-genie-ontology-build-2` (repo id `3592947509478795`) on the build branch. The mbp folder stays on the build branch because the jobs run the framework notebooks from it.
+* Skills schema: reuse `hls_fde_dev.dev_matthew_giglia_build_waves` (`create_skills_schema` false).
+* `max_repairs`: 16.
+* Slack: not used. The Devin `slack-remote` MCP is installed but has no OAuth token, so escalations go to the Devin session chat only.
+
+## P2-2: local inputs (gitignored, build folder only)
+* `.local/build-2.json`: `pages_domain_id` = `domains/d3e01d7d-3bd8-4049-80f2-a4f9a1ffc8c3` (the build-1 value), `bi_import_sample` = `"skipped"`.
+* Copied from the mbp folder, unchanged (identical by `diff`):
+  * `examples/tpch/ontology-genie-agents/.databricks/bundle/dev/variable-overrides.json`
+  * `examples/tpch/ontology-metric-views/.databricks/bundle/dev/variable-overrides.json`
+
+## P2-1: vars file and deploy
+Vars file `~/genie-build-waves-instances/genie-ontology-sdk.vars.json` (outside the repo):
+
+| Key | Old | New |
+|---|---|---|
+| `build_branch` | `mg-genie-ontology-build-1-plan` | `mg-genie-ontology-build-2-plan` |
+| `build_root` | `.../mbp/genie-ontology-modeled-knowledge-sdk` | `.../builds/mbp-genie-ontology-build-2/genie-ontology-modeled-knowledge-sdk` |
+| `manifest_path` | `.../mbp/genie-ontology-modeled-knowledge-sdk/docs/plans/waves.json` | `.../builds/mbp-genie-ontology-build-2/genie-ontology-modeled-knowledge-sdk/docs/plans/waves.json` |
+
+The other keys did not change.
+
+The owner deployed from the web terminal with `scripts/deploy_instance.py --target dev --vars <vars file>`:
+* `--check-only` and the plain deploy both stopped with `INSTANCE_GUARD_FAILED: 2 problem(s)`: the build job's `manifest_path` default and its latest run `676339419812400` still used the mbp manifest. This is expected, because the manifest path changed on purpose.
+* With `--force`: `Resources: 0 created, 3 changed, 0 deleted, 2 unchanged`, `Post-deploy checks passed`. Deployed job ids: build `419885870201924`, setup `408923363752593`, smoke `280812597496325` (no change).
+
+## Setup
+Setup run `1106898249268925` (`force=true`, `run_smoke=false`): SUCCESS.
+* `SETUP_SYNC_UP_TO_DATE: mg-genie-ontology-build-2-plan at abe7e3b8b79f` (git folder = the new build folder, branch source = manifest).
+* Patched: build 181 tasks, smoke 3.
+* Build job defaults: `branch` = `mg-genie-ontology-build-2-plan`; `build_root` and `manifest_path` point to the new build folder.
+* `monitor_authorization_grants`: kept none, dropped 5. These are the build-0 grants for sessions 12, 15 and 16 ("not a runnable session", because those waves are archived). No warnings in the output.
+* The UC skill `/Skills/hls_fde_dev/dev_matthew_giglia_build_waves/genie_build_monitor/SKILL.md` contains `## 0. Start of a session`. mkgs-devin still has `CAN_MANAGE_RUN` on the build job after the deploy.
+
+## Devin hand-off
+* Session `devin-c516777200654da3a3aa898fbae3b204` (https://databricks-fde.devinenterprise.com/sessions/c516777200654da3a3aa898fbae3b204). The brief had level 4, `max_repairs` 16 and the planned stops P2-3, P2-4 and P2-5.
+* First message: **"Level 4 requested, level 4 in effect (pending skill load)."** Identity was confirmed as mkgs-devin. The push dry-run went through `GH_TOKEN_MKGS` (`Everything up-to-date`); the Devin git proxy returned 403, as in builds 0 and 1.
+* The UC skill read failed: `databricks fs cat` returned `Error: file does not exist`. Devin says it got the same error with the profile scopes `jobs,workspace` and with `jobs,workspace,files`. As the brief says, Devin stopped. **Cause not confirmed.** The likely cause is that the OAuth secret was not issued with `files`, so adding the scope in the profile does not help. The alternative is that mkgs-devin is missing its UC read grants on the skill. Check both before build 3.
+* **Owner decision: option 1.** Devin loads the skill from its repo checkout instead. I verified that the UC copy and `origin/mg-genie-ontology-build-2-plan:genie-build-waves/src/skills/genie-build-monitor/SKILL.md` are the same: sha256 `ccf84fc9...fedc1`, 27011 bytes, git blob `907969aa`. Devin confirmed the blob. **To do:** find the cause (secret scopes, or the grants USE CATALOG / USE SCHEMA / READ VOLUME on the skill for mkgs-devin), then fix it at the next secret rotation and start a new session.
+* Build run **`173649657388773`** was started by Devin with the job defaults (I checked that its `job_parameters` match the defaults).
+
+## P2-3 cleared early (owner decision)
+* The owner deferred the sub-agent dogfood to a later build. During run `173649657388773` (in wave 2-0), `.local/build-2.json` was given `"subagent_probe": "unavailable"`, which meets wave 2-3's `done_when`, so the build does not stop for P2-3.
+* Expected effects: session 55 records the sub-agent questions as "not checked"; B32 `apply` stays blocked; the plan-57 probe returns `unknown` and the router mode stays `suggest`. Wave 2-8's `router_plan` gate uses mocked tests and is unaffected. Devin was told.
+* Later: attach `scratch_b17_child` to `scratch_b17_parent`, set `attached`, and rerun the B17 sub-agent checks before routers move to `apply`.
+* P2-4 and P2-5 are unchanged. Devin reports when wave 2-2 passes, so the owner can run the P2-4 binds while wave 2-3 runs.
+
+## Wave 2-0 failure and owner fixes
+Run `173649657388773` failed in wave 2-0 at 08:12 UTC (waves 2-1..2-19 excluded). Session 47 passed (commit `9c655dd`). Session 46 was `blocked`, and its 25 changed files stay uncommitted in the build folder. Devin escalated with 0 of 16 repairs used.
+* **Missing root overrides (Genie Code's miss in P2-2).** Only the two TPC-H override files had been copied. The SDK root `.databricks/bundle/dev/variable-overrides.json` was missing from the build folder, so `validate_bundles: . --target dev` failed (`warehouse_id` unset). `templates/ontology-genie-agents/.databricks/bundle/dev/variable-overrides.json` was also missing. Both were copied unchanged from the mbp folder (identical by `cmp`, gitignored).
+* **Lint on 3 unowned test files.** Session 46 extends lint to the whole repo. `tests/test_run_kit.py` (B007), `tests/test_skills_publish.py` (E501 x2, format) and `tests/test_setup_project.py` (format) failed, and no wave 2-0 session owns them. This is the accepted unowned-test warning for session 46. Fixed as session 46's requests asked: rename `w` to `_w` and apply `ruff format` (ruff 0.17.7, session 46's `pyproject.toml`). Checked on a copy of the build folder with session 46's changes: `ruff check .` all passed, `ruff format --check .` 89 files formatted, the 3 test files 69 passed / 2 skipped.
+* **Monitor read access.** mkgs-devin now has `CAN_READ` on the build Git folder (repo `3592947509478795`), so it can read `.build-status`.
+* **Next run.** Fresh run from `w2-0_sync` (Devin's option 1): session 46 runs again on top of its uncommitted changes.
+* **Lesson.** For a dedicated build folder, copy every gitignored input (`git ls-files --others --ignored` filtered to `variable-overrides.json` and `.local/`), not only the files the plans name.
+
+## Files
+* This summary, `docs/sessions/INDEX.md`, `tests/test_run_kit.py`, `tests/test_skills_publish.py`, `tests/test_setup_project.py`. Committed while no build run was active, after a pull.
+* Outside the repo: the vars file. In the build folder (gitignored): `.local/build-2.json` and four `variable-overrides.json` copies (SDK root, `templates/ontology-genie-agents`, two TPC-H bundles).

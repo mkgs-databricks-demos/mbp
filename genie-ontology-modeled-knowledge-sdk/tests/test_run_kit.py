@@ -113,7 +113,7 @@ def _structural_problems(m: dict) -> list[str]:
     }:
         problems.append("authorization_policy.monitor_may_authorize incomplete")
     sessions = [(w, s) for w in m.get("waves") or [] for s in w.get("sessions") or []]
-    for w, s in sessions:
+    for _w, s in sessions:
         auths = s.get("authorizations") or []
         sid = s.get("session_id")
         if s.get("allow_deploy"):

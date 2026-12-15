@@ -23,13 +23,22 @@ NB = Path(__file__).resolve().parents[1] / "notebooks"
 class SetupFakeWorkspace(FakeWorkspaceClient):
     """Adds grants, warehouses, Git folders, skills and Pages to the shared fake."""
 
-    def __init__(self, *, privileges=None, warehouses=None, repos=None, skills=None, grants_error=False,
-                 principals=None, **kw):
+    def __init__(
+        self, *, privileges=None, warehouses=None, repos=None, skills=None, grants_error=False, principals=None, **kw
+    ):
         super().__init__(**kw)
         # name -> "user" | "Group" (account) | "WorkspaceGroup" | "service_principal"
-        known = principals if principals is not None else {
-            "readers-acct": "Group", "curators-acct": "Group", "admins": "WorkspaceGroup",
-            USER: "user", SPN_APP_ID: "service_principal"}
+        known = (
+            principals
+            if principals is not None
+            else {
+                "readers-acct": "Group",
+                "curators-acct": "Group",
+                "admins": "WorkspaceGroup",
+                USER: "user",
+                SPN_APP_ID: "service_principal",
+            }
+        )
         self._privs = privileges or {}  # (type, full_name) -> set of privileges
         self._grants_error = grants_error
         whs = warehouses if warehouses is not None else {"wh1": "RUNNING"}
@@ -76,7 +85,7 @@ class SetupFakeWorkspace(FakeWorkspaceClient):
 
         class _Api:
             def do(self, method, path, query=None):
-                if 'domains/missing' in str(query):
+                if "domains/missing" in str(query):
                     raise FakeNotFound("domain not found")
                 return {"pages": []}
 
@@ -87,6 +96,7 @@ class SetupFakeWorkspace(FakeWorkspaceClient):
                 if kind is None or not kind_ok(kind):
                     return []
                 return [SimpleNamespace(meta=SimpleNamespace(resource_type=kind))]
+
             return SimpleNamespace(list=_list)
 
         self.service_principals = _lister(lambda k: k == "service_principal")
@@ -189,13 +199,18 @@ def test_setup_sdk_prod_defaults_to_bundle_readers(tmp_path):
 
 
 def test_setup_sdk_readers_become_grant_lists(tmp_path):
-    inputs = {"catalog": "cat_a", "warehouse_id": "wh1", "user_name": USER,
-              "readers": f"{USER}, readers-acct, {SPN_APP_ID}"}
+    inputs = {
+        "catalog": "cat_a",
+        "warehouse_id": "wh1",
+        "user_name": USER,
+        "readers": f"{USER}, readers-acct, {SPN_APP_ID}",
+    }
     res = sp.setup_sdk(_ws(), tmp_path, inputs)
     assert res.ok, res.to_dict()
     data = _read(tmp_path / ".databricks/bundle/dev/variable-overrides.json")
-    assert data["sdk_schema_grants"] == [{"principal": p, "privileges": ["USE_SCHEMA"]}
-                                         for p in (USER, "readers-acct", SPN_APP_ID)]
+    assert data["sdk_schema_grants"] == [
+        {"principal": p, "privileges": ["USE_SCHEMA"]} for p in (USER, "readers-acct", SPN_APP_ID)
+    ]
     assert data["sdk_volume_grants"][2] == {"principal": SPN_APP_ID, "privileges": ["READ_VOLUME"]}
 
 
@@ -219,26 +234,37 @@ def test_principal_helpers():
         {"level": "CAN_EDIT", "group_name": "curators-acct"},
     ]
     checks = {c.name: c.status for c in sp.check_principals(_ws(), ["account users", "nobody-group", SPN_APP_ID])}
-    assert checks == {"principal:account users": sp.PASS, "principal:nobody-group": sp.ACTION,
-                      f"principal:{SPN_APP_ID}": sp.PASS}
+    assert checks == {
+        "principal:account users": sp.PASS,
+        "principal:nobody-group": sp.ACTION,
+        f"principal:{SPN_APP_ID}": sp.PASS,
+    }
 
 
 def test_setup_sdk_existing_schema_mode(tmp_path):
     ws = _ws(data={"cat_a": {"shared": []}}, privileges={("schema", "cat_a.shared"): {"CREATE_VOLUME"}})
-    inputs = {"catalog": "cat_a", "schema": "shared", "schema_mode": "existing", "warehouse_id": "wh1",
-              "readers": ["readers-acct"], "user_name": USER}
+    inputs = {
+        "catalog": "cat_a",
+        "schema": "shared",
+        "schema_mode": "existing",
+        "warehouse_id": "wh1",
+        "readers": ["readers-acct"],
+        "user_name": USER,
+    }
     res = sp.setup_sdk(ws, tmp_path, inputs)
     assert res.ok, res.to_dict()
     assert res.target == "prod_existing_schema"
     assert _read(tmp_path / ".databricks/bundle/prod_existing_schema/variable-overrides.json") == {
-        "sdk_catalog": "cat_a", "sdk_schema": "shared", "warehouse_id": "wh1",
+        "sdk_catalog": "cat_a",
+        "sdk_schema": "shared",
+        "warehouse_id": "wh1",
         "sdk_schema_grants": [{"principal": "readers-acct", "privileges": ["USE_SCHEMA"]}],
-        "sdk_volume_grants": [{"principal": "readers-acct", "privileges": ["READ_VOLUME"]}]}
+        "sdk_volume_grants": [{"principal": "readers-acct", "privileges": ["READ_VOLUME"]}],
+    }
 
 
 def test_setup_sdk_existing_schema_missing(tmp_path):
-    inputs = {"catalog": "cat_a", "schema": "nope", "schema_mode": "existing", "warehouse_id": "wh1",
-              "user_name": USER}
+    inputs = {"catalog": "cat_a", "schema": "nope", "schema_mode": "existing", "warehouse_id": "wh1", "user_name": USER}
     res = sp.setup_sdk(_ws(), tmp_path, inputs)
     assert not res.ok and res.overrides is None
     assert not (tmp_path / ".databricks").exists()
@@ -260,8 +286,9 @@ def test_setup_sdk_refuses_without_create_schema(tmp_path):
 
 
 def test_setup_sdk_mode_target_mismatch(tmp_path):
-    res = sp.setup_sdk(_ws(), tmp_path, {"catalog": "cat_a", "warehouse_id": "wh1", "schema_mode": "existing",
-                                          "target": "dev"})
+    res = sp.setup_sdk(
+        _ws(), tmp_path, {"catalog": "cat_a", "warehouse_id": "wh1", "schema_mode": "existing", "target": "dev"}
+    )
     assert not res.ok and "does not fit" in res.checks[0].detail
 
 
@@ -294,8 +321,9 @@ def test_write_overrides_both_files_match(tmp_path):
     assert mv["warehouse_id"] == ag["warehouse_id"] == "wh1"
     assert mv["sdk_volume_path"] == SDK_VOLUME and mv["sdk_version"] == "0.1.0"
     assert (mv["source_catalog"], mv["source_schema"]) == ("samples", "tpch")
-    assert mv["schema_grants"] == [{"principal": p, "privileges": ["USE_SCHEMA", "SELECT"]}
-                                   for p in ("readers-acct", SPN_APP_ID)]
+    assert mv["schema_grants"] == [
+        {"principal": p, "privileges": ["USE_SCHEMA", "SELECT"]} for p in ("readers-acct", SPN_APP_ID)
+    ]
     assert ag["agent_permissions"] == [
         {"level": "CAN_RUN", "group_name": "readers-acct"},
         {"level": "CAN_RUN", "service_principal_name": SPN_APP_ID},
@@ -364,8 +392,14 @@ def test_write_overrides_requires_inputs(tmp_path):
 def test_missing_project_inputs():
     empty = {"project_dir": "", "catalog": "", "schema_name": "", "warehouse_id": ""}
     assert set(sp.missing_project_inputs(empty)) >= {
-        "project_dir", "catalog", "schema_name", "warehouse_id", "user_name",
-        "sdk_volume_path", "sdk_version"}
+        "project_dir",
+        "catalog",
+        "schema_name",
+        "warehouse_id",
+        "user_name",
+        "sdk_volume_path",
+        "sdk_version",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -395,8 +429,13 @@ def test_project_commands_and_checklist(tmp_path):
     assert any("deploy_instance.py --target dev --vars /tmp/v.json" in c for c in cmds)
     assert all("PYTHONPATH" not in c for c in cmds)
     overrides = sp.write_overrides(inputs["project_dir"], inputs)
-    text = sp.checklist({"checks": [sp.Check("catalog", sp.PASS, "ok"), sp.Check("skills", sp.ACTION, "publish")],
-                         "overrides": overrides, "commands": cmds})
+    text = sp.checklist(
+        {
+            "checks": [sp.Check("catalog", sp.PASS, "ok"), sp.Check("skills", sp.ACTION, "publish")],
+            "overrides": overrides,
+            "commands": cmds,
+        }
+    )
     assert "- [x] catalog" in text and "- [ ] skills" in text
     assert "- [ ] genie-build-waves vars file" in text and "Owner steps" in text
 
@@ -414,14 +453,27 @@ def test_check_prereqs_all_pass(tmp_path):
     inputs = _project(tmp_path, project_dir="/Workspace/Users/jane.doe@example.com/repo/proj", pages_domain_id="d1")
     checks = _by_name(sp.check_prereqs(_ws(), inputs))
     assert {n: c.status for n, c in checks.items()} == {
-        "catalog": "pass", "warehouse": "pass", "git_folder": "pass", "skills": "pass",
-        "pages_domain": "pass", "sdk_wheel": "pass",
-        "principal:readers-acct": "pass", f"principal:{SPN_APP_ID}": "pass", "principal:curators-acct": "pass"}
+        "catalog": "pass",
+        "warehouse": "pass",
+        "git_folder": "pass",
+        "skills": "pass",
+        "pages_domain": "pass",
+        "sdk_wheel": "pass",
+        "principal:readers-acct": "pass",
+        f"principal:{SPN_APP_ID}": "pass",
+        "principal:curators-acct": "pass",
+    }
 
 
 def test_check_prereqs_reports_actions(tmp_path):
-    ws = _ws(privileges={}, warehouses={}, repos={"/Users/jane.doe@example.com/repo": "main"},
-             skills=["cat_a.dev_jane_doe_ontology_sdk.ontology_tuning"], volume_dirs={}, principals={})
+    ws = _ws(
+        privileges={},
+        warehouses={},
+        repos={"/Users/jane.doe@example.com/repo": "main"},
+        skills=["cat_a.dev_jane_doe_ontology_sdk.ontology_tuning"],
+        volume_dirs={},
+        principals={},
+    )
     inputs = _project(tmp_path, project_dir="/Users/jane.doe@example.com/repo/proj", pages_domain_id="missing")
     checks = _by_name(sp.check_prereqs(ws, inputs))
     assert all(c.status == sp.ACTION for c in checks.values()), checks
@@ -455,8 +507,17 @@ def _code(nb: Path) -> str:
     return "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
 
 
-REQUIRED_WIDGETS = ("domain_name", "domain_context", "target_catalog", "target_schema", "source_tables",
-                    "warehouse_id", "readers", "curators", "target_dir")
+REQUIRED_WIDGETS = (
+    "domain_name",
+    "domain_context",
+    "target_catalog",
+    "target_schema",
+    "source_tables",
+    "warehouse_id",
+    "readers",
+    "curators",
+    "target_dir",
+)
 
 
 def test_init_notebook_required_widgets_empty():

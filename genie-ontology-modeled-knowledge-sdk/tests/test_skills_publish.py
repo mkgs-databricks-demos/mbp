@@ -186,13 +186,17 @@ def test_load_mapping_errors(tmp_path):
     with pytest.raises(ValueError):
         sp.load_mapping(MAPPING, "", "sch")
     bad = tmp_path / "skills.yaml"
-    bad.write_text("skills:\n  - source: a/b\n    target: ${SKILLS_CATALOG}.${SKILLS_SCHEMA}.Bad-Id\n", encoding="utf-8")
+    bad.write_text(
+        "skills:\n  - source: a/b\n    target: ${SKILLS_CATALOG}.${SKILLS_SCHEMA}.Bad-Id\n", encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="snake_case"):
         sp.load_mapping(bad, "c", "s")
 
 
 def test_cli_check_only(capsys):
-    rc = sp.main(["--mapping", str(MAPPING), "--skills-dir", str(SKILLS_DIR), "--catalog", "c", "--schema", "s", "--check-only"])
+    rc = sp.main(
+        ["--mapping", str(MAPPING), "--skills-dir", str(SKILLS_DIR), "--catalog", "c", "--schema", "s", "--check-only"]
+    )
     assert rc == 0
     assert json.loads(capsys.readouterr().out) == {"errors": []}
 
