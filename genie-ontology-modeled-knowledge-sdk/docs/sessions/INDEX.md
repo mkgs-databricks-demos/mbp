@@ -6,6 +6,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-15 | [W2-4 / 56 TPC-H Renamed Bundles Deploy and Registration Check (B13, B30)](2026-12-15_w2-4-56-tpch-rebind-deploy.md) | Wave 2-4, session 56, mode edit, status blocked (run 1052560486948722) |
 | 2026-12-15 | [W2-3 / 55 Platform Checks Spike, Part B: Sub-agents and Go / No-Go (B17)](2026-12-15_w2-3-55-platform-spike-b.md) | Wave 2-3, session 55, mode edit, status pass (run 1052560486948722) |
 | 2026-12-15 | [W2-2 / 54 TPC-H Bundle Names and the Bind Runbook (B13)](2026-12-15_w2-2-54-tpch-bundle-names.md) | Wave 2-2, session 54, mode edit, status pass (run 1052560486948722) |
 | 2026-12-15 | [W2-2 / 53 Pages: Title Collisions, Metric Views in Data Usage, values_from_eda (B6, B40, B41)](2026-12-15_w2-2-53-pages-preflight-and-terms.md) | Wave 2-2, session 53, mode edit, status pass (run 1052560486948722) |
