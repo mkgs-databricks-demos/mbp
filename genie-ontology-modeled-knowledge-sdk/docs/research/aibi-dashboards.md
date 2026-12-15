@@ -1,7 +1,7 @@
 # AI/BI Dashboards and Metric Views
 
 Matthew Giglia | Field Engineering
-Version: 0.2 | Date: 2026-12-14 | Status: partly verified (B17 part A): bundle deploy of a `.lvdash.json` with `MEASURE()` SQL datasets, a dashboard relationship and `dataset_catalog` / `dataset_schema`, and the development-mode name, publish state and permissions ([C16-C17](platform-pattern-checks.md#build-2-b17-part-a-checks)). Local metric views: **GA (2026-08-20)** (build-2 open item 3). Note for D5: in development mode the bundle deploy **published** the dashboard (C16), it did not leave a draft only
+Version: 0.2 | Date: 2026-12-14 | Status: partly verified by B17 (go / no-go in [platform-pattern-checks](platform-pattern-checks.md#b17-go--no-go); left: minimum grants for the deploying user and the BI import output, both not checked): bundle deploy of a `.lvdash.json` with `MEASURE()` SQL datasets, a dashboard relationship and `dataset_catalog` / `dataset_schema`, and the development-mode name, publish state and permissions ([C16-C17](platform-pattern-checks.md#build-2-b17-part-a-checks)). Local metric views: **GA (2026-08-20)** (build-2 open item 3). Note for D5: in development mode the bundle deploy **published** the dashboard (C16), it did not leave a draft only
 
 ## Summary
 

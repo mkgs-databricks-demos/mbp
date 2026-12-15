@@ -1,7 +1,7 @@
 # Metric View Joins, Query-Time Joins, and Relationships Between Metric Views
 
 Matthew Giglia | Field Engineering
-Version: 0.1 | Date: 2026-12-14 | Status: partly verified (B17 part A): relationship add and validation, behavior across `CREATE OR REPLACE VIEW` (source and target) and the `DESCRIBE ... AS JSON` / `INFORMATION_SCHEMA` output ([C9-C12](platform-pattern-checks.md#build-2-b17-part-a-checks)); Genie use of relationships, cross-catalog promotion and query-time join performance are not checked yet
+Version: 0.1 | Date: 2026-12-14 | Status: partly verified by B17 (go / no-go in [platform-pattern-checks](platform-pattern-checks.md#b17-go--no-go)): relationship add and validation, behavior across `CREATE OR REPLACE VIEW` (source and target) and the `DESCRIBE ... AS JSON` / `INFORMATION_SCHEMA` output ([C9-C12](platform-pattern-checks.md#build-2-b17-part-a-checks)); Genie use of relationships, cross-catalog promotion and query-time join performance are not checked yet
 
 ## Summary
 

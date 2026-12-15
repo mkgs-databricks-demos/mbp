@@ -73,6 +73,48 @@ Scratch views: `scratch_b17_orders` (one row per order; dimensions `Order Key`, 
 | C19 | Parent agent with no tables (task 4) | Deploy `scratch_b17_parent` with an empty `data_sources.tables` | 400 `BAD_REQUEST` "Validation error in space configuration. This Genie Agent has no data sources." (`POST /api/2.0/genie/spaces`). The spike parent was redeployed with one placeholder metric view | **no-go** for a bundle-created router with no tables: a router agent (B32) needs at least one data source at create time, or sub-agents in the serialized space if part B finds a key for them. `validate_space` (1-30 rule) already rejects zero |
 | C20 | Native BI import output (task 6) | Read `bi_import_sample_dir` from the owner's `.local/build-2.json` | **Not checked (owner skipped):** the owner set `bi_import_sample: skipped`, so there was no import output to read | not checked; B31 stays on the documented formats until an import sample exists |
 
+## Build-2 B17 part B checks
+
+Build-2 session 55 ([plan 55](../plans/build-2/55_platform_spike_b.md), request [B17](../plans/build-2/REQUESTS.md#b17-platform-checks-spike)). Same scratch objects and identity as part A. Owner prerequisite P2-3 was recorded as `subagent_probe: unavailable` in `.local/build-2.json` (the "Subagents in Genie Agents" preview is not available to the owner), so no sub-agent was attached to `scratch_b17_parent` and every question that needs an attached sub-agent is **not checked** below. Ids are only in the session summaries.
+
+| Id | Question (task) | Statement or API call | Observed result | Feature: go / no-go |
+|---|---|---|---|---|
+| C21 | Can the API read (and write back) a UI-attached sub-agent, and under which key? (task 1) | `GET /api/2.0/genie/spaces/<parent>?include_serialized_space=true`; `GET /api/2.0/genie/agents/<parent>` | Both return 200. `serialized_space` (`version: 2`) has only `config.sample_questions` and `data_sources.tables` (the one placeholder view). `/api/2.0/genie/agents/<id>` exists: it returns `name: agents/<id>`, `display_name`, `definition.config` and `definition.resources.tables` (tables under `resources`, not `data_sources`), the same `etag` (weak) and `update_time`. No sub-agent key in either response, but nothing was attached, so the absence proves nothing. Write-back not tried (no sub-agent structure to write) | **not checked** (preview unavailable). B32 `apply` stays blocked; `suggest` with the manual attach checklist is the path |
+| C22 | Does a bundle redeploy of the parent remove a UI-attached sub-agent? (task 2) | `bundle deploy -t dev` of `spikes/b17` with the parent file unchanged; `GET /api/2.0/genie/agents/<parent>` again | Deploy: "0 created, 0 changed, 0 deleted, 4 unchanged". The parent's `etag` and `update_time` are unchanged, so an unchanged file does not write the space at all. The risk case (a redeploy after the parent file changes, which sends a full `PATCH` of the serialized space) could not be tested without an attached sub-agent | **not checked** (preview unavailable). Until verified, treat any change to a router's agent file as able to drop UI-attached sub-agents: the attach checklist must be re-run after every router redeploy that changes the file |
+| C23 | Routing in Agent mode, answers and the 20 sub-agent-run cap (task 3) | Three questions to the parent in Agent mode (child-only, unanswerable, join-style) | Not run: with no sub-agent attached, Agent mode has nothing to route to | **not checked** (preview unavailable). B32 routing benchmarks (Wave 8) stay specified but unverified |
+| C24 | Cleanup of the limit check (task 6) | `DROP VIEW IF EXISTS <sdk_schema>.scratch_b17_limit_01` .. `_51` | 51 dropped; `information_schema.tables` now lists only `scratch_b17_orders` and `scratch_b17_lineitem` under `scratch_b17%`. The deployed `scratch_b17_limit` agent now points at dropped views until the owner destroys the scratch bundle ([runbook](../../spikes/b17/README.md)) | done |
+
+### B17 go / no-go
+
+One row per feature or question in [B17](../plans/build-2/REQUESTS.md#b17-platform-checks-spike), then one row per B17 acceptance criterion. "Not checked" rows give the reason.
+
+| Feature or criterion | Verdict | Evidence | What later sessions must do |
+|---|---|---|---|
+| Warehouse version probe for relationships | go | C9 | B18 probe reads `dbsql_version` on warehouses (`dbr_version` is null there) and `dbr_version` on clusters |
+| Metric view relationships: add and validate | go (Beta) | C10 | B19/B23 qualify fields by view name, backtick names with spaces |
+| Relationships across `CREATE OR REPLACE VIEW` | go with re-apply | C11 | B19/B23/B25: after every registration run re-apply every relationship of the domain (`DROP CONSTRAINT IF EXISTS` + `ADD`); a `TABLE_CONSTRAINTS` probe cannot see hidden relationships |
+| `DESCRIBE TABLE EXTENDED ... AS JSON` relationship output | partial | C12 | Diff by name with `INFORMATION_SCHEMA.TABLE_CONSTRAINTS`; parse the JSON string only for details and treat its format as unstable |
+| Wikis API | go (Beta) | C13 | B18 probe: table exists first, then 404 on `GET` = no wiki |
+| Wikis across `CREATE OR REPLACE VIEW` | go with re-apply | C14 | Wave 5.6 wiki upsert runs after every registration from committed draft bodies |
+| Pages list and paging | go | C15 | Page through sparse results until no token |
+| Pages / wikis API responses when the feature is disabled | not checked | C13, C15 | Both previews are on in the test workspace. B18 treats any non-404 error as "feature off or no rights" and falls back to `suggest` |
+| Pages publish error without `MANAGE PAGES` | not checked | C15 | Nothing was published (read-only task). B18 probes rights by the 403 on the domain list |
+| Dashboard relationships in `.lvdash.json` through bundle deploy | go | C16 | B20-B22 may deploy relationships; no fallback needed |
+| `dataset_catalog` / `dataset_schema` substitution | go | C16, C17 | Unqualified dataset names plus the two fields, or tokens rendered per target into `.rendered/`; keep `.lvdash.json` out of `sync` |
+| Development-mode dashboard name, publish state, permissions | go; D5 needs an owner decision | C16 | Name gets the `[dev <user>]` prefix; dev deploy **publishes** with viewer credentials (not draft-only). Owner decides D5 before B20/B21 rely on draft-only |
+| Minimum grants for the dashboard deployer | not checked | C16 | The developer has all privileges on the catalog, so a minimum is not provable here; B18 preflight checks warehouse `CAN USE` and `USE` / `SELECT` as documented |
+| Native BI import output (B31, D9) | not checked | C20 | Owner skipped the sample (`bi_import_sample: skipped`); B31 stays on the documented export formats |
+| Sub-agent attach through the API or serialized space (B32) | not checked | C21 | Preview unavailable. B32 `apply` stays blocked and falls back to `suggest` with the manual attach checklist and an owner request |
+| Redeploy of a parent with UI-attached sub-agents (B32) | not checked | C22 | Unchanged files are not rewritten (0 changes); a changed router file must be assumed to drop sub-agents, so the checklist is re-run after such a redeploy |
+| Routing and the 20 sub-agent-run cap (B32) | not checked | C23 | Wave 8 routing benchmarks run in Agent mode once a sub-agent can be attached |
+| Agent with no data sources (B32 routers) | no-go | C19 | A router needs at least one data source at create time; `validate_space` keeps rejecting zero |
+| Per-agent data-source limit (D14) | go: 50 | C18 | **`MAX_DATA_SOURCES` verdict: 50.** B32 raises `geniespace.MAX_DATA_SOURCES` to 50 (51 is rejected with "A space can have at most 50 tables.") |
+| AC: each open question answered with evidence, each feature has a go / no-go | met, with not-checked rows | C9-C24 | The not-checked rows above name their reason; none can be closed in this workspace without the sub-agents preview, a disabled-preview workspace, a least-privilege identity or a BI sample |
+| AC: L200-I to L200-L (B29) have no blocking unknowns | met for the deploy path | C11, C14, C16, C17 | Remaining unknowns (disabled-preview codes, publish error, minimum grants) only change error text in preflight; each feature already has an `off` / `suggest` fallback. D5 is an owner decision, not a platform unknown |
+| AC: BI import can be run or read without the UI; formats and locations | not checked | C20 | Owner skipped; re-run when a sample exists |
+| AC: sub-agent attach path, redeploy, limit, routing / run cap | partly: limit verified (50); the rest not checked | C18, C21-C23 | B32 `apply` stays blocked; `MAX_DATA_SOURCES` = 50 confirmed |
+| AC: development-mode dashboard name, owner / run-as, publish state, permissions, minimum grants | met except minimum grants | C16 | Minimum grants not provable with an all-privileges developer |
+
 ## C1 YAML (reference)
 
 ```yaml
