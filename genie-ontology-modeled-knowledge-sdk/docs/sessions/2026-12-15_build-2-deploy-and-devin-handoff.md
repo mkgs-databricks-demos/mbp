@@ -64,6 +64,16 @@ Run `173649657388773` failed in wave 2-0 at 08:12 UTC (waves 2-1..2-19 excluded)
 * **Next run.** Fresh run from `w2-0_sync` (Devin's option 1): session 46 runs again on top of its uncommitted changes.
 * **Lesson.** For a dedicated build folder, copy every gitignored input (`git ls-files --others --ignored` filtered to `variable-overrides.json` and `.local/`), not only the files the plans name.
 
+## Run 1052560486948722 and P2-4
+* Fresh run `1052560486948722` (11:27 UTC, repair 1 of 16): waves 2-0 (`6a5c1f3`), 2-1 (`904506b`), 2-2 (`e18450f`) and 2-3 (`85992c0`) PASS. Wave 2-4 FAIL at 12:47 UTC: session 56 `blocked` on P2-4 (`tpch_rebind` missing; `bundle plan` showed creates for the job and schema, so nothing was deployed). Devin escalated at 12:52 UTC.
+* **P2-4 (owner, web terminal, build folder), runbook `docs/runbooks/b13_tpch_bundle_rename.md`.** Ids were read from the old bundles' remote state instead of a pre-rename checkout (runbook step 1):
+  * `register_metric_views` job `1000154254892119`, schema `hls_fde_dev.dev_matthew_giglia_ontology`, Genie space `01f1e8a428241105b01bbc2f4e355e30`, old `genie_parent_path` `/Workspace/Users/matthew.giglia@databricks.com/.bundle/ontology-genie-agents/dev/genie` (now set in the gitignored agents overrides).
+  * Step 2 moved the metric-views `sync-snapshots` cache to `/tmp/tpch-state-backup`. All three binds succeeded; the agents bundle rendered and validated.
+  * Plans: agents `0 to add, 0 to change, 0 to delete`. Metric views `1 to add, 1 to change`: `update jobs.register_metric_views` and `create schemas.ontology_schema.grants`.
+* **Owner decision: deploy the metric-views bundle once before session 56.** The grants create only added a state entry: the dev `schema_grants` (`${workspace.current_user.userName}`: `USE_SCHEMA`, `SELECT`) equal the old state and the live grant, and there is nothing to revoke. Plan 56 stops on any create, so without this deploy the session would block again. Deploy: `1 created, 1 changed, 0 deleted`. Plan after: `0 to add, 0 to change, 0 to delete, 3 unchanged`. Checked after the deploy: job id, schema name and Genie space id unchanged in the new state; the live grant unchanged.
+* `.local/build-2.json` now has `"tpch_rebind": "done"`. Devin starts a fresh run from `w2-4_sync` (repair 2 of 16).
+* Cleanup after session 56 passes (runbook): delete `/tmp/tpch-state-backup`; delete `~/.bundle/ontology-metric-views/dev` and `~/.bundle/ontology-genie-agents/dev` by hand. Never run `bundle destroy` on the old bundles.
+
 ## Files
 * This summary, `docs/sessions/INDEX.md`, `tests/test_run_kit.py`, `tests/test_skills_publish.py`, `tests/test_setup_project.py`. Committed while no build run was active, after a pull.
 * Outside the repo: the vars file. In the build folder (gitignored): `.local/build-2.json` and four `variable-overrides.json` copies (SDK root, `templates/ontology-genie-agents`, two TPC-H bundles).
