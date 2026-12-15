@@ -1,6 +1,6 @@
 # Build-2 Requests
 
-Status: **build-2 requests decided and ready for planning** (all decisions D1-D15 decided by the owner 2026-12-14; `waves.json` and per-session plans to be synthesized by Genie Code in the owner's development workspace on branch `mg-genie-ontology-build-2-plan`). B1-B16 proposed by session 44 (build-1 wave 1-16); B30 and B31 added by the owner 2026-12-15; B32 (Genie sub-agent routers, 50-source limit) and decisions D11-D15 added 2026-12-15 from the sub-agents design ([genie-sub-agents](../../research/genie-sub-agents.md)); B17-B29 and decisions D1-D10 added 2026-12-15 from the modeled knowledge feature-set design, see [below](#modeled-knowledge-feature-set-b17-b29). Open items before planning: [below](#open-items-before-planning). Source of B1-B11: the P1-6 customer-path child build on `samples.bakehouse` ([run report](../../customer-path/run_report.md), [intervention log](../../customer-path/run_plan.md#intervention-log)). Each request names the intervention-log rows (`row N`) or run-report observations (`O-N`) it closes. Same format as [build-1 requests](../build-1/REQUESTS.md): problem, evidence, change, files, acceptance criteria. Run, job and space ids for the evidence are in the child project's session notes, not here.
+Status: **build-2 requests decided and ready for planning** (decisions D1-D15 decided by the owner 2026-12-14, D16 on 2026-12-15; `waves.json` and per-session plans to be synthesized by Genie Code in the owner's development workspace on branch `mg-genie-ontology-build-2-plan`). B1-B16 proposed by session 44 (build-1 wave 1-16); B30 and B31 added by the owner 2026-12-15; B33-B40 added by the owner 2026-12-15 from a review of the open rows in [build-0 observations](../../build-0-observations.md) and [build-1 observations](../../build-1-observations.md) plus a consumer project's builds on SDK 0.1.2; B32 (Genie sub-agent routers, 50-source limit) and decisions D11-D15 added 2026-12-15 from the sub-agents design ([genie-sub-agents](../../research/genie-sub-agents.md)); B17-B29 and decisions D1-D10 added 2026-12-15 from the modeled knowledge feature-set design, see [below](#modeled-knowledge-feature-set-b17-b29). Open items before planning: [below](#open-items-before-planning). Source of B1-B11: the P1-6 customer-path child build on `samples.bakehouse` ([run report](../../customer-path/run_report.md), [intervention log](../../customer-path/run_plan.md#intervention-log)). Each request names the intervention-log rows (`row N`) or run-report observations (`O-N`) it closes. Same format as [build-1 requests](../build-1/REQUESTS.md): problem, evidence, change, files, acceptance criteria. Run, job and space ids for the evidence are in the child project's session notes, not here.
 
 Requests B9 and B10 change genie-build-waves, not this SDK; they are recorded here so the customer path has one list.
 
@@ -40,6 +40,14 @@ B12-B16 were added by the owner on 2026-11-30 from the independent read-only rev
 | B30 | [Remove `taskValues.set` from `register_single_mv` (supersedes PR #19)](#b30-remove-taskvaluesset-from-register_single_mv-supersedes-pr-19) | PR #19; loop failures on a customer workspace (2026-11-30) | S |
 | B31 | [Native BI import as a Wave 4 seed](#b31-native-bi-import-as-a-wave-4-seed) | D9; `dashboard_inputs` handled by SDK-only extraction | M |
 | B32 | [Genie sub-agent routers and the 50-source agent limit](#b32-genie-sub-agent-routers-and-the-50-source-agent-limit) | D11-D15; split agents without a single entry point; SDK limit 30 vs documented 50 | L |
+| B33 | [Repo hygiene: lint coverage, `sync.exclude`, stale plan index](#b33-repo-hygiene-lint-coverage-syncexclude-stale-plan-index) | build-1 obs 1, 24; owner item (plan index) | S |
+| B34 | [A fresh scaffold validates before curation](#b34-a-fresh-scaffold-validates-before-curation) | build-1 obs 8, 21; build-0 obs 27 | S |
+| B35 | [Registration dry run in a scratch schema](#b35-registration-dry-run-in-a-scratch-schema) | build-1 obs 16; build-0 obs 20; owner item (`scratch_*` cleanup) | M |
+| B36 | [Score evaluation runs on result rows](#b36-score-evaluation-runs-on-result-rows) | build-1 obs 28, 29; build-0 obs 31 | M |
+| B37 | [Report-driven dimension coverage and measure naming](#b37-report-driven-dimension-coverage-and-measure-naming) | build-1 obs 30-32, 34, 35 | M |
+| B38 | [Multi-turn benchmark questions](#b38-multi-turn-benchmark-questions) | build-1 obs 33 | M |
+| B39 | [Benchmark defect review and re-baseline](#b39-benchmark-defect-review-and-re-baseline) | build-1 owner items (TPC-H benchmark defects); consumer project build | M |
+| B40 | [Scaffold and Pages gaps from a consumer project build](#b40-scaffold-and-pages-gaps-from-a-consumer-project-build) | consumer project builds 1-2 (2026-12) | S-M |
 | F1-F3 | [Fixed during build 1: keep the regression tests](#fixed-during-build-1) | rows 11, 14, 15 | - |
 
 ---
@@ -648,7 +656,163 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 
 **Sequencing.** After the B17 spike (limit and attach-path answers), B18 (flags, preflight) and B23 (relationships first); before B29.
 
-## Decisions (D1-D15)
+## B33. Repo hygiene: lint coverage, `sync.exclude`, stale plan index
+
+**Problem.** Ruff does not lint `notebooks/`, `templates/`, `examples/` or `skills/` (they are in `extend-exclude`), so most of the code customers copy is never linted. The SDK bundle's `sync.exclude` lists `init_ontology_project.ipynb` but not `setup_sdk.ipynb`. `docs/plans/INDEX.md` still shows the build-0 `upsert_pages` signature.
+
+**Evidence.** Build-1 observations rows 1 (session 18) and 24 (session 29); owner item "`docs/plans/INDEX.md` still shows the build-0 `upsert_pages` signature" (session 20).
+
+**Change.**
+1. Add `builtins = ["spark", "dbutils", "display", "displayHTML"]` (and the notebook `# MAGIC` / `# COMMAND` conventions ruff needs) to `pyproject.toml`, drop the four folders from `extend-exclude`, and fix or `noqa` (with a reason) what the lint then reports.
+2. Add `setup_sdk.ipynb` to `sync.exclude` in the SDK `databricks.yml`.
+3. Update the `upsert_pages` signature in `docs/plans/INDEX.md` to the current one (`domain_id`, `only_ids`).
+
+**Files.** `pyproject.toml`, `databricks.yml`, `notebooks/*.ipynb`, `templates/**`, `examples/**`, `skills/**` (lint fixes only), `docs/plans/INDEX.md`, `tests/test_sdk_bundle.py`.
+
+**Acceptance criteria.**
+- [ ] `ruff check` covers the four folders (no entry for them in `extend-exclude`) and passes.
+- [ ] A test asserts `sync.exclude` lists both SDK notebooks.
+- [ ] `docs/plans/INDEX.md` matches the current `upsert_pages` signature.
+
+**Sequencing.** Step 1, first: later sessions then work under the wider lint.
+
+## B34. A fresh scaffold validates before curation
+
+**Problem.** A freshly scaffolded agents bundle (DAB 2) does not validate until wave 4 curation replaces the template's `ontology_agent` entry in `resources/genie_agents.yml`, and the template placeholder `agents/ontology_agent.geniespace.json` stays behind in projects (including `examples/tpch/`) once real agents exist.
+
+**Evidence.** Build-1 observations rows 8 (session 21, documented in `docs/usage.md`) and 21 (session 25); build-0 observation 27.
+
+**Change.** Scaffold the agents bundle so it validates on day one without a placeholder agent (an empty `resources.genie_spaces` map, or one generated from `geniespace.plan_agents` output once it exists); curation (session 08) writes the real entries; the scaffold never copies `agents/ontology_agent.geniespace.json` into a project; delete it from `examples/tpch/`.
+
+**Files.** `templates/ontology-genie-agents/resources/genie_agents.yml`, `templates/ontology-genie-agents/agents/`, `src/genie_ontology_modeled_knowledge_sdk/scaffold.py`, `skills/ontology-agent-curation/SKILL.md`, `templates/run/plans/08_agent_curation.md`, `examples/tpch/ontology-genie-agents/`, `tests/test_scaffold.py`, `tests/test_template_agent_bundle.py`, `docs/usage.md`.
+
+**Acceptance criteria.**
+- [ ] `bundle validate --strict` passes on a freshly scaffolded agents bundle (dev target, real overrides) before any curation.
+- [ ] A fresh scaffold contains no `ontology_agent.geniespace.json`, and `examples/tpch/` has none.
+- [ ] After curation, `resources/genie_agents.yml` has exactly one entry per agent file.
+
+**Sequencing.** Step 2c, in the same session as B40 (both change `scaffold.py`); merge with B4.
+
+## B35. Registration dry run in a scratch schema
+
+**Problem.** Synthesis checks are static, and `EXPLAIN` of metric view DDL is not a dry run: it returned a plan for five definitions that registration then rejected. Errors in nested joins, `FILTER` measures, window measures and materializations surface only in wave 3 registration, one wave and a full session later.
+
+**Evidence.** Build-1 observation 16 (session 25; [platform-pattern-checks](../../research/platform-pattern-checks.md) C7, C8); build-0 observation 20; owner item "drop the `scratch_*` metric views that session 25 created".
+
+**Change.** A `mv_yaml` dry-run helper (and console script) that registers each rendered metric view into a scratch name in the SDK schema (`scratch_<project>_<view>_<short hash>`), records pass / error, and always drops what it created (`try` / `finally`, plus a sweep of `scratch_<project>_*` older than a day). `ontology-mv-synthesis` runs it before handing over to registration and fixes errors in the same session; the wave 2 gate checks the dry-run report. The B18 preview probes use the same naming and sweep. Drop the leftover `scratch_*` views from build 1.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/mv_yaml.py` (or new `dry_run.py`), `pyproject.toml` (console script), `skills/ontology-mv-synthesis/SKILL.md`, `templates/run/plans/05_metric_view_synthesis.md`, `templates/run/waves.json` (wave 2 check), `tests/test_mv_yaml.py`, `tests/test_run_kit.py`.
+
+**Acceptance criteria.**
+- [ ] On TPC-H, the dry run reports each of the five build-1 `EXPLAIN`-passing but registration-failing fixtures as an error.
+- [ ] After the dry run (including one forced to fail midway), no `scratch_<project>_*` object remains.
+- [ ] The wave 2 gate fails when the dry-run report has an unresolved error.
+- [ ] No `scratch_*` view from build 1 remains in the SDK schema.
+
+**Sequencing.** Step 2c, after B19 and B31 (all change `ontology-mv-synthesis` and plan 05).
+
+## B36. Score evaluation runs on result rows
+
+**Problem.** Genie evaluation-run result details came back without result rows, so `unit_mismatch` was 0 everywhere and triage compared SQL text only; a 0-1 ratio returned as a percentage could not be told from a wrong answer. Separately, the full-benchmark evaluation poll needed more than 40 minutes.
+
+**Evidence.** Build-1 observations rows 28 (sessions 35, 36) and 29 (session 38); build-0 observation 31 (`unit_mismatch` was added in build 1 but needs rows). `benchmark.run_eval` already defaults to `timeout_s=7200` (since `b16746e`), so the 40-minute limit came from the caller.
+
+**Change.**
+1. When an evaluation result has no `sql_execution_result` rows, run the generated SQL and the expected SQL on the warehouse (`_run_expected_sql` exists for the fallback path), bounded by a row cap, and compute `matches_expected` / `unit_mismatch` from the rows; record which basis was used (`rows: eval | rerun | none`).
+2. Size the evaluation timeout from the question count (for example 60 s per question, at least 30 minutes) in `run_eval` and in every plan or skill that calls it; no plan passes a smaller literal.
+3. The tuning report shows unit mismatches as their own failure class.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/benchmark.py`, `skills/ontology-tuning/SKILL.md`, `templates/run/plans/11_benchmark_baseline.md`, `templates/run/plans/12_tuning_iteration.md`, `tests/test_benchmark.py`.
+
+**Acceptance criteria.**
+- [ ] A fixture evaluation result without rows and a x100 ratio answer is scored `unit_mismatch` after the rerun, with `rows: rerun`.
+- [ ] The default timeout for 233 questions is at least 233 x 60 s, and no plan or skill passes a smaller literal (test).
+- [ ] The tuning report lists unit mismatches separately.
+
+**Sequencing.** Step 3 (`benchmark.py`, disjoint from B20, B23, B25, B26); before B38 and B39, which build on the scoring.
+
+## B37. Report-driven dimension coverage and measure naming
+
+**Problem.** The build-1 report simulation (83.75%) failed mostly on dimensions the metric views lack: no order date or year on fulfillment, no supplier region on profit, no customer-level dimension on revenue. A return-rate basis drifted from quantity to line count in a follow-up, and a quarter was shown as a timestamp. The benchmark did not catch any of these because its questions were written from the metric views themselves.
+
+**Evidence.** Build-1 observations rows 30-32, 34, 35 (session 42 report themes 1-3, 5, 6); [report simulation results](../../../examples/tpch/docs/evaluation/report_simulation_results.md).
+
+**Change.**
+1. `ontology-mv-synthesis`: a dimension coverage check against the report and question themes in the domain research (`02_kpi_definitions`, persona questions): each KPI's metric view has a time dimension at the grain the KPIs use, the geography and party dimensions its personas slice by, or a recorded reason why not.
+2. Measures with more than one possible basis name it (`Return Rate (Quantity)`, `Return Rate (Lines)`) and say it in the comment.
+3. Quarter (and month) dimensions emit labels (`yyyy-Qn`, `yyyy-MM`) next to any date-truncated value.
+4. `ontology-tuning`: report-simulation failures are triaged into metric view fixes first (same MV-first order).
+
+**Files.** `skills/ontology-mv-synthesis/SKILL.md` (and `references/yaml-patterns.md`), `skills/ontology-tuning/SKILL.md`, `skills/ontology-domain-research/SKILL.md` (persona slice list), `src/genie_ontology_modeled_knowledge_sdk/mv_yaml.py` (lint for an unlabeled quarter dimension, as a warning), `templates/run/plans/05_metric_view_synthesis.md`, `templates/run/plans/13_report_simulation.md`, `tests/test_mv_yaml.py`, `examples/tpch/ontology-metric-views/`.
+
+**Acceptance criteria.**
+- [ ] Re-synthesized TPC-H metric views have an order year on fulfillment, a supplier region on profit and a customer dimension on revenue, or a recorded reason.
+- [ ] The lint warns on a quarter dimension without a label and on a basis-ambiguous measure name in a fixture.
+- [ ] The TPC-H report simulation rerun scores at least the build-1 83.75%, with themes 1-3, 5 and 6 not recurring.
+
+**Sequencing.** Step 3, in parallel (skill files disjoint from B20, B23, B25, B26; `ontology-mv-synthesis` after B19 and B35).
+
+## B38. Multi-turn benchmark questions
+
+**Problem.** Every benchmark question runs in its own conversation, so filter carry-over between turns is never measured: a nation filter was carried into a region-scoped follow-up in the report simulation.
+
+**Evidence.** Build-1 observation 33 (session 42 report theme 4).
+
+**Change.** Add a `type:followup` question form: a short chain (2-4 turns) asked in one conversation with `start_conversation` then `create_message`, each turn with its own expectation, scored per turn and as a chain, in its own category and outside the tuning gate at first. The tuning protocol fixes metric views first and adds an agent instruction only if MV fixes do not help (MV-first). Benchmark authoring adds at least one chain per persona theme.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/benchmark.py` (`QUESTION_TYPES`, chain runner, scoring), `skills/ontology-tuning/SKILL.md`, `templates/run/plans/10_benchmark_authoring.md`, `tests/test_benchmark.py`, `tests/fixtures/benchmark/`.
+
+**Acceptance criteria.**
+- [ ] A fixture chain runs in one conversation and is scored per turn and as a chain.
+- [ ] The tuning report shows the follow-up category separately and it does not change the existing gate accuracy.
+- [ ] TPC-H has a chain reproducing report theme 4.
+
+**Sequencing.** Step 5 with B24 and B28 (all change `benchmark.py`: one session, or sequential); after B36.
+
+## B39. Benchmark defect review and re-baseline
+
+**Problem.** The benchmark is frozen for the whole tuning loop, so defective questions cap measured accuracy and the asymptote rule stops on a ceiling that is not the agent's. In build 1, 10 TPC-H defects capped tuning; the owner corrected 11 questions after tuning and rescored offline (99.0% / 97.6%), and two reworded questions (x032, x062) still need a new evaluation. A consumer project's build hit the same cap (15-21 `benchmark_defect` questions, about 14-16 pp).
+
+**Evidence.** Build-1 observations, owner and process items ([benchmark review](../../../examples/tpch/docs/tuning/benchmark_review.md)); a consumer project build on SDK 0.1.2 (2026-12).
+
+**Change.**
+1. Tuning sessions tag suspected defects (`benchmark_defect` with a reason) instead of tuning against them; they are never edited by a tuning session.
+2. A benchmark version (`benchmark_version` in `accuracy_history.json`): at a defined point (after the baseline, or when defects exceed a threshold such as 5% of the tuning split) the owner, or a session with an explicit owner request, accepts corrections into a new version; history keeps both versions and the asymptote rule restarts its window on a version change.
+3. The final evaluation runs on the latest version (no offline-only rescore), and the report names both the original and corrected scores.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/benchmark.py` (`benchmark_version`, history, asymptote), `skills/ontology-tuning/SKILL.md`, `templates/run/plans/11_benchmark_baseline.md`, `templates/run/plans/12_tuning_iteration.md`, `templates/run/waves.json` (owner request point), `tests/test_benchmark.py`, `examples/tpch/docs/tuning/` (re-evaluate x032, x062).
+
+**Acceptance criteria.**
+- [ ] A history with a version change restarts the asymptote window (test).
+- [ ] A tuning session that edits a frozen question fails the gate (run kit test).
+- [ ] TPC-H has a new evaluation on the corrected benchmark, including x032 and x062.
+
+**Sequencing.** Step 5, after B36; with B38 in the same session or sequential (`benchmark.py`).
+
+## B40. Scaffold and Pages gaps from a consumer project build
+
+**Problem.** Three gaps found while building a consumer project on SDK 0.1.2:
+1. Re-running `init_ontology_project` with `force` rewrites `sdk_config.json` from the widgets and drops keys the widgets do not carry (`pages_domain_id`, the `skills` block), so the owner re-adds them by hand.
+2. The scaffold must be committed and pushed on the build branch before the first build, but nothing checks it: the build's wave 0 gate failed on 31 untracked scaffold files, and wave 0 does not commit them.
+3. UC Pages "Data usage" sections did not name the registered metric views, although plan 07 lists `registration_results.md` as the input to link from.
+
+**Evidence.** A consumer project's builds 1 and 2 on SDK 0.1.2 (2026-12; ids in that project's notes). `scaffold.py` writes `sdk_config.json` from the passed config; `docs/usage.md` and `templates/run/README.md` say "commit the scaffolded files" with no check; `templates/run/plans/07_uc_pages.md` names the input but no gate checks the links.
+
+**Change.**
+1. With `force`, merge into an existing `sdk_config.json`: inputs given now win, keys not given are kept, and the scaffold report lists both; never drop a key silently. (B4 item 1 writes `pages_domain_id` and `skills` from widgets; this covers keys without a widget.)
+2. `check_prereqs` (and the guided notebook's last cell) reports `action` when scaffold files are untracked or the branch is not pushed, with the exact commands; the run kit README says the scaffold commit is the owner's and must precede the first build.
+3. Pages: every term whose `Source tables:` map to a registered metric view gets that view's full name in "Data usage"; the wave 4 gate checks it.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/scaffold.py`, `setup_project.py`, `notebooks/init_ontology_project.ipynb`, `src/genie_ontology_modeled_knowledge_sdk/pages.py`, `templates/run/plans/07_uc_pages.md`, `templates/run/waves.json` (wave 4 check), `templates/run/README.md`, `docs/usage.md`, `tests/test_scaffold.py`, `tests/test_setup_project.py`, `tests/test_pages.py`, `tests/test_run_kit.py`.
+
+**Acceptance criteria.**
+- [ ] A forced re-scaffold over a config with `pages_domain_id`, `skills` and an extra key keeps all three (test), and the report lists kept keys.
+- [ ] `check_prereqs` returns `action` for an untracked scaffold file and `ok` after commit and push (mocked Git).
+- [ ] On TPC-H, every page whose term maps to a registered metric view names it, and the wave 4 check fails on a fixture page that does not.
+
+**Sequencing.** Step 2c, after B18 and merged with B4 (same notebook and `setup_project.py`), in the same session as B34 (`scaffold.py`); item 3 (`pages.py`) may run with B26 in step 3 instead.
+
+## Decisions (D1-D16)
 
 **All decisions D1-D15 are Decided (user, 2026-12-14); D16 Decided (user, 2026-12-15).** D1-D10 cover the modeled knowledge feature set (B17-B31); D11-D16 cover Genie sub-agents (B32).
 
@@ -685,13 +849,14 @@ Build order for build 2 (D10 decided 2026-12-14): one build branch `mg-genie-ont
 
 | Step | Requests | Why here |
 |---|---|---|
-| 1 | B1, B14, B16, B17 (spike), B30 | Release and versioning hygiene, plus the platform answers every later request depends on. B30 has no dependencies and must land before any build-2 run that loops over metric views on a customer workspace, so the next release includes it |
+| 1 | B1, B14, B16, B17 (spike), B30, B33 | Release and versioning hygiene, plus the platform answers every later request depends on. B30 has no dependencies and must land before any build-2 run that loops over metric views on a customer workspace, so the next release includes it. B33 goes first so every later session works under the wider lint |
 | 2 | B18, B19 | Config, flags and probes (`config.py`, `setup_project.py`, `previews.py`; merged with B4, B5) in parallel with the relationship model (`relationships.py`, EDA and synthesis skills) |
 | 2b | B31 | Native BI import as a Wave 4 seed (D9): after B19 (seed relationships go into the relationship file) and before B20 (the dashboard uses the seed layout) |
-| 3 | B20, B23, B25, B26 | In parallel, disjoint files: dashboard generation, UC relationships task, wikis, Pages publish flag |
+| 2c | B34, B40, B35 | B34 and B40 in one session (`scaffold.py`), after B18 and merged with B4 (`setup_project.py`, guided notebook); B35 after B19 and B31 (all change `ontology-mv-synthesis` and plan 05), parallel with the B34 / B40 session |
+| 3 | B20, B23, B25, B26, B36, B37 | In parallel, disjoint files: dashboard generation, UC relationships task, wikis, Pages publish flag, evaluation scoring (`benchmark.py`), dimension coverage (synthesis and tuning skills). B36 and B37 both change `skills/ontology-tuning/SKILL.md`: one session, or B36 first |
 | 3b | B32 | Genie sub-agent routers and the 30 -> 50 limit: after the B17 spike (limit and attach path), B18 (flags, preflight) and B23 (relationships first, D13); touches `geniespace.py`, `subagents.py`, the curation skill and router plans, disjoint from step 3 |
 | 4 | B21, B22 | Together: one DAB 2 deploy wave for the dashboard and its relationships |
-| 5 | B24, B28 | Query-time joins and the KPI agreement check need deployed agents and dashboards |
+| 5 | B24, B28, B38, B39 | Query-time joins and the KPI agreement check need deployed agents and dashboards; multi-turn chains and benchmark versioning build on B36 scoring. All four change `benchmark.py`: one session or sequential |
 | 6 | B27, then the customer-path run | The recommendations wave; then a TPC-H plus second-domain customer-path run with previews off, then on in a preview-enabled workspace |
 | 7 | B29 | Design docs reflect what was built and the confirmed decisions |
 
