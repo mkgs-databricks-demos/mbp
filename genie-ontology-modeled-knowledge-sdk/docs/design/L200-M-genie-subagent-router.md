@@ -44,14 +44,14 @@ This component gives users one entry point over the Genie Agents the SDK creates
 ### Wave 6: domain router
 
 - Trigger: `plan_agents` returns more than one agent for the domain.
-- Output: `ontology-genie-agents/agents/<domain>_router_agent.geniespace.json` (name proposed), with no tables, the domain description, and parent instructions limited to routing rules.
+- Output: `ontology-genie-agents/agents/<domain>_router_agent.geniespace.json` (name confirmed by the owner 2026-12-15), with no tables, the domain description, and parent instructions limited to routing rules.
 - Guidance per subdomain agent, generated from subdomain metadata (domain manifest), metric view names, measures and synonyms, and UC Pages terms in that subdomain; "don't ask it about ..." lines built from sibling agents; an explicit preference rule where subdomains overlap.
 - Join-style questions are routed to the agent whose metric views carry the relationship (D13); the router never promises cross-agent joins.
 - Run kit session 08c (wave 4, parallel with 07, 07b, 08, 08b; owns the router agent files and `docs/previews/subagents.md`), gate check `router_plan`.
 
 ### Project-level cross-domain router
 
-- Input: `subagents.cross_domain_agents` (proposed key), a list of domain-level agents (or domain routers) in the same workspace.
+- Input: top-level `sdk_config.json` array `cross_domain_agents` (confirmed by the owner 2026-12-15), a list of domain-level agents (or domain routers) in the same workspace.
 - Output: one parent over those agents, with guidance from each domain's description and Pages terms.
 - Checks: nesting depth at most 5 (counting the parent), at most 50 subagents per parent, no agent twice in a chain, no agents auto-created with dashboards, same workspace. A plan that breaks a rule is refused with a clear error.
 - Run kit wave 16, session 20 (project level, after the per-domain waves), gate check `router_plan`. This is the natural entry point for the later estate-level phase.

@@ -107,10 +107,10 @@ Decisions D1-D9 were taken by the owner on 2026-12-14 (see `../plans/build-2/REQ
      - Local measure names carry a **`dash_` prefix** and must not collide with any UC measure name or synonym in the domain.
      - Every one is logged to the promotion backlog `docs/recommendations/local_mv_backlog.md` (B27).
      - It isn't available on parameterized UC metric views.
-     - In domains marked `regulated_domain: true` (key name proposed), the mode resolves to **`off`** unless explicitly set.
+     - In domains marked `regulated_domain: true` (key name confirmed 2026-12-15), the mode resolves to **`off`** unless explicitly set.
    - **Rationale:** Genie Agents can't use local metric views. Genie One may learn from them at lower authority, which risks a second, competing KPI definition.
 6. **D9 - native BI import as a Wave 4 seed (B31).** The native Power BI / Tableau import (Genie Code "Import BI files") is a **seed**, not a source of truth.
-   - **Ingest:** the SDK reads its output (generated metric views, `.lvdash.json`, relationships) from a configured location (proposed `bi_import_dirs`) into `docs/context/bi_import/seed.yml`.
+   - **Ingest:** the SDK reads its output (generated metric views, `.lvdash.json`, relationships) from a configured location (`bi_import_dirs`, confirmed 2026-12-15) into `docs/context/bi_import/seed.yml`.
    - **Validate:** every candidate goes through SDK validation (single grain, metric view lint, `rely` guard, parameterized tokens). Relationships enter only via `relationships/<domain>.yml`.
    - **Dashboard:** the seed informs the companion dashboard's layout, but every dataset is regenerated over SDK metric views.
    - **Result:** avoids two competing metric views for the same KPI.
