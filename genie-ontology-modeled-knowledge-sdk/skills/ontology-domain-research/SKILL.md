@@ -155,11 +155,17 @@ One file per term. `<term_slug>` is the term in snake_case (`gross_margin.md`). 
 from genie_ontology_modeled_knowledge_sdk import pages
 
 terms = [
-    {"term": "Gross Margin", "synonyms": ["gross profit margin", "GM%"],
-     "domain": "<domain_name>", "subdomain": "sales", "related_terms": ["Revenue"],
-     "sources": ["https://..."],
-     "definition": "...", "business_context": "...",
-     "data_usage": "Source tables: <catalog.schema.table>\n\nsum(...) over line items"},
+    {
+        "term": "Gross Margin",
+        "synonyms": ["gross profit margin", "GM%"],
+        "domain": "<domain_name>",
+        "subdomain": "sales",
+        "related_terms": ["Revenue"],
+        "sources": ["https://..."],
+        "definition": "...",
+        "business_context": "...",
+        "data_usage": "Source tables: <catalog.schema.table>\n\nsum(...) over line items",
+    },
     # ... one mapping per term; add "extra_sections": {"Values from EDA": "..."} for coded values
 ]
 paths = pages.write_terms(terms, "<run project root>/docs/semantics")

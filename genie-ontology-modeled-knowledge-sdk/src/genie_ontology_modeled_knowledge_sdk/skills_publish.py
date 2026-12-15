@@ -185,7 +185,9 @@ def skill_limit_errors(folder: str | Path) -> list[str]:
     for d in dirs:
         depth = len(d.relative_to(root).parts)
         if depth > MAX_FOLDER_LEVELS:
-            errors.append(f"{root.name}: folder {d.relative_to(root).as_posix()} is {depth} levels deep (max {MAX_FOLDER_LEVELS})")
+            errors.append(
+                f"{root.name}: folder {d.relative_to(root).as_posix()} is {depth} levels deep (max {MAX_FOLDER_LEVELS})"
+            )
     for f in files:
         try:
             f.read_bytes().decode("utf-8")
@@ -210,7 +212,12 @@ def check_schema(ws: Any, catalog: str, schema: str, create_schema: bool = False
         if not _is_not_found(e):
             return {"schema": full, "exists": False, "created": False, "error": f"{type(e).__name__}: {e}"}
     if not create_schema:
-        return {"schema": full, "exists": False, "created": False, "error": "schema does not exist (create_schema=False)"}
+        return {
+            "schema": full,
+            "exists": False,
+            "created": False,
+            "error": "schema does not exist (create_schema=False)",
+        }
     ws.schemas.create(name=schema, catalog_name=catalog)
     return {"schema": full, "exists": True, "created": True, "error": ""}
 

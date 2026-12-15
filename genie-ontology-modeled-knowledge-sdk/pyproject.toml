@@ -44,16 +44,18 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-# Lint scope is the SDK package and its tests. Notebooks, templates, examples and
-# skills are owned by other build sessions and are brought under lint separately
-# (see ci/README.md); the start-session notebook is never edited.
+# Lint scope: the SDK package, tests, notebooks (.ipynb are linted natively),
+# templates, examples and skills (B33). Databricks notebook globals are declared
+# as builtins. Excluded: docs, generated or local output (.databricks, .rendered,
+# build, dist) and the start-session notebook, which is never edited.
+builtins = ["spark", "dbutils", "display", "displayHTML"]
 extend-exclude = [
   "Genie Code Start Session - DO NOT EDIT.ipynb",
   "docs",
-  "examples",
-  "notebooks",
-  "skills",
-  "templates",
+  ".databricks",
+  ".rendered",
+  "build",
+  "dist",
 ]
 
 [tool.ruff.lint]

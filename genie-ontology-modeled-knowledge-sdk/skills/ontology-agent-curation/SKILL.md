@@ -33,6 +33,7 @@ Build the metric view list from the manifest (only registered views), with `fq_n
 
 ```python
 from genie_ontology_modeled_knowledge_sdk import geniespace
+
 plans = geniespace.plan_agents(mvs, max_per_agent=cfg.max_metric_views_per_agent)
 ```
 
@@ -64,13 +65,13 @@ Do not restate measure comments, synonyms, formatting or table descriptions. Zer
 ```python
 space = geniespace.build_space(
     plan,
-    warehouse_id=None,               # or "${warehouse_id}"; never a literal id
+    warehouse_id=None,  # or "${warehouse_id}"; never a literal id
     sample_questions=questions,
     text_instructions=instructions,
     example_sqls=example_sqls,
     join_specs=join_specs,
 )
-errors = geniespace.validate_space(space)   # version 2, 1-30 tables, unique ids, 3-part identifiers
+errors = geniespace.validate_space(space)  # version 2, 1-30 tables, unique ids, 3-part identifiers
 ```
 
 Fix every error, then write `ontology-genie-agents/agents/<agent_name>.geniespace.json` (snake_case name, ending `_agent`). `build_space` is deterministic (ids from question text, sorted keys), so a re-run with the same inputs gives identical files.
@@ -81,6 +82,7 @@ Fix every error, then write `ontology-genie-agents/agents/<agent_name>.geniespac
 import base64, hashlib
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service.workspace import ImportFormat
+
 text = geniespace.space_to_json(space)
 w = WorkspaceClient()
 w.workspace.import_(path, content=base64.b64encode(text.encode()).decode(), format=ImportFormat.RAW, overwrite=True)

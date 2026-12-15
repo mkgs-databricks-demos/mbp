@@ -460,8 +460,12 @@ def check_sdk_setup(ws: Any, inputs: SdkSetupInputs | dict[str, Any]) -> list[Ch
         return checks
     if target not in SDK_TARGETS[s.schema_mode]:
         checks.append(
-            Check("inputs", ACTION, f"target '{target}' does not fit schema_mode '{s.schema_mode}' "
-                  f"(use {' or '.join(SDK_TARGETS[s.schema_mode])})")
+            Check(
+                "inputs",
+                ACTION,
+                f"target '{target}' does not fit schema_mode '{s.schema_mode}' "
+                f"(use {' or '.join(SDK_TARGETS[s.schema_mode])})",
+            )
         )
         return checks
     if missing:
@@ -670,8 +674,10 @@ def check_prereqs(ws: Any, inputs: ProjectInputs | dict[str, Any]) -> list[Check
         wheel = p.wheel_path()
         folder, name = wheel.rsplit("/", 1)
         try:
-            names = {_text(getattr(e, "name", "")) or _text(getattr(e, "path", "")).rsplit("/", 1)[-1]
-                     for e in ws.files.list_directory_contents(folder)}
+            names = {
+                _text(getattr(e, "name", "")) or _text(getattr(e, "path", "")).rsplit("/", 1)[-1]
+                for e in ws.files.list_directory_contents(folder)
+            }
             if name in names:
                 checks.append(Check("sdk_wheel", PASS, f"{wheel} readable"))
             else:
@@ -803,8 +809,11 @@ def checklist(state: dict[str, Any]) -> str:
         d = sc if isinstance(sc, dict) else sc.to_dict()
         skipped = d.get("skipped") or []
         kept = f", {len(skipped)} kept (differ; force to replace)" if skipped else ""
-        box(not skipped, f"Project scaffolded in {d.get('target_dir')}: {d.get('files_written', 0)} written, "
-            f"{len(d.get('unchanged') or [])} unchanged{kept}")
+        box(
+            not skipped,
+            f"Project scaffolded in {d.get('target_dir')}: {d.get('files_written', 0)} written, "
+            f"{len(d.get('unchanged') or [])} unchanged{kept}",
+        )
     ov = state.get("overrides")
     if not ov:
         box(False, "Both variable-overrides.json files written")

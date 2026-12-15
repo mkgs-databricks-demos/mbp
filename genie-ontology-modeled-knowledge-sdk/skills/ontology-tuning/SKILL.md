@@ -77,16 +77,23 @@ Exit 0 is required. Exit 1 lists the problems (too few or too many questions, a 
 
 ```python
 from genie_ontology_modeled_knowledge_sdk import benchmark, geniespace
+
 qs = benchmark.load_question_set("docs/tuning/benchmark")
-splits = benchmark.assign_splits(qs)                 # HOLDOUT_SHARE by default
-section = benchmark.to_space_benchmarks(qs)          # into build_space(..., benchmarks=section)
+splits = benchmark.assign_splits(qs)  # HOLDOUT_SHARE by default
+section = benchmark.to_space_benchmarks(qs)  # into build_space(..., benchmarks=section)
 # render + deploy the agents bundle (approved sessions only), then:
-run = benchmark.run_eval(space_id, ws)               # Genie benchmark evaluation run, both splits
+run = benchmark.run_eval(space_id, ws)  # Genie benchmark evaluation run, both splits
 summary = benchmark.score(run.results, splits)
 entry = benchmark.history_entry(k, label, summary, eval_run_id=run.eval_run_id, changes=changes)
 history = benchmark.append_history("docs/tuning/accuracy_history.json", entry)
-benchmark.write_iteration_md(f"docs/tuning/iterations/{kk}.md", entry, state=benchmark.asymptote(history),
-    results=run.results, plan_applied=plan_path, next_plan=next_plan_path)
+benchmark.write_iteration_md(
+    f"docs/tuning/iterations/{kk}.md",
+    entry,
+    state=benchmark.asymptote(history),
+    results=run.results,
+    plan_applied=plan_path,
+    next_plan=next_plan_path,
+)
 ```
 
 * All questions, holdout included, are loaded into the agent's benchmarks (benchmarks do not feed answers), so one evaluation run scores both splits.

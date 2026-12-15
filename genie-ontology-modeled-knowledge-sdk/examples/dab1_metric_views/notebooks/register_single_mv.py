@@ -16,10 +16,6 @@
 
 # COMMAND ----------
 
-import re
-
-# COMMAND ----------
-
 # Read parameters
 dbutils.widgets.text("yaml_path", "")
 dbutils.widgets.text("mv_name", "")
@@ -46,7 +42,7 @@ print(f"  Source: {source_catalog}.{source_schema}")
 
 # COMMAND ----------
 
-with open(yaml_path, "r") as f:
+with open(yaml_path) as f:
     yaml_content = f.read()
 
 # Substitute environment parameters
@@ -124,7 +120,7 @@ try:
     spark.sql(f"""
         SELECT * FROM `{target_catalog}`.`{target_schema}`.`{mv_name}` LIMIT 1
     """)
-    print(f"✅ View is queryable")
+    print("✅ View is queryable")
 
 except Exception as e:
     print(f"⚠️ Validation warning for {mv_name}: {e}")

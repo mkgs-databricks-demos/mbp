@@ -177,12 +177,28 @@ Common join and filter columns: sample up to 20 matching `statement_text` values
 ```python
 from pyspark.sql import functions as F
 
-MAINTENANCE = ["VACUUM START", "VACUUM END", "OPTIMIZE", "ANALYZE", "SET TBLPROPERTIES",
-               "UNSET TBLPROPERTIES", "CHANGE COLUMN", "ADD COLUMNS", "UPGRADE PROTOCOL",
-               "REORG", "FSCK", "ADD CONSTRAINT", "DROP CONSTRAINT", "SET TABLE OWNER"]
+MAINTENANCE = [
+    "VACUUM START",
+    "VACUUM END",
+    "OPTIMIZE",
+    "ANALYZE",
+    "SET TBLPROPERTIES",
+    "UNSET TBLPROPERTIES",
+    "CHANGE COLUMN",
+    "ADD COLUMNS",
+    "UPGRADE PROTOCOL",
+    "REORG",
+    "FSCK",
+    "ADD CONSTRAINT",
+    "DROP CONSTRAINT",
+    "SET TABLE OWNER",
+]
 h = spark.sql("DESCRIBE HISTORY <t> LIMIT 100").filter(~F.col("operation").isin(MAINTENANCE))
-h.agg(F.max("timestamp").alias("last_data_write"), F.count("*").alias("data_commits"),
-      F.collect_set("operation").alias("data_operations")).show(truncate=False)
+h.agg(
+    F.max("timestamp").alias("last_data_write"),
+    F.count("*").alias("data_commits"),
+    F.collect_set("operation").alias("data_operations"),
+).show(truncate=False)
 ```
 
 Without Python, run `DESCRIBE HISTORY <t> LIMIT 100` and skip those operations when reading it. When no data commit remains in the window, write `Update cadence: unknown (only maintenance commits in the last 100 history entries)`.

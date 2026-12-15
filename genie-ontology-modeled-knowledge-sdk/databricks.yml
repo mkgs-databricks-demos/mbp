@@ -50,6 +50,7 @@ sync:
     - docs/**
     - examples/**
     - notebooks/init_ontology_project.ipynb
+    - notebooks/setup_sdk.ipynb
     - skills/**
     - templates/**
     - tests/**

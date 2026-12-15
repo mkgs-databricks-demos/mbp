@@ -93,9 +93,10 @@ Then write the forEach input with the `manifest` module:
 
 ```python
 from genie_ontology_modeled_knowledge_sdk import manifest
-entries = manifest.build_manifest("metric_views")   # [{name, yaml_path, domain, subdomain}], sorted by name
+
+entries = manifest.build_manifest("metric_views")  # [{name, yaml_path, domain, subdomain}], sorted by name
 assert not manifest.validate_manifest_json(entries)  # unique names, files exist
-manifest.write_manifest(...)                         # check the signature with help(manifest.write_manifest)
+manifest.write_manifest(...)  # check the signature with help(manifest.write_manifest)
 ```
 
 `manifest.json` goes where the metric-views bundle template expects it (its README; by default `ontology-metric-views/metric_views/manifest.json`). `yaml_path` is relative to the bundle root.

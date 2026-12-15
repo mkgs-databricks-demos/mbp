@@ -13,7 +13,6 @@
 
 import json
 import os
-import yaml
 
 # COMMAND ----------
 
@@ -35,14 +34,14 @@ print(f"Scanning: {metric_views_dir}")
 
 manifest = []
 
-for root, dirs, files in os.walk(metric_views_dir):
+for root, _dirs, files in os.walk(metric_views_dir):
     for filename in sorted(files):
         if filename.endswith((".yml", ".yaml")) and not filename.startswith("_"):
             yaml_path = os.path.join(root, filename)
             rel_path = os.path.relpath(yaml_path, metric_views_dir)
 
             # Parse the YAML to extract the metric view name and domain
-            with open(yaml_path, "r") as f:
+            with open(yaml_path) as f:
                 content = f.read()
 
             # Extract the name from the filename (strip extension)
@@ -74,8 +73,7 @@ print(f"\nTotal metric views found: {len(manifest)}")
 
 if len(manifest) == 0:
     raise ValueError(
-        f"No metric view YAML files found in {metric_views_dir}. "
-        "Expected .yml or .yaml files (not starting with _)."
+        f"No metric view YAML files found in {metric_views_dir}. Expected .yml or .yaml files (not starting with _)."
     )
 
 # Check for duplicate names

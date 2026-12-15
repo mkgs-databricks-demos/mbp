@@ -24,8 +24,9 @@ Rules:
 
 * Only the run-kit tokens ``{{project_name}}``, ``{{domain_name}}``,
   ``{{bundle_target}}``, ``{{branch}}`` (the build feature branch; never
-  ``main``/``master``) and ``{{sdk_version}}`` (the SDK version) are rendered. Every other ``{{...}}`` (Jobs dynamic value
-  references such as ``{{input.name}}``) and every ``${...}`` stay as they are.
+  ``main``/``master``) and ``{{sdk_version}}`` (the SDK version) are rendered.
+  Every other ``{{...}}`` (Jobs dynamic value references such as
+  ``{{input.name}}``) and every ``${...}`` stay as they are.
 * ``ontology-metric-views/databricks.yml``: the ``schema_name`` variable default
   is set to ``sdk_config.target_schema`` (the template's generic ``ontology``
   default is not kept), so DAB 1 and the resolved target agree from the start.

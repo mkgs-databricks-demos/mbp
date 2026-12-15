@@ -21,7 +21,9 @@ TOP_LEVEL_RESOURCE_FILES = ("sdk_smoke.job.yml", "sdk_release.job.yml")
 
 def test_release_job_publishes_to_versioned_folder():
     """sdk_release copies the deployed wheel to releases/<version>/ (kept across deploys), never .internal."""
-    job = yaml.safe_load((RESOURCES / "sdk_release.job.yml").read_text(encoding="utf-8"))["resources"]["jobs"]["sdk_release"]
+    job = yaml.safe_load((RESOURCES / "sdk_release.job.yml").read_text(encoding="utf-8"))["resources"]["jobs"][
+        "sdk_release"
+    ]
     params = {p["name"]: p["default"] for p in job["parameters"]}
     assert params["sdk_volume_path"] == "${resources.volumes.sdk_wheels.volume_path}"
     assert params["allow_replace"] == "false"
@@ -77,6 +79,14 @@ def test_sync_is_limited(bundle):
     for pattern in ("docs/**", "examples/**", "skills/**", "templates/**", "tests/**", "ci/**"):
         assert pattern in excludes, pattern
     assert "notebooks/**" not in excludes  # sdk_smoke.ipynb must sync
+
+
+def test_sync_excludes_project_setup_notebooks(bundle):
+    """The guided setup notebooks run from the Git folder and never sync with the SDK bundle (B33)."""
+    excludes = set(bundle["sync"]["exclude"])
+    for nb in ("notebooks/init_ontology_project.ipynb", "notebooks/setup_sdk.ipynb"):
+        assert nb in excludes, nb
+        assert (ROOT / nb).is_file(), nb
 
 
 def test_bundle_basics(bundle):
