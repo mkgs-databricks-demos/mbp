@@ -5,7 +5,7 @@ A cross-metric-view benchmark category scored separately and `docs/previews/quer
 
 ## Context
 * [REQUESTS B24](REQUESTS.md#b24-query-time-joins-beta), [B28](REQUESTS.md#b28-dashboard-and-genie-agreement), [B32](REQUESTS.md#b32-genie-sub-agent-routers-and-the-50-source-agent-limit) (routing benchmarks, L200-M wave 8).
-* B28 uses the SDK's own agent, never the dashboard's auto-created Genie (D6); against the draft dev dashboard (D5); `dash_` measures link to `local_mv_backlog.md` rows. Read dashboards with `dashboard.py` functions; do not edit `dashboard.py`.
+* B28 uses the SDK's own agent, never the dashboard's auto-created Genie (D6); against the dev dashboard (D5: published with viewer credentials); `dash_` measures link to `local_mv_backlog.md` rows. Read dashboards with `dashboard.py` functions; do not edit `dashboard.py`.
 
 ## Tasks
 1. `benchmark.py`: `cross_view` category scored separately; `kpi_agreement(dashboard, agent, ws) -> list[Mismatch]`; `routing` category (expected sub-agent per question).

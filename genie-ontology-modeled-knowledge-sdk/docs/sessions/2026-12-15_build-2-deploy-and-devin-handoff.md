@@ -74,6 +74,12 @@ Run `173649657388773` failed in wave 2-0 at 08:12 UTC (waves 2-1..2-19 excluded)
 * `.local/build-2.json` now has `"tpch_rebind": "done"`. Devin starts a fresh run from `w2-4_sync` (repair 2 of 16).
 * Cleanup after session 56 passes (runbook): delete `/tmp/tpch-state-backup`; delete `~/.bundle/ontology-metric-views/dev` and `~/.bundle/ontology-genie-agents/dev` by hand. Never run `bundle destroy` on the old bundles.
 
+## D5 revised: dashboards publish with viewer credentials
+* **Problem.** D5 (2026-12-14) chose draft-only dev dashboards with `dashboard_publish` defaulting to `false`. B17 check C16 (session 48) showed that `bundle deploy -t dev` publishes the dashboard at deploy, with `embed_credentials: false` and only the deployer and `admins` holding `CAN_MANAGE`. The Databricks docs agree (bundle dashboards publish on deploy), so the B21 criterion "deploys as a draft" cannot be met.
+* **Decision (owner, 2026-12-15): option A.** Accept publish on deploy. Access is governed by `dashboard_data_access` (default `viewer`, i.e. `embed_credentials: false`; `owner` embeds credentials) and `dashboard_permissions` (default: no grants beyond the deployer and `admins`). `dashboard_run_as` stays. `dashboard_publish` is dropped. Rejected: B (create dev dashboards as drafts through the API, outside DAB 2; against D1 and B21) and C (unpublish after each deploy; published for a moment on every deploy).
+* **Edits:** REQUESTS D5 row, B21 acceptance criterion and the names list; plans 68 (scope, context, tests) and 74 (scope, context); "draft dashboard" wording in plans 70 and 77. Plan 62 already says the file carries no publish, data access or run-as setting, so it is unchanged. `waves.json` still says "draft dashboard" in session 74's scope and deploy reason; not edited during the run (plan 74 wins on details).
+* **Timing (owner exception).** Committed during run `605072441871957`, in the gap after a wave's integrate step pushed and before the next wave's sync, so the next sync pulls it before session 62 (wave 2-7). The integrator never pulls, so a push while a wave's sessions run would reject its push. No session owns these files.
+
 ## Files
 * This summary, `docs/sessions/INDEX.md`, `tests/test_run_kit.py`, `tests/test_skills_publish.py`, `tests/test_setup_project.py`. Committed while no build run was active, after a pull.
 * Outside the repo: the vars file. In the build folder (gitignored): `.local/build-2.json` and four `variable-overrides.json` copies (SDK root, `templates/ontology-genie-agents`, two TPC-H bundles).

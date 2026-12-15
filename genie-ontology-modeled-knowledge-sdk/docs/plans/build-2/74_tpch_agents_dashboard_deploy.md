@@ -1,11 +1,11 @@
 # Session 74: TPC-H Agent and Dashboard Deploy (dogfood B20, B21, B22, B32)
 
 ## Scope
-Regenerate the TPC-H dashboard from the registered metric views, render the agent with `--check`, and deploy the TPC-H agents bundle once (agent and draft dashboard together, D1, D5). The TPC-H domain has 7 metric views, so no router is created; record the `router_plan` result.
+Regenerate the TPC-H dashboard from the registered metric views, render the agent with `--check`, and deploy the TPC-H agents bundle once (agent and dashboard together, D1, D5). The TPC-H domain has 7 metric views, so no router is created; record the `router_plan` result.
 
 ## Context
 * Sessions 62 and 68 produced the dashboard file and the bundle resource. Run `deploy_guard` before deploy.
-* The dashboard is a draft in dev mode, run as the developer.
+* In dev mode the deploy publishes the dashboard with viewer credentials (`embed_credentials: false`), owned by the developer, with no grants beyond the deployer and `admins` (D5, revised 2026-12-15). Record the publish state, `embed_credentials` and permissions.
 
 ## Tasks
 1. `gos-render-dashboards`; `validate_dashboard`; every dataset `EXPLAIN`s.

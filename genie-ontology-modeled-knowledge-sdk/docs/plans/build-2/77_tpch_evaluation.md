@@ -1,7 +1,7 @@
 # Session 77: TPC-H Evaluation on Benchmark v2, Chains, Joins and KPI Agreement (dogfood B24, B28, B36, B38, B39)
 
 ## Scope
-Load benchmark version 2 into the agent, deploy, run the evaluation with the question-count timeout and row-based scoring, run the follow-up chains, score the cross-view category, run `kpi_agreement` against the draft dashboard, and record a new `accuracy_history.json` entry. No tuning in this build (a tuning iteration is build-3 work if accuracy drops).
+Load benchmark version 2 into the agent, deploy, run the evaluation with the question-count timeout and row-based scoring, run the follow-up chains, score the cross-view category, run `kpi_agreement` against the dev dashboard, and record a new `accuracy_history.json` entry. No tuning in this build (a tuning iteration is build-3 work if accuracy drops).
 
 ## Context
 * Benchmark v2 and chains: session 69; scoring: session 59; categories and agreement: session 70.
