@@ -1,6 +1,6 @@
 # Build-2 Requests
 
-Status: **build-2 requests decided and ready for planning** (decisions D1-D15 decided by the owner 2026-12-14, D16 on 2026-12-15; `waves.json` and per-session plans to be synthesized by Genie Code in the owner's development workspace on branch `mg-genie-ontology-build-2-plan`). B1-B16 proposed by session 44 (build-1 wave 1-16); B30 and B31 added by the owner 2026-12-15; B33-B40 added by the owner 2026-12-15 from a review of the open rows in [build-0 observations](../../build-0-observations.md) and [build-1 observations](../../build-1-observations.md) plus a consumer project's builds on SDK 0.1.2; B32 (Genie sub-agent routers, 50-source limit) and decisions D11-D15 added 2026-12-15 from the sub-agents design ([genie-sub-agents](../../research/genie-sub-agents.md)); B17-B29 and decisions D1-D10 added 2026-12-15 from the modeled knowledge feature-set design, see [below](#modeled-knowledge-feature-set-b17-b29). Open items before planning: [below](#open-items-before-planning). Source of B1-B11: the P1-6 customer-path child build on `samples.bakehouse` ([run report](../../customer-path/run_report.md), [intervention log](../../customer-path/run_plan.md#intervention-log)). Each request names the intervention-log rows (`row N`) or run-report observations (`O-N`) it closes. Same format as [build-1 requests](../build-1/REQUESTS.md): problem, evidence, change, files, acceptance criteria. Run, job and space ids for the evidence are in the child project's session notes, not here.
+Status: **build-2 requests decided and ready for planning** (decisions D1-D15 decided by the owner 2026-12-14, D16 on 2026-12-15; `waves.json` and per-session plans to be synthesized by Genie Code in the owner's development workspace on branch `mg-genie-ontology-build-2-plan`). B1-B16 proposed by session 44 (build-1 wave 1-16); B30 and B31 added by the owner 2026-12-15; B33-B41 added by the owner 2026-12-15 from a review of the open rows in [build-0 observations](../../build-0-observations.md) and [build-1 observations](../../build-1-observations.md) plus a consumer project's builds on SDK 0.1.2; B32 (Genie sub-agent routers, 50-source limit) and decisions D11-D15 added 2026-12-15 from the sub-agents design ([genie-sub-agents](../../research/genie-sub-agents.md)); B17-B29 and decisions D1-D10 added 2026-12-15 from the modeled knowledge feature-set design, see [below](#modeled-knowledge-feature-set-b17-b29). Open items before planning: [below](#open-items-before-planning). Source of B1-B11: the P1-6 customer-path child build on `samples.bakehouse` ([run report](../../customer-path/run_report.md), [intervention log](../../customer-path/run_plan.md#intervention-log)). Each request names the intervention-log rows (`row N`) or run-report observations (`O-N`) it closes. Same format as [build-1 requests](../build-1/REQUESTS.md): problem, evidence, change, files, acceptance criteria. Run, job and space ids for the evidence are in the child project's session notes, not here.
 
 Requests B9 and B10 change genie-build-waves, not this SDK; they are recorded here so the customer path has one list.
 
@@ -48,6 +48,7 @@ B12-B16 were added by the owner on 2026-11-30 from the independent read-only rev
 | B38 | [Multi-turn benchmark questions](#b38-multi-turn-benchmark-questions) | build-1 obs 33 | M |
 | B39 | [Benchmark defect review and re-baseline](#b39-benchmark-defect-review-and-re-baseline) | build-1 owner items (TPC-H benchmark defects); consumer project build | M |
 | B40 | [Scaffold and Pages gaps from a consumer project build](#b40-scaffold-and-pages-gaps-from-a-consumer-project-build) | consumer project builds 1-2 (2026-12) | S-M |
+| B41 | [`values_from_eda` on glossary terms](#b41-values_from_eda-on-glossary-terms) | build-1 obs 15; build-0 obs 4 | S |
 | F1-F3 | [Fixed during build 1: keep the regression tests](#fixed-during-build-1) | rows 11, 14, 15 | - |
 
 ---
@@ -812,6 +813,22 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 
 **Sequencing.** Step 2c, after B18 and merged with B4 (same notebook and `setup_project.py`), in the same session as B34 (`scaffold.py`); item 3 (`pages.py`) may run with B26 in step 3 instead.
 
+## B41. `values_from_eda` on glossary terms
+
+**Problem.** Coded column values (status flags, type codes) cannot be confirmed by web research, so domain research defers them to EDA, but the hand-over has no field: a term's EDA values live in a section of its term file, not in `pages.Term`, so `parse_glossary` drops the flag and the UC Page cannot say its values come from profiling.
+
+**Evidence.** Build-1 observation 15 (session 24, "owner choice"); build-0 observation 4 (build-1 plan 24 introduced a `values_from_eda: true` front matter convention in `ontology-domain-research`).
+
+**Change.** Add an optional `values_from_eda: bool` (default `false`) to `pages.Term`, parsed from term front matter by `parse_glossary` and written by `write_terms`. When `true`, the page body renders the term's EDA values section (`## Values (from EDA)`) under "Data usage" with the profiling source, and the sensitive-column rule (values withheld by default) still applies. `ontology-domain-research` sets the flag when it defers coded values; `ontology-deep-eda` fills the section from its profile. Existing term files without the key are unchanged.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/pages.py`, `skills/ontology-domain-research/SKILL.md`, `skills/ontology-deep-eda/SKILL.md`, `tests/test_pages.py`, `tests/fixtures/glossary/`.
+
+**Acceptance criteria.**
+- [ ] A fixture term with `values_from_eda: true` round-trips through `write_terms` -> `parse_glossary` and its page body has the EDA values section; a term without the key renders as before (byte-identical to the current output).
+- [ ] A term marked sensitive keeps its values withheld even with `values_from_eda: true`.
+
+**Sequencing.** With B6 and B40 item 3 in one `pages.py` session (step 2c); the skill text with B19 (`ontology-deep-eda`) and B37 (`ontology-domain-research`).
+
 ## Decisions (D1-D16)
 
 **All decisions D1-D15 are Decided (user, 2026-12-14); D16 Decided (user, 2026-12-15).** D1-D10 cover the modeled knowledge feature set (B17-B31); D11-D16 cover Genie sub-agents (B32).
@@ -852,7 +869,7 @@ Build order for build 2 (D10 decided 2026-12-14): one build branch `mg-genie-ont
 | 1 | B1, B14, B16, B17 (spike), B30, B33 | Release and versioning hygiene, plus the platform answers every later request depends on. B30 has no dependencies and must land before any build-2 run that loops over metric views on a customer workspace, so the next release includes it. B33 goes first so every later session works under the wider lint |
 | 2 | B18, B19 | Config, flags and probes (`config.py`, `setup_project.py`, `previews.py`; merged with B4, B5) in parallel with the relationship model (`relationships.py`, EDA and synthesis skills) |
 | 2b | B31 | Native BI import as a Wave 4 seed (D9): after B19 (seed relationships go into the relationship file) and before B20 (the dashboard uses the seed layout) |
-| 2c | B34, B40, B35 | B34 and B40 in one session (`scaffold.py`), after B18 and merged with B4 (`setup_project.py`, guided notebook); B35 after B19 and B31 (all change `ontology-mv-synthesis` and plan 05), parallel with the B34 / B40 session |
+| 2c | B34, B40, B35, B41 | B34 and B40 in one session (`scaffold.py`), after B18 and merged with B4 (`setup_project.py`, guided notebook); B35 after B19 and B31 (all change `ontology-mv-synthesis` and plan 05), parallel with the B34 / B40 session |
 | 3 | B20, B23, B25, B26, B36, B37 | In parallel, disjoint files: dashboard generation, UC relationships task, wikis, Pages publish flag, evaluation scoring (`benchmark.py`), dimension coverage (synthesis and tuning skills). B36 and B37 both change `skills/ontology-tuning/SKILL.md`: one session, or B36 first |
 | 3b | B32 | Genie sub-agent routers and the 30 -> 50 limit: after the B17 spike (limit and attach path), B18 (flags, preflight) and B23 (relationships first, D13); touches `geniespace.py`, `subagents.py`, the curation skill and router plans, disjoint from step 3 |
 | 4 | B21, B22 | Together: one DAB 2 deploy wave for the dashboard and its relationships |

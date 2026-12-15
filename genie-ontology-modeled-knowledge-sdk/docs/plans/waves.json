@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "description": "Genie Ontology Modeled Knowledge SDK. Build-0 (archived): build the reusable SDK and dogfood it on samples.tpch into examples/tpch/. Build-1: CI, library fixes, wheel, reconciled and published skills, run kit and guided notebook, exhaustive MV-first tuning of the TPC-H agent until accuracy flattens, an independent report simulation, then the customer path on a second domain.",
+  "description": "Genie Ontology Modeled Knowledge SDK. Build-0 (archived): build the reusable SDK and dogfood it on samples.tpch into examples/tpch/. Build-1: CI, library fixes, wheel, reconciled and published skills, run kit and guided notebook, exhaustive MV-first tuning of the TPC-H agent until accuracy flattens, an independent report simulation, then the customer path on a second domain. Build-2: release and setup hardening, platform spike, modeled knowledge feature set behind off/suggest/apply flags (relationships, companion dashboard, wikis, Pages publishing, sub-agent routers), TPC-H dogfood, SDK 0.2.0 release, customer path on 0.2.0.",
   "workflow": {
     "mode": "hybrid"
   },
-  "branch": "mg-genie-ontology-build-1-plan",
+  "branch": "mg-genie-ontology-build-2-plan",
   "bundle_target": "dev",
   "authorization_policy": {
     "monitor_may_authorize": [
@@ -21,10 +21,16 @@
   "sessions_dir": "docs/sessions",
   "context_files": [
     "PROJECT_MEMORY.md",
-    "docs/plans/build-1/INDEX.md",
-    "docs/plans/build-1/REQUESTS.md",
-    "docs/build-0-observations.md",
+    "docs/plans/build-2/INDEX.md",
+    "docs/plans/build-2/REQUESTS.md",
+    "docs/build-1-observations.md",
     "docs/design/L100-genie-ontology-modeled-knowledge-sdk.md",
+    "docs/design/L200-M-genie-subagent-router.md",
+    "docs/research/platform-pattern-checks.md",
+    "docs/research/aibi-dashboards.md",
+    "docs/research/metric-view-joins-and-relationships.md",
+    "docs/research/uc-wikis-and-pages.md",
+    "docs/research/genie-sub-agents.md",
     "docs/research/metric-view-cicd-best-practices.md",
     "docs/research/genie-agent-api-deployment.md",
     "docs/research/semantic-metadata-strategy.md",
@@ -508,6 +514,7 @@
     {
       "wave_id": "1-0",
       "build": "1",
+      "archived": true,
       "name": "CI & Dependency Floor",
       "manual_prereqs": [
         {
@@ -576,6 +583,7 @@
     {
       "wave_id": "1-1",
       "build": "1",
+      "archived": true,
       "name": "Library & Template Defects, Benchmark Library",
       "gate": [
         "All session status files have status pass",
@@ -657,6 +665,7 @@
     {
       "wave_id": "1-2",
       "build": "1",
+      "archived": true,
       "name": "Wheel & Reconciled Skills",
       "gate": [
         "All session status files have status pass",
@@ -752,6 +761,7 @@
     {
       "wave_id": "1-2b",
       "build": "1",
+      "archived": true,
       "name": "SDK Wheel Publish (deploy)",
       "timeout_minutes": 90,
       "gate": [
@@ -799,6 +809,7 @@
     {
       "wave_id": "1-3",
       "build": "1",
+      "archived": true,
       "name": "Skills Publishing",
       "manual_prereqs": [
         {
@@ -848,6 +859,7 @@
     {
       "wave_id": "1-4",
       "build": "1",
+      "archived": true,
       "name": "Run Kit & Guided Setup Notebook",
       "gate": [
         "All session status files have status pass",
@@ -897,6 +909,7 @@
     {
       "wave_id": "1-5",
       "build": "1",
+      "archived": true,
       "name": "TPC-H Metric View Refresh & Re-registration",
       "timeout_minutes": 120,
       "manual_prereqs": [
@@ -956,6 +969,7 @@
     {
       "wave_id": "1-6",
       "build": "1",
+      "archived": true,
       "name": "TPC-H Draft Pages & Benchmark Authoring",
       "timeout_minutes": 120,
       "gate": [
@@ -1028,6 +1042,7 @@
     {
       "wave_id": "1-7",
       "build": "1",
+      "archived": true,
       "name": "Tuning Baseline",
       "timeout_minutes": 180,
       "gate": [
@@ -1068,6 +1083,7 @@
     {
       "wave_id": "1-8",
       "build": "1",
+      "archived": true,
       "name": "Tuning Iteration 1",
       "timeout_minutes": 180,
       "gate": [
@@ -1120,6 +1136,7 @@
     {
       "wave_id": "1-9",
       "build": "1",
+      "archived": true,
       "name": "Tuning Iteration 2",
       "timeout_minutes": 180,
       "gate": [
@@ -1172,6 +1189,7 @@
     {
       "wave_id": "1-10",
       "build": "1",
+      "archived": true,
       "name": "Tuning Iteration 3",
       "timeout_minutes": 180,
       "gate": [
@@ -1224,6 +1242,7 @@
     {
       "wave_id": "1-11",
       "build": "1",
+      "archived": true,
       "name": "Tuning Iteration 4 (until asymptote)",
       "timeout_minutes": 180,
       "gate": [
@@ -1275,6 +1294,7 @@
     {
       "wave_id": "1-12",
       "build": "1",
+      "archived": true,
       "name": "Tuning Iteration 5 (until asymptote)",
       "timeout_minutes": 180,
       "gate": [
@@ -1326,6 +1346,7 @@
     {
       "wave_id": "1-13",
       "build": "1",
+      "archived": true,
       "name": "Tuning Iteration 6 & Asymptote Gate",
       "timeout_minutes": 180,
       "gate": [
@@ -1378,6 +1399,7 @@
     {
       "wave_id": "1-14",
       "build": "1",
+      "archived": true,
       "name": "Independent Report Simulation (Final Evaluation)",
       "timeout_minutes": 180,
       "gate": [
@@ -1405,6 +1427,7 @@
     {
       "wave_id": "1-15",
       "build": "1",
+      "archived": true,
       "name": "Customer Path Preparation (R9)",
       "gate": [
         "All session status files have status pass",
@@ -1430,6 +1453,7 @@
     {
       "wave_id": "1-16",
       "build": "1",
+      "archived": true,
       "name": "Customer Path Run Report (R9)",
       "manual_prereqs": [
         {
@@ -1467,6 +1491,7 @@
     {
       "wave_id": "1-17",
       "build": "1",
+      "archived": true,
       "name": "Build-1 Documentation & Observations",
       "gate": [
         "All session status files have status pass",
@@ -1491,6 +1516,820 @@
             "examples/tpch/README.md"
           ],
           "depends_on": ["44"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-0",
+      "build": "2",
+      "name": "Hygiene & CI Pin",
+      "manual_prereqs": [
+        {
+          "session_id": "P2-1",
+          "title": "Owner retargets the genie-build-waves instance to the build-2 branch (vars file build_branch = mg-genie-ontology-build-2-plan), redeploys it from the web terminal with scripts/deploy_instance.py, and runs setup for this manifest",
+          "plan_file": "build-2/INDEX.md",
+          "done_when": "The build job's branch parameter default equals the manifest branch mg-genie-ontology-build-2-plan"
+        },
+        {
+          "session_id": "P2-2",
+          "title": "Owner writes the gitignored .local/build-2.json under build_root with pages_domain_id, and bi_import_sample_dir (a folder with native Power BI / Tableau import output) or bi_import_sample: skipped",
+          "plan_file": "build-2/INDEX.md",
+          "done_when": ".local/build-2.json parses as JSON with pages_domain_id and one of bi_import_sample_dir or bi_import_sample, and git check-ignore succeeds for it"
+        }
+      ],
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy: cp -r <build_root> /tmp/gos-gate-2-0 && cd /tmp/gos-gate-2-0 && pip install -q pyyaml jsonschema pytest && GENIE_BUILD_WAVES_DIR=<build_root>/../genie-build-waves python -m pytest -q; report as check 'pytest'",
+        "From the /tmp copy: pip install -q ruff mypy && ruff check . && ruff format --check . && mypy src, with notebooks/, templates/, examples/ and skills/ no longer in extend-exclude; report as check 'lint'",
+        "Every uses: line in ci/github/workflows/*.yml that is not a local path is pinned to a 40-hex SHA that is not all zeros, and tests/test_ci_workflows.py ran (not skipped); report as check 'ci_pinned'"
+      ],
+      "validate_bundles": [{"root": ".", "target": "dev"}],
+      "required_checks": ["pytest", "lint", "ci_pinned"],
+      "sessions": [
+        {
+          "session_id": "46",
+          "title": "Repo Hygiene: Lint Coverage, sync.exclude, Plan Index (B33)",
+          "plan_file": "build-2/46_repo_hygiene.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/46: ruff builtins and lint coverage of notebooks/templates/examples/skills with fixes (line-level noqa with reason only; lint fixes never change a version, constant, schema or public signature that a test pins, else record a request), setup_sdk.ipynb in sync.exclude with a test, current upsert_pages signature in docs/plans/INDEX.md. No Git commands.",
+          "owned_paths": ["pyproject.toml", "databricks.yml", "tests/test_sdk_bundle.py", "docs/plans/INDEX.md", "notebooks/**", "templates/**", "examples/**", "skills/**", "src/**"],
+          "exclude_paths": [".databricks/**", "examples/**/.databricks/**"],
+          "depends_on": ["45"]
+        },
+        {
+          "session_id": "47",
+          "title": "Pin the Publish-Skills Action (B12)",
+          "plan_file": "build-2/47_pin_publish_action.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/47: pin every uses: line to a reviewed release commit SHA (read-only lookup; stop blocked if none can be read), tests/test_ci_workflows.py, ci/README.md pinning rule and the owner move step. No Git commands.",
+          "owned_paths": ["ci/github/**", "ci/README.md", "tests/test_ci_workflows.py"],
+          "depends_on": ["45"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-1",
+      "build": "2",
+      "name": "Platform Checks Spike A (deploy)",
+      "timeout_minutes": 150,
+      "gate": [
+        "All session status files have status pass",
+        "docs/research/platform-pattern-checks.md has a C-series entry with evidence and go / no-go / partial (or not checked with a reason) for every question in plan build-2/48 tasks 1-6; report as check 'spike_a'",
+        "The scratch bundle spikes/b17 (target dev) was deployed in this build run (bundle summary lists the dashboard and the scratch_b17_parent and scratch_b17_child agents); report as check 'spike_bundle'",
+        "No committed file outside docs/sessions/ contains a workspace host, Genie space id, Discover domain id or resolved dev schema name (grep)"
+      ],
+      "validate_bundles": [{"root": "spikes/b17", "target": "dev"}],
+      "required_checks": ["spike_a", "spike_bundle"],
+      "sessions": [
+        {
+          "session_id": "48",
+          "title": "Platform Checks Spike, Part A (B17)",
+          "plan_file": "build-2/48_platform_spike_a.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "timeout_minutes": 150,
+          "scope": "All tasks in plan build-2/48: scratch_b17_* metric views in the SDK schema (relationships and wikis across CREATE OR REPLACE, DESCRIBE AS JSON), Pages list (read-only), scratch bundle spikes/b17 with a dashboard and scratch agents deployed to dev, the 50/51 data-source check, BI import sample read, C-series entries and research status lines. Deploy only spikes/b17.",
+          "owned_paths": ["docs/research/**", "spikes/b17/**"],
+          "exclude_paths": ["spikes/**/.databricks/**"],
+          "owned_assets": [
+            "bundle:spikes/b17 (target dev)",
+            "scratch_b17_* metric views in the SDK schema (SDK bundle at build_root, target dev)",
+            "draft UC wiki on one scratch_b17_* metric view"
+          ],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:spikes/b17 (target dev)", "reason": "plan 48: deploy the scratch dashboard and Genie agents"},
+            {"action": "sql.ddl", "target": "scratch_b17_* metric views in the SDK schema (SDK bundle at build_root, target dev)", "reason": "plan 48: create scratch metric views and relationships for the platform checks"},
+            {"action": "workspace.write", "target": "draft UC wiki on one scratch_b17_* metric view", "reason": "plan 48: wiki survives CREATE OR REPLACE check"}
+          ],
+          "depends_on": ["46", "47"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-2",
+      "build": "2",
+      "name": "Release Tooling & Setup Hardening",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-2); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "test_register_single_mv_sets_no_task_values passed for both register_single_mv notebooks; report as check 'no_task_values'",
+        "A freshly scaffolded agents bundle in /tmp passes bundle validate --strict -t dev and contains no ontology_agent.geniespace.json; report as check 'fresh_scaffold_validates'",
+        "tests/test_release.py, tests/test_pages.py (title collisions, Data usage metric views, values_from_eda) and tests/test_examples.py ran and passed; report as check 'new_tests'"
+      ],
+      "validate_bundles": [
+        {"root": ".", "target": "dev"},
+        {"root": "templates/ontology-metric-views", "target": "dev"},
+        {"root": "examples/tpch/ontology-metric-views", "target": "dev"},
+        {"root": "examples/tpch/ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["pytest", "lint", "no_task_values", "fresh_scaffold_validates", "new_tests"],
+      "sessions": [
+        {
+          "session_id": "49",
+          "title": "Remove taskValues.set from register_single_mv (B30)",
+          "plan_file": "build-2/49_register_single_mv_task_values.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/49: remove the taskValues.set line from both register_single_mv notebooks, parametrized test, CHANGELOG line in the summary. No deploy.",
+          "owned_paths": ["templates/ontology-metric-views/notebooks/register_single_mv.ipynb", "examples/tpch/ontology-metric-views/notebooks/register_single_mv.ipynb", "tests/test_template_mv_bundle.py"],
+          "depends_on": ["48"]
+        },
+        {
+          "session_id": "50",
+          "title": "Release Tooling: Wheel and Skill Checks, Versioned Content (B1, B2, B14, B15, B16)",
+          "plan_file": "build-2/50_release_tooling.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/50: release.py checks, skill version stamp and replacement docstring, sdk_release notebook checks, CI version-bump step, release checklist. Mocked tests only; no deploy, no publish.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/release.py", "src/genie_ontology_modeled_knowledge_sdk/skills_publish.py", "notebooks/sdk_release.ipynb", "notebooks/sdk_smoke.ipynb", "notebooks/publish_skills.ipynb", "resources/**", "ci/github/**", "docs/distribution/**", "docs/skills/**", "tests/test_release.py", "tests/test_skills_publish.py", "tests/test_skills.py"],
+          "depends_on": ["48"]
+        },
+        {
+          "session_id": "51",
+          "title": "Setup and Guided Notebook Hardening (B3, B4, B5, B6, B7, B11, B15, B40)",
+          "plan_file": "build-2/51_setup_hardening.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/51: setup_project.py and the guided notebook (Git folder DIRECTORY, widget inputs written, vars file options, title-collision preflight via pages.title_collisions, deploy_guard, skill load probe, untracked scaffold check, never-replaced scope), docs/usage.md. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/setup_project.py", "notebooks/init_ontology_project.ipynb", "notebooks/setup_sdk.ipynb", "tests/test_setup_project.py", "docs/usage.md"],
+          "depends_on": ["48"]
+        },
+        {
+          "session_id": "52",
+          "title": "Scaffold: Valid Agents Bundle, Merge on force, SDK Version (B34, B40, B14)",
+          "plan_file": "build-2/52_scaffold_fixes.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/52: agents bundle validates with no placeholder agent, merge on force, sdk_version in the scaffold report and project memory. Validate only, no deploy.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/scaffold.py", "templates/ontology-genie-agents/**", "tests/test_scaffold.py", "tests/test_template_agent_bundle.py"],
+          "exclude_paths": ["templates/**/.databricks/**"],
+          "depends_on": ["48"]
+        },
+        {
+          "session_id": "53",
+          "title": "Pages: Title Collisions, Metric Views in Data Usage, values_from_eda (B6, B40, B41)",
+          "plan_file": "build-2/53_pages_preflight_and_terms.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/53: pages.title_collisions, link_metric_views and Data usage rendering, Term.values_from_eda. Mocked tests only, no live API writes.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/pages.py", "tests/test_pages.py", "tests/fixtures/glossary/**"],
+          "depends_on": ["48"]
+        },
+        {
+          "session_id": "54",
+          "title": "TPC-H Bundle Names and the Bind Runbook (B13)",
+          "plan_file": "build-2/54_tpch_bundle_names.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/54: rename both TPC-H bundles, owner bind runbook, examples bundle-name test, TPC-H README. No deploy and no bind.",
+          "owned_paths": ["examples/tpch/ontology-metric-views/databricks.yml", "examples/tpch/ontology-genie-agents/databricks.yml", "examples/tpch/README.md", "docs/runbooks/**", "tests/test_examples.py"],
+          "depends_on": ["48"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-3",
+      "build": "2",
+      "name": "Platform Checks Spike B (deploy)",
+      "timeout_minutes": 120,
+      "manual_prereqs": [
+        {
+          "session_id": "P2-3",
+          "title": "Owner attaches scratch_b17_child to scratch_b17_parent in the Genie UI (ids in session 48's summary) and sets subagent_probe in .local/build-2.json to attached, or to unavailable if the sub-agents preview is off",
+          "plan_file": "build-2/55_platform_spike_b.md",
+          "done_when": ".local/build-2.json has subagent_probe equal to attached or unavailable"
+        }
+      ],
+      "gate": [
+        "All session status files have status pass",
+        "docs/research/platform-pattern-checks.md has a B17 go / no-go table covering every B17 acceptance criterion in docs/plans/build-2/REQUESTS.md, each with an evidence check id or not checked with a reason, and a MAX_DATA_SOURCES verdict; report as check 'spike_b'",
+        "No committed file outside docs/sessions/ contains a workspace host or Genie space id (grep)"
+      ],
+      "validate_bundles": [{"root": "spikes/b17", "target": "dev"}],
+      "required_checks": ["spike_b"],
+      "sessions": [
+        {
+          "session_id": "55",
+          "title": "Platform Checks Spike, Part B: Sub-agents and Go / No-Go (B17)",
+          "plan_file": "build-2/55_platform_spike_b.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "All tasks in plan build-2/55: read the UI-attached subagent through the API, redeploy spikes/b17 and re-read, Agent mode routing questions, go / no-go table, research status lines, drop the limit-check scratch views. Deploy only spikes/b17.",
+          "owned_paths": ["docs/research/**", "spikes/b17/**"],
+          "exclude_paths": ["spikes/**/.databricks/**"],
+          "owned_assets": [
+            "bundle:spikes/b17 (target dev)",
+            "scratch_b17_* metric views in the SDK schema (SDK bundle at build_root, target dev)"
+          ],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:spikes/b17 (target dev)", "reason": "plan 55: redeploy the scratch parent to check whether a UI-attached subagent survives"},
+            {"action": "sql.ddl", "target": "scratch_b17_* metric views in the SDK schema (SDK bundle at build_root, target dev)", "reason": "plan 55: drop the 51 limit-check scratch views"}
+          ],
+          "depends_on": ["48"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-4",
+      "build": "2",
+      "name": "TPC-H Renamed Bundles Rebind (deploy)",
+      "timeout_minutes": 120,
+      "manual_prereqs": [
+        {
+          "session_id": "P2-4",
+          "title": "Owner runs the bind commands in docs/runbooks/b13_tpch_bundle_rename.md from the web terminal for both renamed TPC-H bundles and sets tpch_rebind: done in .local/build-2.json",
+          "plan_file": "build-2/54_tpch_bundle_names.md",
+          "done_when": ".local/build-2.json has tpch_rebind equal to done"
+        }
+      ],
+      "gate": [
+        "All session status files have status pass",
+        "examples/tpch/docs/deployment/b13_rebind.md shows bundle plan with 0 creates and 0 deletes for both renamed bundles before deploy; report as check 'rebind_clean'",
+        "The register_metric_views job of examples/tpch/ontology-metric-views (target dev) has a run that started after this build run started and ended SUCCESS with every register_each_mv iteration SUCCESS; report as check 'registration_job'"
+      ],
+      "validate_bundles": [
+        {"root": "examples/tpch/ontology-metric-views", "target": "dev"},
+        {"root": "examples/tpch/ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["rebind_clean", "registration_job"],
+      "sessions": [
+        {
+          "session_id": "56",
+          "title": "TPC-H Renamed Bundles Deploy and Registration Check (B13, B30)",
+          "plan_file": "build-2/56_tpch_rebind_deploy.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "All tasks in plan build-2/56: bundle plan plus deploy_guard for both renamed TPC-H bundles (stop blocked on any create or delete), deploy both, run register_metric_views, record b13_rebind.md. Deploy only the two TPC-H bundles.",
+          "owned_paths": ["examples/tpch/docs/deployment/**"],
+          "owned_assets": [
+            "bundle:examples/tpch/ontology-metric-views (target dev)",
+            "register_metric_views job of examples/tpch/ontology-metric-views (target dev)",
+            "bundle:examples/tpch/ontology-genie-agents (target dev)"
+          ],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:examples/tpch/ontology-metric-views (target dev)", "reason": "plan 56: first deploy of the renamed metric-views bundle after the owner's bind"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of examples/tpch/ontology-metric-views (target dev)", "reason": "plan 56: prove registration with the B30 notebook"},
+            {"action": "bundle.deploy", "target": "bundle:examples/tpch/ontology-genie-agents (target dev)", "reason": "plan 56: first deploy of the renamed agents bundle after the owner's bind"}
+          ],
+          "depends_on": ["49", "51", "54"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-5",
+      "build": "2",
+      "name": "Feature Flags, Relationship Model, Eval Scoring",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-5); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "examples/tpch/sdk_config.json validates unchanged against the new schema, and a config with every new key (features, regulated_domain, bi_import_dirs, cross_domain_agents, sdk_version) validates; report as check 'config_schema'",
+        "examples/tpch/ontology-metric-views/relationships/tpch_supply_chain.yml passes relationships.validate against the 7 TPC-H metric views; report as check 'relationships_file'",
+        "grep finds no timeout_s= literal below 1800 in templates/run/** or skills/**; report as check 'eval_timeout'"
+      ],
+      "required_checks": ["pytest", "lint", "config_schema", "relationships_file", "eval_timeout"],
+      "sessions": [
+        {
+          "session_id": "57",
+          "title": "Feature Flags, Preview Probes and Build-2 Config Keys (B18)",
+          "plan_file": "build-2/57_feature_flags_and_probes.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/57: features block and new top-level keys in the schema and config.py, resolve_modes, previews.check_previews, check_prereqs integration, guided notebook preview widgets. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/config.py", "src/genie_ontology_modeled_knowledge_sdk/schemas/**", "src/genie_ontology_modeled_knowledge_sdk/previews.py", "src/genie_ontology_modeled_knowledge_sdk/setup_project.py", "notebooks/init_ontology_project.ipynb", "tests/test_config.py", "tests/test_previews.py", "tests/test_setup_project.py"],
+          "depends_on": ["51", "52", "55"]
+        },
+        {
+          "session_id": "58",
+          "title": "Relationship Model from EDA (B19, B41 skill text)",
+          "plan_file": "build-2/58_relationship_model.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/58: relationships.py (load, validate, render_sql, render_dashboard_model), deep-eda and mv-synthesis skill text, plans 04 and 05, TPC-H relationship file. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/relationships.py", "skills/ontology-deep-eda/**", "skills/ontology-mv-synthesis/**", "templates/run/plans/04_deep_eda.md", "templates/run/plans/05_metric_view_synthesis.md", "tests/test_relationships.py", "tests/fixtures/relationships/**", "examples/tpch/ontology-metric-views/relationships/**"],
+          "depends_on": ["53", "55"]
+        },
+        {
+          "session_id": "59",
+          "title": "Score Evaluation Runs on Result Rows, Timeout from Question Count (B36)",
+          "plan_file": "build-2/59_eval_scoring_and_timeout.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/59: row-based rescoring with basis, eval_timeout_s, unit_mismatch class, tuning skill and plans 11/12. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/benchmark.py", "skills/ontology-tuning/**", "templates/run/plans/11_benchmark_baseline.md", "templates/run/plans/12_tuning_iteration.md", "tests/test_benchmark.py", "tests/fixtures/benchmark/**"],
+          "depends_on": ["55"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-6",
+      "build": "2",
+      "name": "BI Seed & Registration Dry Run",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-6); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "examples/tpch/docs/registration/dry_run.md lists all 7 TPC-H metric views as pass from a dry run in this build run, and information_schema.tables in the SDK schema has no scratch_tpch_* view; report as check 'dry_run_tpch'"
+      ],
+      "required_checks": ["pytest", "lint", "dry_run_tpch"],
+      "sessions": [
+        {
+          "session_id": "60",
+          "title": "Native BI Import as a Seed (B31)",
+          "plan_file": "build-2/60_bi_import_seed.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/60: bi_seed.py ingestion of native import output into docs/context/bi_import/, context-extraction skill and plan 03. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/bi_seed.py", "skills/ontology-context-extraction/**", "templates/run/plans/03_supplemental_context.md", "tests/test_bi_seed.py", "tests/fixtures/bi_import/**"],
+          "depends_on": ["57", "58"]
+        },
+        {
+          "session_id": "61",
+          "title": "Registration Dry Run in a Scratch Schema, Seed Review Rules (B35, B31)",
+          "plan_file": "build-2/61_registration_dry_run.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/61: dry_run.py and gos-mv-dry-run, synthesis skill dry-run and seed review rules, plan 05, TPC-H dry run (always drops what it created), drop leftover build-1 scratch_* views except scratch_b17_*.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/dry_run.py", "pyproject.toml", "skills/ontology-mv-synthesis/**", "templates/run/plans/05_metric_view_synthesis.md", "tests/test_dry_run.py", "examples/tpch/docs/registration/dry_run.md"],
+          "owned_assets": ["scratch_tpch_* and leftover build-1 scratch_* views in the SDK schema (SDK bundle at build_root, target dev)"],
+          "authorizations": [
+            {"action": "sql.ddl", "target": "scratch_tpch_* and leftover build-1 scratch_* views in the SDK schema (SDK bundle at build_root, target dev)", "reason": "plan 61: create and drop dry-run views; drop leftover build-1 scratch views"}
+          ],
+          "depends_on": ["57", "58"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-7",
+      "build": "2",
+      "name": "Generators: Dashboard, UC Relationships, Wikis, Pages Publish, Dimension Coverage",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-7); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "examples/tpch/ontology-genie-agents/dashboards/tpch_supply_chain.lvdash.json passes dashboard.validate_dashboard and every dataset query EXPLAINs on the warehouse; report as check 'dashboard_file'",
+        "mv_yaml validate examples/tpch/ontology-metric-views/metric_views exits 0 with no unlabeled-quarter warning; report as check 'mv_yaml'",
+        "tests/test_skills.py expects and finds seven skills including ontology-dashboard"
+      ],
+      "validate_bundles": [
+        {"root": "templates/ontology-metric-views", "target": "dev"},
+        {"root": "examples/tpch/ontology-metric-views", "target": "dev"}
+      ],
+      "required_checks": ["pytest", "lint", "dashboard_file", "mv_yaml"],
+      "sessions": [
+        {
+          "session_id": "62",
+          "title": "Companion AI/BI Dashboard Generation (B20)",
+          "plan_file": "build-2/62_companion_dashboard.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/62: dashboard.py and gos-render-dashboards, ontology-dashboard skill, plan 08b, TPC-H dashboard file (dataset EXPLAIN read-only). No deploy.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/dashboard.py", "pyproject.toml", "skills/ontology-dashboard/**", "ci/skills.yaml", "templates/ontology-genie-agents/dashboards/**", "templates/run/plans/08b_dashboard_curation.md", "tests/test_dashboard.py", "tests/fixtures/dashboard/**", "tests/test_skills.py", "examples/tpch/ontology-genie-agents/dashboards/**"],
+          "depends_on": ["58", "60", "61"]
+        },
+        {
+          "session_id": "63",
+          "title": "UC Metric View Relationships Task (B23)",
+          "plan_file": "build-2/63_uc_mv_relationships_task.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/63: register_relationships notebook and condition task in the template and TPC-H metric-views bundles, plan 06. Validate only, no deploy.",
+          "owned_paths": ["templates/ontology-metric-views/resources/register_metric_views.job.yml", "templates/ontology-metric-views/notebooks/register_relationships.ipynb", "examples/tpch/ontology-metric-views/resources/register_metric_views.job.yml", "examples/tpch/ontology-metric-views/notebooks/register_relationships.ipynb", "templates/run/plans/06_metric_view_registration.md", "tests/test_template_mv_bundle.py"],
+          "depends_on": ["55", "58"]
+        },
+        {
+          "session_id": "64",
+          "title": "UC Wikis (B25)",
+          "plan_file": "build-2/64_uc_wikis.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/64: wikis.py drafts, sensitive lint and draft upsert, deep-eda wiki inputs, plan 07b. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/wikis.py", "skills/ontology-deep-eda/**", "templates/run/plans/07b_wikis.md", "tests/test_wikis.py"],
+          "depends_on": ["55", "57", "58"]
+        },
+        {
+          "session_id": "65",
+          "title": "Pages Publish Flag (B26)",
+          "plan_file": "build-2/65_pages_publish_flag.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/65: pages_publish modes, MANAGE PAGES probe in previews.py, plan 07 text incl. the Data usage check. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/pages.py", "src/genie_ontology_modeled_knowledge_sdk/previews.py", "templates/run/plans/07_uc_pages.md", "tests/test_pages.py", "tests/test_previews.py"],
+          "depends_on": ["53", "57"]
+        },
+        {
+          "session_id": "66",
+          "title": "Report-Driven Dimension Coverage and Measure Naming (B37, B41 skill text)",
+          "plan_file": "build-2/66_dimension_coverage.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/66: synthesis, domain-research and tuning skill rules, mv_yaml unlabeled-quarter warning, plans 05 and 13, TPC-H metric view YAML fixes (validate only, no registration).",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/mv_yaml.py", "skills/ontology-mv-synthesis/**", "skills/ontology-domain-research/**", "skills/ontology-tuning/**", "templates/run/plans/05_metric_view_synthesis.md", "templates/run/plans/13_report_simulation.md", "tests/test_mv_yaml.py", "tests/test_manifest.py", "tests/fixtures/metric_views/**", "examples/tpch/ontology-metric-views/metric_views/**"],
+          "depends_on": ["59", "61"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-8",
+      "build": "2",
+      "name": "Sub-agent Routers & Dashboard Deploy Wiring",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-8); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "tests/test_subagents.py ran: router plans for 49, 50, 51 and 120 metric views, regulated domain forces off, D16 resolution skips a missing domain with a warning; grep finds one numeric literal for the agent data-source limit in src/; report as check 'router_plan'"
+      ],
+      "validate_bundles": [
+        {"root": "templates/ontology-genie-agents", "target": "dev"},
+        {"root": "examples/tpch/ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["pytest", "lint", "router_plan"],
+      "sessions": [
+        {
+          "session_id": "67",
+          "title": "Genie Sub-agent Routers and the 50-Source Limit (B32)",
+          "plan_file": "build-2/67_subagent_routers.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/67: MAX_DATA_SOURCES from the B17 verdict, subagents.py, router template entries and grants, curation skill, plans 08c and 20, example config. Mocked tests only, no deploy.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/geniespace.py", "src/genie_ontology_modeled_knowledge_sdk/config.py", "src/genie_ontology_modeled_knowledge_sdk/subagents.py", "src/genie_ontology_modeled_knowledge_sdk/previews.py", "skills/ontology-agent-curation/**", "templates/ontology-genie-agents/agents/**", "templates/ontology-genie-agents/resources/genie_agents.yml", "templates/run/plans/08c_router_curation.md", "templates/run/plans/20_cross_domain_router.md", "docs/customer-path/sdk_config.example.json", "tests/test_geniespace.py", "tests/test_config.py", "tests/test_subagents.py", "tests/test_previews.py"],
+          "depends_on": ["55", "57", "63", "65"]
+        },
+        {
+          "session_id": "68",
+          "title": "Dashboard Deploy Wiring and Relationships in DAB 2 (B21, B22)",
+          "plan_file": "build-2/68_dashboard_deploy_wiring.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/68: dashboards resource and per-target dashboard variables in the template and TPC-H agents bundles, semantic model from the relationship file, overrides writer, plan 09. Validate only, no deploy.",
+          "owned_paths": ["templates/ontology-genie-agents/databricks.yml", "templates/ontology-genie-agents/resources/dashboards.yml", "templates/ontology-genie-agents/README.md", "src/genie_ontology_modeled_knowledge_sdk/dashboard.py", "src/genie_ontology_modeled_knowledge_sdk/setup_project.py", "templates/run/plans/09_agent_deployment.md", "tests/test_template_agent_bundle.py", "tests/test_dashboard.py", "tests/test_setup_project.py", "examples/tpch/ontology-genie-agents/databricks.yml", "examples/tpch/ontology-genie-agents/resources/dashboards.yml"],
+          "depends_on": ["55", "58", "62"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-9",
+      "build": "2",
+      "name": "Benchmark Chains & Versions",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-9); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "benchmark.coverage passes on TPC-H benchmark version 2, x032 and x062 carry the version and reason, followups.yml has at least one chain per persona theme, and every turn's expected_sql ran SUCCEEDED (notes file); report as check 'benchmark_v2'"
+      ],
+      "required_checks": ["pytest", "lint", "benchmark_v2"],
+      "sessions": [
+        {
+          "session_id": "69",
+          "title": "Multi-turn Benchmarks and Benchmark Versions (B38, B39)",
+          "plan_file": "build-2/69_benchmark_chains_and_versions.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/69: followup chains, benchmark_defect and benchmark_version, tuning skill and plans 10-12, TPC-H benchmark version 2 (x032 and x062 only) and chains with read-only expected_sql runs. Mocked tests for the library.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/benchmark.py", "skills/ontology-tuning/**", "templates/run/plans/10_benchmark_authoring.md", "templates/run/plans/11_benchmark_baseline.md", "templates/run/plans/12_tuning_iteration.md", "tests/test_benchmark.py", "tests/fixtures/benchmark/**", "examples/tpch/docs/tuning/benchmark/**"],
+          "depends_on": ["59", "66"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-10",
+      "build": "2",
+      "name": "Benchmark Joins, KPI Agreement, Routing",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-10); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "tests for the cross_view and routing categories and kpi_agreement ran and passed in tests/test_benchmark.py; report as check 'benchmark_categories'"
+      ],
+      "required_checks": ["pytest", "lint", "benchmark_categories"],
+      "sessions": [
+        {
+          "session_id": "70",
+          "title": "Query-time Joins, KPI Agreement and Routing Benchmarks (B24, B28, B32)",
+          "plan_file": "build-2/70_benchmark_joins_agreement_routing.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/70: cross_view and routing categories, kpi_agreement, curation and tuning skill text, plans 08, 10, 13. Mocked tests only.",
+          "owned_paths": ["src/genie_ontology_modeled_knowledge_sdk/benchmark.py", "skills/ontology-tuning/**", "skills/ontology-agent-curation/**", "templates/run/plans/08_agent_curation.md", "templates/run/plans/10_benchmark_authoring.md", "templates/run/plans/13_report_simulation.md", "tests/test_benchmark.py", "tests/fixtures/benchmark/**"],
+          "depends_on": ["62", "67", "68", "69"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-11",
+      "build": "2",
+      "name": "Run Kit Integration",
+      "gate": [
+        "All session status files have status pass",
+        "pytest from a /tmp copy (same command as wave 2-0, directory /tmp/gos-gate-2-11), with tests/test_run_kit.py's validate_manifest test run (not skipped); report as check 'pytest'",
+        "ruff check, ruff format --check and mypy src pass in the /tmp copy; report as check 'lint'",
+        "A run kit rendered by scaffold_project into /tmp has validate_manifest and validate_authorizations with 0 errors and 0 warnings; report as check 'run_kit_validate'",
+        "Every plan file referenced by templates/run/waves.json exists, and every deploying run kit plan names setup_project.deploy_guard; report as check 'run_kit_plans'"
+      ],
+      "required_checks": ["pytest", "lint", "run_kit_validate", "run_kit_plans"],
+      "sessions": [
+        {
+          "session_id": "71",
+          "title": "Run Kit Manifest for Build-2 Features",
+          "plan_file": "build-2/71_run_kit_manifest.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/71: build-2 sessions and gate checks in templates/run/waves.json (append-only ids), templates/run/INDEX.md, tests/test_run_kit.py.",
+          "owned_paths": ["templates/run/waves.json", "templates/run/INDEX.md", "tests/test_run_kit.py"],
+          "depends_on": ["70"]
+        },
+        {
+          "session_id": "72",
+          "title": "Run Kit Plans, README and Recommendations Wave (B7, B11, B27, B39, B40)",
+          "plan_file": "build-2/72_run_kit_plans_and_recommendations.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/72: deploy guard, skill id and benchmark-correction text in run kit plans, plan 19 and the local metric view backlog template, run kit README and PROJECT_MEMORY.",
+          "owned_paths": ["templates/run/plans/**", "templates/run/README.md", "templates/run/PROJECT_MEMORY.md", "templates/run/recommendations/**"],
+          "depends_on": ["70"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-12",
+      "build": "2",
+      "name": "TPC-H Metric Views with Relationships (deploy)",
+      "timeout_minutes": 120,
+      "gate": [
+        "All session status files have status pass",
+        "The register_metric_views job of examples/tpch/ontology-metric-views (target dev) has a run that started after this build run started and ended SUCCESS; report as check 'registration_job'",
+        "If examples/tpch/sdk_config.json resolves mv_relationships to apply, INFORMATION_SCHEMA.TABLE_CONSTRAINTS for the TPC-H schema matches tpch_supply_chain.yml; otherwise relationships/rendered/*.sql and examples/tpch/docs/previews/mv_relationships.md exist; report as check 'relationships'",
+        "examples/tpch/docs/previews/capabilities.json exists and contains no workspace ids"
+      ],
+      "validate_bundles": [{"root": "examples/tpch/ontology-metric-views", "target": "dev"}],
+      "required_checks": ["registration_job", "relationships"],
+      "sessions": [
+        {
+          "session_id": "73",
+          "title": "TPC-H Metric View Registration with Relationships",
+          "plan_file": "build-2/73_tpch_mv_registration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "All tasks in plan build-2/73: check_previews and resolved modes for TPC-H, dry run, deploy_guard, deploy the TPC-H metric-views bundle, run register_metric_views, suggest outputs. Deploy only this bundle.",
+          "owned_paths": ["examples/tpch/sdk_config.json", "examples/tpch/ontology-metric-views/**", "examples/tpch/docs/registration/**", "examples/tpch/docs/previews/**", "tests/test_manifest.py"],
+          "exclude_paths": ["examples/tpch/**/.databricks/**"],
+          "owned_assets": [
+            "bundle:examples/tpch/ontology-metric-views (target dev)",
+            "register_metric_views job of examples/tpch/ontology-metric-views (target dev)"
+          ],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:examples/tpch/ontology-metric-views (target dev)", "reason": "plan 73: deploy changed metric views and the relationships task"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of examples/tpch/ontology-metric-views (target dev)", "reason": "plan 73: register metric views and (in apply) relationships"}
+          ],
+          "depends_on": ["56", "61", "63", "66", "71", "72"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-13",
+      "build": "2",
+      "name": "TPC-H Agent & Dashboard (deploy)",
+      "timeout_minutes": 120,
+      "gate": [
+        "All session status files have status pass",
+        "The TPC-H agents bundle (target dev) was deployed in this build run and its bundle summary lists the agent and the dashboard; examples/tpch/docs/dashboards/dashboard_probe.md shows every dataset query returned rows; report as check 'dashboard_probe'",
+        "The agent was rendered with geniespace render --params examples/tpch/docs/registration/resolved_target.json --check, and every agent file passes validate_space; report as check 'agent_check'"
+      ],
+      "validate_bundles": [{"root": "examples/tpch/ontology-genie-agents", "target": "dev"}],
+      "required_checks": ["dashboard_probe", "agent_check"],
+      "sessions": [
+        {
+          "session_id": "74",
+          "title": "TPC-H Agent and Dashboard Deploy",
+          "plan_file": "build-2/74_tpch_agents_dashboard_deploy.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "All tasks in plan build-2/74: regenerate and validate the dashboard, render the agent with --check, deploy_guard, one deploy of the TPC-H agents bundle (agent and draft dashboard), dashboard_probe, router plan result. Deploy only this bundle.",
+          "owned_paths": ["examples/tpch/ontology-genie-agents/**", "examples/tpch/docs/deployment/**", "examples/tpch/docs/dashboards/**", "examples/tpch/docs/previews/subagents.md"],
+          "exclude_paths": ["examples/tpch/**/.databricks/**"],
+          "owned_assets": ["bundle:examples/tpch/ontology-genie-agents (target dev)"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:examples/tpch/ontology-genie-agents (target dev)", "reason": "plan 74: deploy the agent and the draft companion dashboard together"}
+          ],
+          "depends_on": ["73"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-14",
+      "build": "2",
+      "name": "TPC-H Pages & Wikis",
+      "gate": [
+        "Session 75 and 76 have status pass, or blocked only because Pages or wiki writes were refused to the job task (refusal text and the owner command in the summary)",
+        "Every TPC-H term with a mapped source table has the registered metric view full name in its page's Data usage (read back), and a second upsert reported 0 changes; report as check 'pages_data_usage'",
+        "examples/tpch/docs/previews/wikis/ has 7 metric view drafts that pass wikis.lint_sensitive; if the resolved wikis mode is apply, 7 draft wikis read back; report as check 'wikis'"
+      ],
+      "required_checks": ["pages_data_usage", "wikis"],
+      "sessions": [
+        {
+          "session_id": "75",
+          "title": "TPC-H Pages Refresh: Data Usage, Publish Suggestions",
+          "plan_file": "build-2/75_tpch_pages.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/75: dry run, update only the DRAFT pages this project created with metric views in Data usage, idempotency re-run, publish suggestions. Never publish; never create domains.",
+          "owned_paths": ["examples/tpch/docs/pages/**", "examples/tpch/docs/semantics/**", "examples/tpch/docs/previews/pages_publish.md", "tests/test_pages.py"],
+          "owned_assets": ["DRAFT UC Pages for the TPC-H glossary in the development Discover domain (pages_domain_id in .local/build-2.json)"],
+          "authorizations": [
+            {"action": "workspace.write", "target": "DRAFT UC Pages for the TPC-H glossary in the development Discover domain (pages_domain_id in .local/build-2.json)", "reason": "plan 75: update DRAFT pages this project created"}
+          ],
+          "depends_on": ["65", "74"]
+        },
+        {
+          "session_id": "76",
+          "title": "TPC-H Wikis",
+          "plan_file": "build-2/76_tpch_wikis.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/76: draft wikis for the 7 TPC-H metric views; in apply, upsert as drafts on the metric views only (never on samples tables).",
+          "owned_paths": ["examples/tpch/docs/previews/wikis/**"],
+          "owned_assets": ["Draft UC wikis on the 7 TPC-H metric views in the TPC-H dev schema"],
+          "authorizations": [
+            {"action": "workspace.write", "target": "Draft UC wikis on the 7 TPC-H metric views in the TPC-H dev schema", "reason": "plan 76: upsert draft wikis when the resolved mode is apply"}
+          ],
+          "depends_on": ["64", "74"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-15",
+      "build": "2",
+      "name": "TPC-H Evaluation on Benchmark v2 (deploy)",
+      "timeout_minutes": 180,
+      "gate": [
+        "All session status files have status pass",
+        "examples/tpch/docs/tuning/accuracy_history.json has an entry with benchmark_version 2 from an evaluation that started after this build run started, with a scoring basis per question, chain and cross_view scores; report as check 'eval_v2'",
+        "examples/tpch/docs/tuning/kpi_agreement.md has one row per KPI tile of the TPC-H dashboard; report as check 'kpi_agreement'",
+        "Accuracy below the build-1 result is recorded as a build-3 request in the session summary, not a failure"
+      ],
+      "required_checks": ["eval_v2", "kpi_agreement"],
+      "sessions": [
+        {
+          "session_id": "77",
+          "title": "TPC-H Evaluation on Benchmark v2, Chains, Joins and KPI Agreement",
+          "plan_file": "build-2/77_tpch_evaluation.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "timeout_minutes": 180,
+          "scope": "All tasks in plan build-2/77: load benchmark v2 into the agent, render --check, deploy_guard, deploy, run_eval with eval_timeout_s and row-based scoring, chains, cross_view, kpi_agreement, iteration file and history entry. No tuning. Deploy only the TPC-H agents bundle.",
+          "owned_paths": ["examples/tpch/ontology-genie-agents/agents/**", "examples/tpch/docs/tuning/**"],
+          "exclude_paths": ["examples/tpch/**/.databricks/**", "examples/tpch/docs/tuning/benchmark/**"],
+          "owned_assets": ["bundle:examples/tpch/ontology-genie-agents (target dev)"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:examples/tpch/ontology-genie-agents (target dev)", "reason": "plan 77: deploy the agent with benchmark version 2"}
+          ],
+          "depends_on": ["75", "76"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-16",
+      "build": "2",
+      "name": "TPC-H Report Simulation & Preview Recommendations",
+      "timeout_minutes": 180,
+      "gate": [
+        "All session status files have status pass",
+        "examples/tpch/docs/evaluation/build2/ has 4 reports run in this build run, graded per turn against the unchanged ground truth, with a comparison to build-1 (83.75%); a lower score is a build-3 request, not a failure; report as check 'report_simulation_v2'",
+        "Every file in examples/tpch/docs/previews/ is referenced from examples/tpch/docs/previews/RECOMMENDATIONS.md, and examples/tpch/docs/recommendations/local_mv_backlog.md exists; report as check 'preview_report'"
+      ],
+      "required_checks": ["report_simulation_v2", "preview_report"],
+      "sessions": [
+        {
+          "session_id": "78",
+          "title": "TPC-H Report Simulation Rerun",
+          "plan_file": "build-2/78_tpch_report_simulation.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/78: rerun the 4 build-1 reports as multi-turn Genie conversations against the unchanged ground truth and compare. Never read examples/tpch/docs/tuning/** or agent instructions.",
+          "owned_paths": ["examples/tpch/docs/evaluation/**"],
+          "depends_on": ["77"]
+        },
+        {
+          "session_id": "79",
+          "title": "TPC-H Preview Recommendations",
+          "plan_file": "build-2/79_tpch_preview_recommendations.md",
+          "mode": "edit",
+          "scope": "All tasks in plan build-2/79: consolidate examples/tpch/docs/previews/ into RECOMMENDATIONS.md and README.md, local metric view backlog, owner requests in the summary.",
+          "owned_paths": ["examples/tpch/docs/previews/README.md", "examples/tpch/docs/previews/RECOMMENDATIONS.md", "examples/tpch/docs/recommendations/**"],
+          "depends_on": ["72", "77"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-17",
+      "build": "2",
+      "name": "SDK 0.2.0 Release (deploy)",
+      "timeout_minutes": 120,
+      "gate": [
+        "All session status files have status pass",
+        "The SDK bundle (root databricks.yml, target dev) was deployed in this build run and its sdk_wheels volume holds the 0.2.0 wheel under releases/0.2.0/ while the earlier releases/0.1.* folders still exist; report as check 'wheel_published'",
+        "The sdk_smoke job of the SDK bundle (target dev) has a run that started after this build run started, ended SUCCESS and printed __version__ 0.2.0; report as check 'sdk_smoke'",
+        "docs/distribution/release_0.2.0.md shows compare_wheel_to_src and compare_published_skills with no differences and two publish_skills runs, the second with 0 changes, for seven skills; report as check 'skills_published'"
+      ],
+      "validate_bundles": [{"root": ".", "target": "dev"}],
+      "required_checks": ["wheel_published", "sdk_smoke", "skills_published"],
+      "sessions": [
+        {
+          "session_id": "80",
+          "title": "SDK 0.2.0 Release (B1, B14, B16, B30)",
+          "plan_file": "build-2/80_release.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "All tasks in plan build-2/80: version 0.2.0 and CHANGELOG, bundle deploy -t dev of the SDK bundle, bundle run sdk_release and sdk_smoke, publish_skills twice, wheel and skill hash checks, release record. Deploy only the SDK bundle.",
+          "owned_paths": ["pyproject.toml", "src/genie_ontology_modeled_knowledge_sdk/__init__.py", "CHANGELOG.md", "docs/distribution/**", "docs/skills/**", "tests/test_version.py", "tests/test_skills.py"],
+          "exclude_paths": [".databricks/**"],
+          "owned_assets": [
+            "bundle:build_root (SDK bundle databricks.yml, target dev)",
+            "sdk_release job of the SDK bundle (target dev)",
+            "sdk_smoke job of the SDK bundle (target dev)",
+            "SDK skills in the SDK schema (SDK bundle at build_root, target dev)"
+          ],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:build_root (SDK bundle databricks.yml, target dev)", "reason": "plan 80: build and upload the 0.2.0 wheel"},
+            {"action": "jobs.run_now", "target": "sdk_release job of the SDK bundle (target dev)", "reason": "plan 80: copy the wheel to releases/0.2.0/ and run the wheel-content check"},
+            {"action": "jobs.run_now", "target": "sdk_smoke job of the SDK bundle (target dev)", "reason": "plan 80: prove the published wheel installs and reports 0.2.0"},
+            {"action": "uc_skills.publish", "target": "SDK skills in the SDK schema (SDK bundle at build_root, target dev)", "reason": "plan 80: publish the seven skills with the 0.2.0 version stamp (twice, idempotency check)"}
+          ],
+          "depends_on": ["78", "79"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-18",
+      "build": "2",
+      "name": "Customer Path Report & Design Docs",
+      "manual_prereqs": [
+        {
+          "session_id": "P2-5",
+          "title": "Child build on a second domain with SDK 0.2.0 following docs/customer-path/run_plan.md (previews off, then suggest / apply in a preview-enabled workspace): the owner creates a separate Git folder on a feature branch, runs the guided notebook, deploys a second genie-build-waves instance, runs setup and drives the child build to its verdict, logging every intervention; then sets customer_path_root in .local/build-2.json",
+          "plan_file": "build-2/81_customer_path_report.md",
+          "done_when": ".local/build-2.json has customer_path_root, and that folder's .build-status has a build_verdict.json from a finished child build on SDK 0.2.0"
+        }
+      ],
+      "gate": [
+        "All session status files have status pass",
+        "docs/customer-path/run_report_0.2.0.md states the child build verdict per preview setting; report as check 'customer_path_verdict'",
+        "Every intervention in the report links a documented prerequisite or a request in docs/plans/build-3/REQUESTS.md; report as check 'interventions_closed'",
+        "Every relative link in docs/design/** and docs/diagrams/** resolves to an existing file; report as check 'design_links'"
+      ],
+      "required_checks": ["customer_path_verdict", "interventions_closed", "design_links"],
+      "sessions": [
+        {
+          "session_id": "81",
+          "title": "Customer Path Run Report on 0.2.0",
+          "plan_file": "build-2/81_customer_path_report.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan build-2/81: read the child build's verdict, summaries and intervention log (read-only), write run_report_0.2.0.md, record code fixes as build-3 requests.",
+          "owned_paths": ["docs/customer-path/run_report_0.2.0.md", "docs/customer-path/run_plan.md", "docs/plans/build-3/**"],
+          "depends_on": ["80"]
+        },
+        {
+          "session_id": "82",
+          "title": "Design Docs for the Modeled Knowledge Feature Set (B29)",
+          "plan_file": "build-2/82_design_docs.md",
+          "mode": "edit",
+          "scope": "All tasks in plan build-2/82: L100 v0.2, L200-I..L, L200-M sync, L200-C..H updates and diagrams, describing what build 2 shipped.",
+          "owned_paths": ["docs/design/**", "docs/diagrams/**"],
+          "depends_on": ["80"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2-19",
+      "build": "2",
+      "name": "Build-2 Documentation & Observations",
+      "gate": [
+        "All session status files have status pass",
+        "Every relative link in README.md, docs/usage.md, skills/README.md and docs/plans/build-2/INDEX.md resolves to an existing file; report as check 'link_check'",
+        "docs/build-2-observations.md has one row per skill gap, template fix or platform limit reported in the build-2 session summaries (sessions 46-82); report as check 'observations'",
+        "No committed file outside docs/sessions/ contains a workspace host, a user home folder path, a resolved dev schema name, a Discover domain id or a Genie space id (grep; the agreed exception is examples/tpch/docs/registration/resolved_target.json)"
+      ],
+      "required_checks": ["link_check", "observations"],
+      "sessions": [
+        {
+          "session_id": "83",
+          "title": "Build-2 Documentation & Observations",
+          "plan_file": "build-2/83_build2_docs_observations.md",
+          "mode": "edit",
+          "scope": "All tasks in plan build-2/83: README, usage guide, skills README, TPC-H README for 0.2.0, docs/build-2-observations.md, status column of build-0 and build-1 observation rows closed by build 2.",
+          "owned_paths": ["README.md", "docs/usage.md", "skills/README.md", "examples/tpch/README.md", "docs/build-2-observations.md", "docs/build-0-observations.md", "docs/build-1-observations.md"],
+          "depends_on": ["81", "82"]
         }
       ]
     }
