@@ -1,4 +1,4 @@
-"""Tests for genie_ontology_modeled_knowledge_sdk.mv_yaml (rules MV001-MV007, substitution, DDL, CLI)."""
+"""Tests for genie_ontology_modeled_knowledge_sdk.mv_yaml (rules MV001-MV008, substitution, DDL, CLI)."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ BASE = mv("""
 def test_fixture_dirs_cover_every_rule():
     bad_rules = {p.name[:5].upper() for p in BAD.glob("*.yml")}
     warn_rules = {p.name[:5].upper() for p in WARN.glob("*.yml")}
-    assert bad_rules | warn_rules == {f"MV00{i}" for i in range(1, 8)}
+    assert bad_rules | warn_rules == {f"MV00{i}" for i in range(1, 9)}
     assert len(list(GOOD.rglob("*.yml"))) >= 3
 
 
@@ -422,6 +422,78 @@ def test_mv007_categorical_heuristic(name, expr, categorical):
     doc["dimensions"] = [{"name": name, "expr": expr}]
     doc["materialization"]["materialized_views"][0]["dimensions"] = [name]
     assert ("MV007" not in errors(validate_mv(doc, name="mv_orders"))) is categorical
+
+
+# ---------------------------------------------------------------------- MV008
+
+QUARTER_DIM = "  - name: Order Quarter\n    expr: DATE_TRUNC('QUARTER', source.o_orderdate)\n"
+QUARTER_LABEL = (
+    "  - name: Order Quarter Label\n"
+    "    expr: CONCAT(CAST(YEAR(source.o_orderdate) AS STRING), '-Q', CAST(QUARTER(source.o_orderdate) AS STRING))\n"
+)
+
+
+def _with_dims(*dims: str) -> str:
+    return BASE.replace("dimensions:\n", "dimensions:\n" + "".join(dims), 1)
+
+
+def test_mv008_unlabeled_quarter_warns():
+    findings = validate_mv(_with_dims(QUARTER_DIM), name="mv_orders")
+    assert errors(findings) == set() and warnings(findings) == {"MV008"}
+    msg = next(f.message for f in findings if f.rule == "MV008")
+    assert "Order Quarter" in msg and "QUARTER(source.o_orderdate)" in msg
+
+
+def test_mv008_labelled_quarter_passes():
+    assert validate_mv(_with_dims(QUARTER_DIM, QUARTER_LABEL), name="mv_orders") == []
+    # order of the dimensions and backticks / spacing in the column do not matter
+    label = QUARTER_LABEL.replace("QUARTER(source.o_orderdate)", "quarter( source.`o_orderdate` )")
+    assert validate_mv(_with_dims(label, QUARTER_DIM), name="mv_orders") == []
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        'date_trunc("quarter", source.o_orderdate)',
+        "DATE_TRUNC( 'Quarter' , source.o_orderdate)",
+        "CAST(DATE_TRUNC('QUARTER', source.o_orderdate) AS DATE)",
+    ],
+)
+def test_mv008_detects_quarter_trunc_variants(expr):
+    dim = f"  - name: Order Quarter\n    expr: {expr}\n"
+    assert warnings(validate_mv(_with_dims(dim), name="mv_orders")) == {"MV008"}
+
+
+def test_mv008_label_on_other_column_does_not_count():
+    other = QUARTER_LABEL.replace("o_orderdate", "o_shipdate")
+    assert warnings(validate_mv(_with_dims(QUARTER_DIM, other), name="mv_orders")) == {"MV008"}
+
+
+def test_mv008_ignores_other_grains_and_quarter_numbers():
+    month = "  - name: Order Month\n    expr: DATE_TRUNC('MONTH', source.o_orderdate)\n"
+    number = "  - name: Order Quarter Number\n    expr: QUARTER(source.o_orderdate)\n"
+    assert validate_mv(_with_dims(month, number), name="mv_orders") == []
+
+
+def test_mv008_label_inside_a_trunc_does_not_count():
+    # QUARTER() inside the truncating dimension itself is not a label
+    dim = "  - name: Q\n    expr: DATE_TRUNC('QUARTER', source.o_orderdate) + QUARTER(source.o_orderdate)\n"
+    assert warnings(validate_mv(_with_dims(dim), name="mv_orders")) == {"MV008"}
+
+
+def test_cli_reports_mv008(capsys):
+    assert mv_yaml.main(["validate", str(WARN / "mv008_unlabeled_quarter.yml")]) == 0
+    assert "WARNING MV008" in capsys.readouterr().out
+
+
+def test_tpch_example_has_no_unlabeled_quarter():
+    root = REPO / "examples" / "tpch" / "ontology-metric-views" / "metric_views"
+    if not root.is_dir():
+        pytest.skip("TPC-H example not present")
+    results = mv_yaml.validate_path(root)
+    assert results
+    assert [str(f) for fs in results.values() for f in fs if f.rule == "MV008"] == []
+    assert not any(has_errors(fs) for fs in results.values())
 
 
 # ---------------------------------------------------------------- substitute

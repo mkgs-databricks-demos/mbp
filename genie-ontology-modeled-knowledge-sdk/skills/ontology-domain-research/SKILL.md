@@ -92,10 +92,24 @@ Write all five. Use this template for `01`-`04`:
 | File | Content |
 |---|---|
 | `docs/research/01_domain_overview.md` | domain scope, core entities, stakeholders, standard data models |
-| `docs/research/02_kpi_definitions.md` | one table row per KPI: `kpi`, `formula`, `numerator`, `denominator`, `grain`, `time_period`, `source`, `candidate_tables`, `proxy` (see Proxy KPIs) |
+| `docs/research/02_kpi_definitions.md` | one table row per KPI: `kpi`, `formula`, `numerator`, `denominator`, `grain`, `time_period`, `source`, `candidate_tables`, `proxy` (see Proxy KPIs); then a `## Persona slice list` (see below) |
 | `docs/research/03_regulatory_context.md` | regulations, required metrics, privacy constraints (or why none apply) |
 | `docs/research/04_industry_benchmarks.md` | one row per benchmark: `kpi`, `value_or_range`, `tier`, `as_of`, `source` (`not found` allowed) |
 | `docs/research/05_domain_subdomain_proposal.md` | proposal below |
+
+### Persona slice list (B37)
+
+Metric view synthesis checks dimension coverage against this list (`ontology-mv-synthesis` section 2b), and the report simulation tests it, so write it from the personas' reports and questions, not from the source columns. In `02_kpi_definitions.md`, after the KPI table, add `## Persona slice list` with one row per persona and KPI:
+
+| persona | kpi | time grain (date) | geography | party | example question | source |
+|---|---|---|---|---|---|---|
+| executive | On-Time Shipping Rate | quarter, year (order date) | customer region | - | "On-time rate by order year?" | [Title](https://...) |
+
+* **Time grain** names both the grain (day, month, quarter, year) and the date it is cut on (order, ship, receipt). Quarters and months are shown as labels (`yyyy-Qn`, `yyyy-MM`).
+* **Geography** says which side (customer or supplier) and level (nation, region).
+* **Party** is the entity a persona ranks or filters by (top customers, suppliers, parts), or `-`.
+* **Basis:** when a KPI has more than one basis (quantity vs lines vs value, header vs line), name the basis the persona means and the glossary default; synthesis names the measure for its basis.
+* Personas come from research (`01` stakeholders) or the owner's report briefs; cite them. Use at least one row per KPI.
 
 ### Proxy KPIs
 
@@ -166,12 +180,13 @@ terms = [
         "business_context": "...",
         "data_usage": "Source tables: <catalog.schema.table>\n\nsum(...) over line items",
     },
-    # ... one mapping per term; add "extra_sections": {"Values from EDA": "..."} for coded values
+    # ... one mapping per term; for coded values add "values_from_eda": True and
+    # "extra_sections": {"Values from EDA": "Columns: l_returnflag, l_linestatus"}
 ]
 paths = pages.write_terms(terms, "<run project root>/docs/semantics")
 ```
 
-`write_terms` updates an existing file for the same term in place, skips identical content, and raises `ValueError` on duplicate terms before writing anything. Accepted keys are exactly `term`, `synonyms`, `domain`, `subdomain`, `related_terms`, `sources`, `definition`, `business_context`, `data_usage`, `extra_sections`. If the package is not installed in the session, write the files with the workspace file tools and note the extra tool calls in the summary.
+`write_terms` updates an existing file for the same term in place, skips identical content, and raises `ValueError` on duplicate terms before writing anything. Accepted keys are the `pages.Term` fields: `term`, `synonyms`, `domain`, `subdomain`, `related_terms`, `sources`, `definition`, `business_context`, `data_usage`, `extra_sections`, and the optional flags `values_from_eda` and `sensitive` (booleans, default `false`; check `help(pages.write_terms)` for the installed version). If the package is not installed in the session, write the files with the workspace file tools and note the extra tool calls in the summary.
 
 ```markdown
 ---
@@ -182,6 +197,7 @@ subdomain: <subdomain from 05>
 related_terms: [Revenue, Cost of Goods Sold]
 sources:
   - https://...
+values_from_eda: true   # only for terms backed by coded columns; omit otherwise
 ---
 
 ## Definition
@@ -195,15 +211,14 @@ Source tables: <catalog.schema.table>, ...
 <For a proxy KPI, a "Proxy: ..." line here. Formula in terms of source columns, grain, filters; e.g. sum(l_extendedprice * (1 - l_discount)) over line items. Say "not yet mapped" if no column fits.>
 
 ## Values from EDA
-values_from_eda: true
-<Only for terms backed by coded columns: list the columns, e.g. l_returnflag, l_linestatus.>
+<Only for terms with values_from_eda: true: list the columns, e.g. Columns: l_returnflag, l_linestatus.>
 ```
 
 Rules:
 
 * `sources` has at least one URL; `domain` equals `sdk_config.json` `domain_name`; `related_terms` name other term files when they exist.
 * **`subdomain` follows the term's business meaning, not its source table.** Revenue is a sales term even when its columns live in a fulfillment table. Record the tables separately on the `Source tables:` line of `## Data usage`. `subdomain` is one of the `05` subdomains.
-* **Coded column values are deferred to EDA.** Web research cannot confirm what codes such as `R`/`A`/`N` mean in a given dataset. Do not guess them: add the `## Values from EDA` section with the line `values_from_eda: true` and the column names. The deep EDA stage reports the observed values for those columns in its profiles (`## Coded values`), and the UC Pages stage or the owner fills the meanings in before publishing. (The marker is a section, not a front matter key, because `write_terms` accepts only the contract keys above.)
+* **Coded column values are deferred to EDA.** Web research cannot confirm what codes such as `R`/`A`/`N` mean in a given dataset. Do not guess them (B41): set the front matter flag `values_from_eda: true` (`"values_from_eda": True` in `write_terms`) and add the `## Values from EDA` section with the column names. The deep EDA stage reports the observed values for those columns in its profiles (`## Coded values`), the UC page renders them under `## Values (from EDA)`, and the UC Pages stage or the owner fills the meanings in before publishing. A term marked `sensitive: true` keeps its values withheld even with the flag. (Older term files carry the marker as a `values_from_eda: true` line inside the section; `parse_glossary` still reads it, but new files use the front matter key.)
 * Do not write glossary files anywhere else (supplemental-context candidates live in `docs/context/glossary_candidates/`, owned by the context stage).
 
 ## Output checklist
@@ -215,7 +230,8 @@ The session runner verifies these before reporting `pass`:
 - [ ] `02` has a KPI table with a `formula` column; `04` has `not found` instead of invented values where no source exists.
 - [ ] `05` assigns every source table from `sdk_config.json` to exactly one snake_case subdomain, or lists it as `shared` under `## Shared dimensions` with a home subdomain; `05` has a `## Sources` section.
 - [ ] `02` has a `proxy` column; every proxy KPI's term file has a `Proxy:` line in `## Data usage`.
-- [ ] Terms backed by coded columns have `## Values from EDA` with `values_from_eda: true` and no guessed code meanings.
+- [ ] Terms backed by coded columns have front matter `values_from_eda: true`, a `## Values from EDA` section naming the columns, and no guessed code meanings.
+- [ ] `02` has a `## Persona slice list` with at least one row per KPI (time grain and date, geography side and level, party, basis where ambiguous).
 - [ ] At least 10 files in `docs/semantics/`, written with `pages.write_terms` (or the recorded fallback), each with front matter keys `term`, `synonyms`, `domain`, `subdomain`, `related_terms`, `sources` and sections `## Definition`, `## Business context`, `## Data usage` (with a `Source tables:` line); `pages.parse_glossary` parses all of them.
 - [ ] Web searches used <= 10 (record the count in the session summary).
 - [ ] No Git commands run, no files deleted, no workspace-specific identifiers written.

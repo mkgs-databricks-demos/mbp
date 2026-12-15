@@ -9,20 +9,28 @@ from pathlib import Path
 
 import pytest
 
+from genie_ontology_modeled_knowledge_sdk.config import resolve_modes
 from genie_ontology_modeled_knowledge_sdk.pages import (
+    PUBLISH_PREVIEW_FILE,
+    PageResult,
     PagesClient,
     RestPagesClient,
     Term,
+    apply_publish,
     created_ids,
     format_registration_table,
     link_metric_views,
     parse_glossary,
     parse_term_file,
+    publish,
+    publish_mode,
+    publish_plan,
     render_term_file,
     source_tables,
     title_collisions,
     to_page_payload,
     upsert_pages,
+    write_publish_preview,
     write_terms,
 )
 
@@ -698,3 +706,172 @@ def test_upsert_writes_linked_metric_views_then_is_idempotent(eda_terms):
     assert "`main.ontology.mv_returns`" in page["body"]
     (second,) = upsert_pages(linked, client, dry_run=False, domain_id=DOMAIN)
     assert second.action == "unchanged"
+
+
+# --- pages_publish flag (B26) -----------------------------------------------------------
+
+
+class RefusingPagesClient(FakePagesClient):
+    """FakePagesClient whose publish (``state`` update) is refused, like a caller without MANAGE PAGES."""
+
+    def __init__(self, *a, error="PERMISSION_DENIED: MANAGE PAGES is required to publish", **kw):
+        super().__init__(*a, **kw)
+        self.error = error
+
+    def update_page(self, page_id, fields, update_mask):
+        if "state" in update_mask:
+            self.calls.append(("update_page", page_id, copy.deepcopy(fields), list(update_mask)))
+            raise RuntimeError(self.error)
+        return super().update_page(page_id, fields, update_mask)
+
+
+def _drafts(terms, client):
+    """Live upsert as the run kit does it: always DRAFT, never a status argument."""
+    results = upsert_pages(terms, client, dry_run=False, domain_id=DOMAIN)
+    assert all(r.action == "created" and r.status == "DRAFT" for r in results)
+    return results
+
+
+def _publish_flow(results, client, cfg, probe, tmp_path):
+    """Plan 07 task 5: resolve the mode, plan, apply when allowed, write the preview."""
+    feature = resolve_modes(cfg, {"pages_publish": probe})["features"]["pages_publish"]
+    plan = apply_publish(client, publish_plan(results, feature, probe=probe))
+    return plan, write_publish_preview(plan, tmp_path)
+
+
+CFG = {
+    "target_catalog": "main",
+    "target_schema": "ontology_tpch",
+    "domain_name": "tpch_supply_chain",
+    "domain_context": "TPC-H",
+    "source_tables": ["samples.tpch.orders"],
+    "pages_domain_id": DOMAIN,
+}
+
+
+def _with_publish(mode):
+    return {**CFG, "features": {"previews": {"pages_publish": mode}}}
+
+
+def test_default_suggest_keeps_drafts_and_writes_preview(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, CFG, "enabled", tmp_path)
+    assert (plan.mode, plan.requested, plan.source) == ("suggest", "suggest", "default")
+    assert all(p["state"] == "DRAFT" for p in client.pages.values())
+    assert not any(c[0] == "update_page" for c in client.calls)  # nothing published
+    preview = tmp_path / PUBLISH_PREVIEW_FILE
+    assert paths == [str(preview)] and preview.is_file()
+    text = preview.read_text()
+    for r in results:
+        assert r.page_id in text and r.term in text
+    assert "MANAGE PAGES" in text and "## Grants needed" in text
+    assert DOMAIN not in text  # safe to commit
+    assert len(plan.requests) == 1 and plan.requests[0]["to"] == "owner"
+    assert plan.requests[0]["priority"] == "normal" and plan.warnings == []
+
+
+def test_apply_with_manage_pages_publishes_only_state(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, _with_publish("apply"), "enabled", tmp_path)
+    assert plan.mode == "apply" and plan.pages == [] and plan.warnings == [] and plan.requests == []
+    assert sorted(r.page_id for r in plan.published) == sorted(r.page_id for r in results)
+    assert all(p["state"] == "PUBLISHED" for p in client.pages.values())
+    publishes = [c for c in client.writes if c[0] == "update_page"]
+    assert len(publishes) == len(results)
+    assert all(c[2] == {"state": "PUBLISHED"} and c[3] == ["state"] for c in publishes)
+    assert "## Published by this run" in (tmp_path / PUBLISH_PREVIEW_FILE).read_text()
+    assert paths
+
+
+def test_apply_failed_probe_drops_to_suggest_and_still_passes(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    probe = {"status": "disabled", "detail": "MANAGE PAGES not confirmed (403)"}
+    plan, paths = _publish_flow(results, client, _with_publish("apply"), probe, tmp_path)
+    assert (plan.mode, plan.requested) == ("suggest", "apply")
+    assert any("apply requested" in w and "using suggest" in w for w in plan.warnings)
+    assert any(r["feature"] == "pages_publish" and r["priority"] == "normal" for r in plan.requests)
+    assert not any(c[0] == "update_page" for c in client.calls)  # nothing published
+    assert all(p["state"] == "DRAFT" for p in client.pages.values())
+    assert paths and "using suggest" in (tmp_path / PUBLISH_PREVIEW_FILE).read_text()
+
+
+def test_apply_refused_publish_drops_to_suggest_with_request(terms, tmp_path):
+    client = RefusingPagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, _with_publish("apply"), "enabled", tmp_path)
+    assert plan.mode == "suggest" and plan.published == []
+    assert len(plan.pages) == len(results)  # every draft stays listed
+    assert any("apply refused" in w for w in plan.warnings)
+    assert any("MANAGE PAGES" in r["change"] and r["priority"] == "normal" for r in plan.requests)
+    # the first refusal stops further attempts
+    assert len([c for c in client.calls if c[0] == "update_page"]) == 1
+    assert paths
+
+
+def test_off_creates_drafts_only_and_writes_nothing(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, _with_publish("off"), "enabled", tmp_path)
+    assert plan.mode == "off" and paths == [] and plan.requests == [] and plan.warnings == []
+    assert not (tmp_path / PUBLISH_PREVIEW_FILE).exists()
+    assert not any(c[0] == "update_page" for c in client.calls)
+
+
+def test_pages_status_alias():
+    assert publish_mode(pages_status="PUBLISHED", probe="enabled")["mode"] == "apply"
+    assert publish_mode(pages_status="PUBLISHED", probe="unknown")["mode"] == "suggest"
+    m = publish_mode(pages_status="DRAFT")
+    assert (m["mode"], m["source"]) == ("suggest", "pages_status")
+    assert publish_mode("off", pages_status="PUBLISHED")["mode"] == "off"  # pages_publish wins
+    assert publish_mode("PUBLISHED", probe="enabled")["requested"] == "apply"
+    feature = resolve_modes({**CFG, "pages_status": "PUBLISHED"}, {"pages_publish": "enabled"})
+    assert publish_mode(feature["features"]["pages_publish"])["mode"] == "apply"
+    with pytest.raises(ValueError):
+        publish_mode("live")
+
+
+def test_resolved_apply_without_probe_evidence_is_suggest():
+    feature = resolve_modes(_with_publish("apply"), None)["features"]["pages_publish"]
+    assert feature["mode"] == "suggest"  # resolve_modes already dropped it
+    m = publish_mode({"mode": "apply", "requested": "apply", "probe": "unknown"})
+    assert m["mode"] == "suggest" and "MANAGE PAGES probe is unknown" in m["warning"]
+
+
+def test_publish_plan_skips_foreign_published_and_errors():
+    results = [
+        PageResult(term="A", action="created", page_id="a", status="DRAFT", dry_run=False),
+        PageResult(term="B", action="unchanged", page_id="b", status="PUBLISHED", dry_run=False),
+        PageResult(term="C", action="skipped", page_id="c", status="DRAFT", reason="exists_not_owned"),
+        PageResult(term="D", action="error", reason="boom", dry_run=False),
+        PageResult(term="E", action="updated", page_id="e", status="DRAFT", dry_run=False),
+    ]
+    plan = publish_plan(results, "apply", probe="enabled")
+    assert [r.term for r in plan.pages] == ["A", "E"] and plan.already_published == ["b"]
+    assert plan.publishable_ids() == ["a", "e"]
+
+
+def test_publish_continues_after_non_permission_error():
+    client = FakePagesClient(
+        [
+            {"name": "pages/p1", "display_name": "One", "domain": f"domains/{DOMAIN}", "state": "DRAFT"},
+            {"name": "pages/p2", "display_name": "Two", "domain": f"domains/{DOMAIN}", "state": "DRAFT"},
+        ]
+    )
+    out = publish(client, ["pages/missing", "p1", "", "p2"])
+    assert [(r.page_id, r.action) for r in out] == [("missing", "error"), ("p1", "published"), ("p2", "published")]
+    assert client.pages["p1"]["state"] == "PUBLISHED"
+
+
+def test_sdk_never_certifies_a_page(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, _ = _publish_flow(results, client, _with_publish("apply"), "enabled", tmp_path)
+    written = [json.dumps(c[1:], default=str).lower() for c in client.writes]
+    assert written and not any("certif" in w for w in written)
+    assert all("certif" not in json.dumps(p).lower() for p in client.pages.values())
+    text = (tmp_path / PUBLISH_PREVIEW_FILE).read_text()
+    assert "## Certification" in text and "never applied by the SDK" in text
+    assert plan.mode == "apply"

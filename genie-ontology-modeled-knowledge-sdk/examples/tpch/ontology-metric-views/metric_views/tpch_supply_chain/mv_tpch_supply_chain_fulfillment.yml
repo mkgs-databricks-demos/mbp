@@ -2,7 +2,7 @@
 # Line-item-grain shipping and delivery metrics (TPC-H Q12, SCOR RL.3.1 / RS.3.111 proxies).
 # KPIs: On-Time Shipping Rate, Late Receipt, Order Fulfillment Cycle Time.
 version: 1.1
-comment: "Fulfillment metrics at order-line grain: on-time shipping and delivery against the commit date, late receipts and order-to-receipt cycle time, by ship mode, order priority and ship/receipt month. Commit date stands in for the customer request date (TPC-H has no request date)."
+comment: "Fulfillment metrics at order-line grain: on-time shipping and delivery against the commit date, late receipts and order-to-receipt cycle time, by ship mode, order priority, order date (month, quarter, year) and ship/receipt month. Commit date stands in for the customer request date (TPC-H has no request date)."
 
 source: ${source_catalog}.${source_schema}.lineitem
 
@@ -16,6 +16,31 @@ joins:
       at_most_one_match: true
 
 dimensions:
+  # B37 coverage: the KPIs are reported by order year and quarter (exec review), so the order date
+  # grains are here, not only ship and receipt dates.
+  - name: Order Date
+    expr: orders.o_orderdate
+    comment: "Date the order was placed (1992-01-01 to 1998-08-02)"
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Order Month
+    expr: DATE_TRUNC('MONTH', orders.o_orderdate)
+    comment: "First day of the calendar month the order was placed (a date); to show the month use Order Month Label"
+  - name: Order Month Label
+    expr: DATE_FORMAT(orders.o_orderdate, 'yyyy-MM')
+    comment: "Calendar month the order was placed as a 'yyyy-MM' label (for example 1995-03); sorts in time order"
+  - name: Order Quarter
+    expr: DATE_TRUNC('QUARTER', orders.o_orderdate)
+    comment: "First day of the calendar quarter the order was placed (a date); to show the quarter use Order Quarter Label"
+  - name: Order Quarter Label
+    expr: CONCAT(CAST(YEAR(orders.o_orderdate) AS STRING), '-Q', CAST(QUARTER(orders.o_orderdate) AS STRING))
+    comment: "Calendar quarter the order was placed as a 'yyyy-Qn' label (for example 1995-Q3); show quarters with this label, not as a date or timestamp"
+    synonyms:
+      - order quarter name
+  - name: Order Year
+    expr: YEAR(orders.o_orderdate)
+    comment: "Calendar year the order was placed, an integer (same name and meaning as Order Year in the revenue, profit, orders, returns and market share views). On-time rates 'by order year' group by this, not by ship or receipt year"
   - name: Ship Date
     expr: source.l_shipdate
     comment: "Date the line item shipped"
@@ -24,7 +49,10 @@ dimensions:
       date_format: year_month_day
   - name: Ship Month
     expr: DATE_TRUNC('MONTH', source.l_shipdate)
-    comment: "Calendar month the line item shipped"
+    comment: "First day of the calendar month the line item shipped (a date); to show the month use Ship Month Label"
+  - name: Ship Month Label
+    expr: DATE_FORMAT(source.l_shipdate, 'yyyy-MM')
+    comment: "Calendar month the line item shipped as a 'yyyy-MM' label (for example 1995-03)"
   - name: Receipt Date
     expr: source.l_receiptdate
     comment: "Date the customer received the line item"
@@ -33,7 +61,10 @@ dimensions:
       date_format: year_month_day
   - name: Receipt Month
     expr: DATE_TRUNC('MONTH', source.l_receiptdate)
-    comment: "Calendar month the line item was received"
+    comment: "First day of the calendar month the line item was received (a date); to show the month use Receipt Month Label"
+  - name: Receipt Month Label
+    expr: DATE_FORMAT(source.l_receiptdate, 'yyyy-MM')
+    comment: "Calendar month the line item was received as a 'yyyy-MM' label (for example 1995-03)"
   - name: Receipt Year
     expr: YEAR(source.l_receiptdate)
     comment: "Calendar year the line item was received (Q12 filters one receipt year)"

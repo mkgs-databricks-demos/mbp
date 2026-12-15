@@ -28,8 +28,12 @@ else keeps the feature in ``suggest``.
 * ``wikis``: the first source table must resolve (``tables.get``), then
   ``GET /api/2.0/knowledge/tables/<table>/page``: 200 or 404 ``NOT_FOUND`` =
   enabled (no wiki yet), any other error = disabled (C13).
-* ``pages_publish``: list one page in ``pages_domain_id``; 403 = no Domain Admin
-  rights (C15).
+* ``pages_publish``: the ``MANAGE PAGES`` probe (``probe_manage_pages``, B26):
+  list one page in ``pages_domain_id``. Listing needs curator rights
+  (``MANAGE DOMAIN`` / ``MANAGE DISCOVER``), which include ``MANAGE PAGES``, so
+  200 = enabled. 403 = disabled: ``MANAGE PAGES`` alone (granted to All account
+  users by default) cannot be confirmed read-only, and the publish error
+  without it was not observed in B17 (C15), so ``apply`` stays ``suggest``.
 * ``domain_creation``: no probe (B17 did not check it): ``unknown``.
 * ``subagents_mode``: ``disabled``: B17 found no API or bundle path that
   attaches sub-agents (C21), so ``apply`` falls back to ``suggest``.
@@ -67,6 +71,7 @@ __all__ = [
     "probe_warehouse_version",
     "probe_mv_relationships",
     "probe_wikis",
+    "probe_manage_pages",
     "probe_pages",
     "render_inputs_report_section",
     "write_previews",
@@ -232,8 +237,16 @@ def probe_wikis(ws: Any, table: str | None) -> dict[str, str]:
     return _probe(ENABLED, "wikis API answers", "GET .../page 200")
 
 
-def probe_pages(ws: Any, domain_id: str | None) -> dict[str, str]:
-    """List one page in the Pages domain: success = enabled, 403 = no Domain Admin rights (C15)."""
+def probe_manage_pages(ws: Any, domain_id: str | None) -> dict[str, str]:
+    """``MANAGE PAGES`` on the Pages domain, read-only (B26, C15). Never writes a page.
+
+    Lists one page in ``domain_id``. Success means curator rights on the domain
+    (``MANAGE DOMAIN`` / ``MANAGE DISCOVER``, which include ``MANAGE PAGES``):
+    ``enabled``. A 403 is ``disabled``: the caller is not a curator, and plain
+    ``MANAGE PAGES`` cannot be confirmed without a write, so ``apply`` stays
+    ``suggest`` (D4). Any other error is ``disabled`` (feature off or domain not
+    readable); no ``domain_id`` is ``unknown``.
+    """
     if not domain_id:
         return _probe(UNKNOWN, "no pages_domain_id: publishing deferred")
     dom = domain_id if domain_id.startswith("domains/") else f"domains/{domain_id}"
@@ -241,9 +254,18 @@ def probe_pages(ws: Any, domain_id: str | None) -> dict[str, str]:
         ws.api_client.do("GET", "/api/2.0/knowledge/pages", query={"page_size": 1, "filter": f'domain = "{dom}"'})
     except Exception as e:  # noqa: BLE001
         if _is_permission_error(e):
-            return _probe(DISABLED, f"no Domain Admin rights on the Pages domain ({_err(e)})", "403 on list")
+            return _probe(
+                DISABLED,
+                "MANAGE PAGES not confirmed: no Domain Admin (curator) rights on the Pages domain; "
+                f"plain MANAGE PAGES cannot be checked read-only ({_err(e)})",
+                "403 on list",
+            )
         return _probe(DISABLED, f"Pages API: feature off or domain not readable ({_err(e)})", "list pages")
-    return _probe(ENABLED, "Pages domain listable (Domain Admin)", "list pages 200")
+    return _probe(ENABLED, "MANAGE PAGES held: Pages domain listable (Domain Admin / curator)", "list pages 200")
+
+
+# Back-compat name (session 57).
+probe_pages = probe_manage_pages
 
 
 def _safe(fn: Callable[[], dict[str, str]]) -> dict[str, str]:
@@ -303,7 +325,7 @@ def check_previews(
         version_ok, "warehouse version: " + probes["warehouse_version"]["detail"], "current_version()"
     )
     probes["wikis"] = _safe(lambda: probe_wikis(ws, c.source_tables[0] if c.source_tables else None))
-    probes["pages_publish"] = _safe(lambda: probe_pages(ws, c.pages_domain_id))
+    probes["pages_publish"] = _safe(lambda: probe_manage_pages(ws, c.pages_domain_id))
     probes["domain_creation"] = _probe(UNKNOWN, "no probe: B17 did not check domain creation")
     probes["subagents_mode"] = _probe(
         DISABLED, "no API or bundle path attaches sub-agents yet (B17 C21 not checked: preview unavailable)", "C21"

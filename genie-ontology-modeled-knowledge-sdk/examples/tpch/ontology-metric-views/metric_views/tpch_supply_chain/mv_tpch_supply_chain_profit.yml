@@ -3,7 +3,7 @@
 # composite lineitem -> partsupp join (many_to_one), so partsupp measures are not fanned out.
 # KPIs: Profit (product type profit).
 version: 1.1
-comment: "Profit metrics at order-line grain: discounted revenue minus supply cost of goods (supply cost x quantity), by part type, brand, manufacturer, supplier nation and order year (TPC-H Q9 product type profit). A year-over-year 'change' is the absolute difference from the prior year (value minus the previous year's value) unless a percent change is asked. A year-over-year result keeps every year: the first year has a NULL change, so do not filter it out. Return a year-over-year difference only when the question asks for the year-over-year (or annual) change or growth; a question about how yearly profit changed over a range of years is a trend: return Profit per Order Year."
+comment: "Profit metrics at order-line grain: discounted revenue minus supply cost of goods (supply cost x quantity), by part type, brand, manufacturer, supplier nation, supplier region and order year (TPC-H Q9 product type profit). A year-over-year 'change' is the absolute difference from the prior year (value minus the previous year's value) unless a percent change is asked. A year-over-year result keeps every year: the first year has a NULL change, so do not filter it out. Return a year-over-year difference only when the question asks for the year-over-year (or annual) change or growth; a question about how yearly profit changed over a range of years is a trend: return Profit per Order Year."
 
 source: ${source_catalog}.${source_schema}.lineitem
 
@@ -37,6 +37,14 @@ joins:
         cardinality: many_to_one
         rely:
           at_most_one_match: true
+        joins:
+          # verified: nation -> region on n_regionkey = r_regionkey, orphan_rate 0.0
+          - name: supplier_region
+            source: ${source_catalog}.${source_schema}.region
+            on: supplier_nation.n_regionkey = supplier_region.r_regionkey
+            cardinality: many_to_one
+            rely:
+              at_most_one_match: true
   # verified: lineitem -> orders on l_orderkey = o_orderkey, orphan_rate 0.0
   - name: orders
     source: ${source_catalog}.${source_schema}.orders
@@ -69,6 +77,13 @@ dimensions:
     comment: "Nation of the supplier that fulfilled the line"
     synonyms:
       - vendor country
+  # B37 coverage: procurement reports profit by supplier region (build-1 report theme 2).
+  - name: Supplier Region
+    expr: supplier.supplier_nation.supplier_region.r_name
+    comment: "Region of the supplier that fulfilled the line (AFRICA, AMERICA, ASIA, EUROPE, MIDDLE EAST); profit by supplier region groups by this"
+    synonyms:
+      - vendor region
+      - supplying region
 
 measures:
   - name: Revenue

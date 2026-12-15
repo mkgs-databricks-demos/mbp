@@ -22,7 +22,17 @@ CATALOG_REF = "${resources.schemas.ontology_schema.catalog_name}"
 REQUIRED_VARS = {"catalog", "source_catalog", "source_schema", "sdk_volume_path"}
 DEV_PLACEHOLDER_VARS = {"catalog", "source_catalog", "source_schema", "sdk_volume_path", "schema_grants"}
 SDK_VARS = {"sdk_version", "sdk_wheel_subpath", "sdk_wheel"}
-TASK_KEYS = ["generate_manifest", "register_each_mv", "smoke_test", "cardinality_test"]
+TASK_KEYS = [
+    "generate_manifest",
+    "register_each_mv",
+    "smoke_test",
+    "cardinality_test",
+    "check_mv_relationships",
+    "register_relationships",
+]
+TPCH_BUNDLE = TEMPLATE.parents[1] / "examples" / "tpch" / "ontology-metric-views"
+JOB_FILE = Path("resources") / "register_metric_views.job.yml"
+RELATIONSHIPS_NOTEBOOK = Path("notebooks") / "register_relationships.ipynb"
 
 
 def _load(path: Path) -> dict:
@@ -196,7 +206,10 @@ def test_targets(bundle):
 
 
 def test_every_var_reference_is_declared(bundle):
+    # Variables may also be declared next to the resource that uses them (enable_mv_relationships).
     declared = set(bundle["variables"])
+    for f in sorted((TEMPLATE / "resources").glob("*.yml")):
+        declared |= set(_load(f).get("variables") or {})
     for f in _yaml_files():
         text = "\n".join(ln for ln in f.read_text().splitlines() if not ln.lstrip().startswith("#"))
         for name in re.findall(r"\$\{var\.([A-Za-z0-9_]+)\}", text):
@@ -213,12 +226,40 @@ def test_schema_resource(resources):
     assert schema["grants"] == "${var.schema_grants}"
 
 
-def test_job_has_four_tasks(job):
+def test_job_tasks_and_dependencies(job):
     assert [t["task_key"] for t in job["tasks"]] == TASK_KEYS
     tasks = _tasks(job)
     assert tasks["register_each_mv"]["depends_on"] == [{"task_key": "generate_manifest"}]
-    for key in ("smoke_test", "cardinality_test"):
+    for key in ("smoke_test", "cardinality_test", "check_mv_relationships"):
         assert tasks[key]["depends_on"] == [{"task_key": "register_each_mv"}]
+
+
+# B23: register_relationships runs after every registration, behind a condition task on the job
+# parameter enable_mv_relationships, whose default is the bundle variable of the same name ("false").
+def test_relationships_condition_task(job):
+    tasks = _tasks(job)
+    cond = tasks["check_mv_relationships"]["condition_task"]
+    assert cond == {"op": "EQUAL_TO", "left": "{{job.parameters.enable_mv_relationships}}", "right": "true"}
+    rel = tasks["register_relationships"]
+    assert rel["depends_on"] == [{"task_key": "check_mv_relationships", "outcome": "true"}]
+    assert rel["notebook_task"]["notebook_path"] == "../notebooks/register_relationships.ipynb"
+    params = rel["notebook_task"]["base_parameters"]
+    assert params["relationships_dir"] == "relationships"
+    assert params["metric_views_dir"] == "metric_views"
+    assert params["target_catalog"] == CATALOG_REF
+    assert params["target_schema"] == SCHEMA_REF
+
+
+def test_enable_mv_relationships_defaults_to_false(job):
+    assert {"name": "enable_mv_relationships", "default": "${var.enable_mv_relationships}"} in job["parameters"]
+    var = _load(TEMPLATE / JOB_FILE)["variables"]["enable_mv_relationships"]
+    assert var["default"] == "false"  # a string: the condition task compares strings
+    assert var.get("description")
+
+
+@pytest.mark.parametrize("rel", [JOB_FILE, RELATIONSHIPS_NOTEBOOK], ids=["job", "notebook"])
+def test_tpch_bundle_matches_template(rel):
+    assert (TPCH_BUNDLE / rel).read_bytes() == (TEMPLATE / rel).read_bytes()
 
 
 def test_for_each_task(job):
@@ -272,6 +313,9 @@ def test_job_environment_installs_wheel(job):
     assert envs["sdk"]["spec"]["dependencies"] == ["${var.sdk_wheel}"]
     for t in job["tasks"]:
         task = t.get("for_each_task", {}).get("task") or t
+        if "condition_task" in task:
+            assert "environment_key" not in task  # condition tasks run no code
+            continue
         assert task.get("environment_key") == "sdk", task["task_key"]
     text = (TEMPLATE / "resources" / "register_metric_views.job.yml").read_text()
     assert "#     - whl: ${var.sdk_wheel}" in text  # classic-compute alternative documented
@@ -279,7 +323,7 @@ def test_job_environment_installs_wheel(job):
 
 def test_notebook_paths_exist_with_extension(resources):
     paths = [(key_path, v) for key_path, k, v in _walk(resources) if k == "notebook_path"]
-    assert len(paths) == 4
+    assert len(paths) == 5
     for key_path, rel in paths:
         assert rel.endswith(".ipynb"), f"{key_path}: {rel} must include the .ipynb extension"
         target = (TEMPLATE / "resources" / rel).resolve()
@@ -312,7 +356,9 @@ def test_no_hosts_or_user_names(bundle, resources):
 # ------------------------------------------------------------------ notebooks
 
 
-@pytest.mark.parametrize("name", ["generate_manifest", "register_single_mv", "smoke_test", "cardinality_test"])
+@pytest.mark.parametrize(
+    "name", ["generate_manifest", "register_single_mv", "smoke_test", "cardinality_test", "register_relationships"]
+)
 def test_notebook_structure(name):
     nb = json.loads((TEMPLATE / "notebooks" / f"{name}.ipynb").read_text())
     assert nb["nbformat"] == 4
@@ -336,6 +382,119 @@ def test_generate_manifest_sets_metric_view_list():
     nb = json.loads((TEMPLATE / "notebooks" / "generate_manifest.ipynb").read_text())
     body = "\n".join(_src(c) for c in nb["cells"])
     assert 'taskValues.set(key="metric_view_list"' in body
+
+
+class _NotebookExit(Exception):
+    pass
+
+
+class _Widgets:
+    def __init__(self, values: dict):
+        self.values = values
+
+    def text(self, name, default):
+        self.values.setdefault(name, default)
+
+    def get(self, name):
+        return self.values[name]
+
+
+class _Notebook:
+    def exit(self, value):
+        raise _NotebookExit(value)
+
+
+class _DbUtils:
+    def __init__(self, values: dict):
+        self.widgets = _Widgets(values)
+        self.notebook = _Notebook()
+
+
+class _Spark:
+    """Records statements; ADD/DROP CONSTRAINT maintain a fake TABLE_CONSTRAINTS."""
+
+    def __init__(self):
+        self.statements: list[str] = []
+        self.constraints: dict[str, str] = {}
+        self.query_args: list[dict] = []
+
+    def sql(self, sql, args=None):
+        self.statements.append(sql)
+        if "information_schema.table_constraints" in sql:
+            self.query_args.append(args)
+            rows = [{"constraint_name": n, "table_name": t} for n, t in self.constraints.items()]
+            return type("_Df", (), {"collect": lambda _self: rows})()
+        m = re.match(r"ALTER VIEW `[^`]+`\.`[^`]+`\.`([^`]+)` (DROP CONSTRAINT IF EXISTS|ADD CONSTRAINT) (\w+)", sql)
+        assert m, sql
+        view, action, name = m.group(1), m.group(2), m.group(3)
+        if action.startswith("DROP"):
+            self.constraints.pop(name, None)
+        else:
+            assert name not in self.constraints, f"ADD without DROP: {name}"
+            self.constraints[name] = view
+        return None
+
+
+def _run_relationships_notebook(bundle_root: Path, spark: _Spark) -> dict:
+    nb = json.loads((TEMPLATE / RELATIONSHIPS_NOTEBOOK).read_text())
+    code = [_src(c) for c in nb["cells"] if c["cell_type"] == "code"][1:]  # skip the %pip cell
+    values = {
+        "bundle_root": str(bundle_root),
+        "relationships_dir": "relationships",
+        "metric_views_dir": "metric_views",
+        "target_catalog": "cat",
+        "target_schema": "my schema",
+    }
+    ns = {"spark": spark, "dbutils": _DbUtils(values)}
+    with pytest.raises(_NotebookExit) as exit_info:
+        for cell in code:
+            exec(compile(cell, "register_relationships", "exec"), ns)
+    return json.loads(exit_info.value.args[0])
+
+
+def test_register_relationships_notebook_applies_tpch_file():
+    """Run the notebook's code cells on the TPC-H relationship file with a fake spark."""
+    from genie_ontology_modeled_knowledge_sdk import relationships
+
+    files = sorted((TPCH_BUNDLE / "relationships").glob("*.yml"))
+    assert files, "TPC-H relationship file missing"
+    names = sorted(n for f in files for n in relationships.load(f).names)
+    spark = _Spark()
+    summary = _run_relationships_notebook(TPCH_BUNDLE, spark)
+    assert summary["status"] == "applied"
+    assert summary["relationships"] == len(names) == summary["verified"]
+    assert summary["missing"] == [] and summary["wrong_view"] == [] and summary["failed"] == []
+    assert summary["statements"] == 2 * len(names)
+    alters = [s for s in spark.statements if s.startswith("ALTER VIEW")]
+    assert alters[0::2] == [s for s in alters if "DROP CONSTRAINT IF EXISTS" in s]  # drop, then add
+    assert all(s.startswith("ALTER VIEW `cat`.`my schema`.") for s in alters)
+    assert sorted(spark.constraints) == names
+    assert spark.query_args == [{"schema": "my schema"}]  # schema bound as a parameter
+
+    # A second run re-applies every relationship and ends in the same state (0 net changes).
+    before = dict(spark.constraints)
+    assert _run_relationships_notebook(TPCH_BUNDLE, spark)["verified"] == len(names)
+    assert spark.constraints == before
+
+
+def test_register_relationships_notebook_without_files(tmp_path):
+    (tmp_path / "metric_views").mkdir()
+    spark = _Spark()
+    summary = _run_relationships_notebook(tmp_path, spark)
+    assert summary["status"] == "no_relationships"
+    assert summary["statements"] == 0 and spark.statements == []
+
+
+def test_register_relationships_notebook_fails_on_missing_constraint():
+    class _DropsAdds(_Spark):
+        def sql(self, sql, args=None):
+            result = super().sql(sql, args)
+            if "ADD CONSTRAINT" in sql:
+                self.constraints.clear()  # e.g. hidden by a later target replace
+            return result
+
+    with pytest.raises(AssertionError, match="Relationship registration failed"):
+        _run_relationships_notebook(TPCH_BUNDLE, _DropsAdds())
 
 
 def test_vendored_loader_imports_sdk(tmp_path):

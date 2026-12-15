@@ -23,6 +23,7 @@ All paths are relative to the run project root (the layout `scaffold_project` cr
 |---|---|
 | `sdk_config.json` | `domain_name`, source tables, `max_metric_views_per_agent` |
 | `docs/research/*.md` (KPI definitions, domain/subdomain proposal) | which KPIs exist, the subdomain of each, industry-standard measure formulas |
+| `docs/research/02_kpi_definitions.md` **persona slice list** (and persona questions) | the time grains, geography and party dimensions each persona slices each KPI by (section 2b) |
 | `docs/semantics/*.md` (glossary: front matter `term`, `synonyms`, `domain`, `subdomain`, `related_terms`, `sources`) | `synonyms`, `display_name`, measure/dimension `comment` text |
 | `docs/context/*.md` (business rules, KPI formulas, join criteria) | `filter`, filtered measures, business-logic comments |
 | `docs/data_profiles/<table>.md` | grain, data types, categorical vs continuous columns, row counts, `format` |
@@ -37,6 +38,16 @@ If an input is missing, say so in your session summary and continue with what ex
 * Map each KPI from research to exactly one metric view (the one whose grain it aggregates). Record the KPI -> metric view mapping in your summary.
 * Name files and views `mv_<domain>_<process>` (snake_case). The file stem is the view name.
 * File layout, one folder per domain: `ontology-metric-views/metric_views/<domain>/<view_name>.yml`. Record each view's subdomain (from the research domain/subdomain proposal) the way `manifest.build_manifest` reads it: check `help(manifest.build_manifest)`; if it documents nothing else, use a leading YAML comment `# subdomain: <name>`. Agent curation splits agents by this value.
+
+## 2b. Dimension coverage check (B37)
+
+Benchmarks written from the metric views cannot find a dimension the views lack; the build-1 report simulation failed mostly on such gaps (no order year on fulfillment, no supplier region on profit, no customer on revenue). Check coverage against the **report and question themes** before writing YAML, and again before hand-over:
+
+1. From the persona slice list in `02_kpi_definitions.md` (written by `ontology-domain-research`) and the persona questions, list for every KPI the slices a persona asks for: **time grain** (day, month, quarter, year, and which date: order, ship, receipt), **geography** (nation, region; customer side and supplier side are different dimensions) and **party** (customer, supplier, part, or the business's own parties).
+2. For each KPI's metric view, every listed slice is a dimension of that view (reachable through a verified join), **or** you record a reason it is not: the join is not verified, it would break the single grain, or the slice belongs to another view (name it).
+3. Put the coverage table in the session summary: `KPI | metric view | slice | dimension or reason`. Every slice from the persona list appears once. A missing slice with no reason is a defect; fix the YAML.
+
+No persona slice list: derive the slices from the persona questions and research, and say so in the summary.
 
 ## 3. Write each YAML
 
@@ -55,6 +66,8 @@ Apply these rules (the validator rule that enforces each one is in brackets):
 7. **Business rules** from `docs/context/` go into the YAML (`filter` for all measures, `FILTER (WHERE ...)` for one), never into agent instructions.
 8. **Share-of-total KPIs** use the verified window-measure denominator pattern in `yaml-patterns.md`; never divide by a second plain measure (it is 1.0 at every grain).
 9. **Two candidate formulas for one KPI** (header vs line basis, ship vs receipt date): one measure per basis, each named for its basis (`Average Order Value (Header)`, `Average Order Value (Line Revenue)`), and an owner decision note in the session summary listing both formulas and their sources. Never pick one silently.
+10. **Name the basis of every ambiguous measure (B37).** A measure is basis-ambiguous when its KPI can be computed on more than one basis (quantity vs lines vs value, header vs line, ship vs receipt date). Name the basis in the measure name (`Return Rate (Quantity)`, `Return Rate (Lines)`), state it as the first words of the `comment` ("Quantity basis: ..."), and say which basis is the KPI's default (from the glossary) so a follow-up question keeps it. For a view that is already registered and referenced by a frozen benchmark or agent example SQL, do not rename the measure: set `display_name` to the basis name, put the basis in the comment and synonyms, and record the rename as an owner decision in the summary.
+11. **Label date-truncated quarters and months (B37).** Next to every `DATE_TRUNC('QUARTER', <col>)` dimension add a `yyyy-Qn` label dimension (`<X> Quarter Label`: `CONCAT(CAST(YEAR(<col>) AS STRING), '-Q', CAST(QUARTER(<col>) AS STRING))`), and next to every `DATE_TRUNC('MONTH', <col>)` a `yyyy-MM` label (`<X> Month Label`: `DATE_FORMAT(<col>, 'yyyy-MM')`). Keep the truncated date (joins, sorting, date filters use it) and say in its comment that the label is for display. Without a label Genie shows a quarter as a timestamp. [MV008 warns on an unlabeled quarter]
 
 ## 4. Materialization blocks
 
@@ -89,7 +102,7 @@ From the metric-views bundle root, with the `genie_ontology_modeled_knowledge_sd
 gos-validate-mv validate metric_views/
 ```
 
-It prints findings and exits 1 on any error. Fix every error and re-run until it exits 0. Fix warnings unless the summary explains why one is acceptable (for example MV005 on a join you could not verify, which should not be there).
+It prints findings and exits 1 on any error. Fix every error and re-run until it exits 0. Fix warnings unless the summary explains why one is acceptable (for example MV005 on a join you could not verify, which should not be there). MV008 (quarter without a `yyyy-Qn` label) is always fixed, never accepted.
 
 Then write the forEach input with the `manifest` module:
 
@@ -125,7 +138,7 @@ No relationship is useful: write the file with `relationships: []` and say why i
 
 When `docs/context/bi_import/seed.yml` exists (written by the context stage from a native Power BI / Tableau import), treat every candidate as a **recommendation**, never as a definition to register:
 
-1. Each candidate metric view, dimension and measure goes through the SDK's own rules: single grain per view, `gos-validate-mv` rules MV001-MV007, the `rely` guard (exact EDA uniqueness proof), the four parameter tokens only, and no literal catalog, schema or workspace value.
+1. Each candidate metric view, dimension and measure goes through the SDK's own rules: single grain per view, `gos-validate-mv` rules MV001-MV008, the `rely` guard (exact EDA uniqueness proof), the four parameter tokens only, and no literal catalog, schema or workspace value.
 2. Merge it into SDK metric view YAML (accepted or modified) or reject it with a reason. A seed metric view is never registered as-is and never copied under its imported name without passing these rules.
 3. Candidate relationships go only into `relationships/<domain>.yml`, through `relationships.merge_candidates(rs, candidates, metric_views, source="bi_import")` (same validation as section 5b). Never write seed relationships anywhere else.
 4. Write `docs/context/bi_import/seed_review.md`: one row per candidate with its source BI object, the decision (`accepted | modified | rejected`), the target SDK view or relationship, and the reason. Every candidate in `seed.yml` appears exactly once. Label seed-derived content as seed in your summary.
@@ -156,6 +169,8 @@ Without that authorization, skip this step and say so in the summary; registrati
 
 - [ ] One YAML per business process/grain under `ontology-metric-views/metric_views/<domain>/`, each with `version: 1.1` and a `# subdomain:` comment.
 - [ ] Every research KPI maps to exactly one metric view (mapping table in the session summary).
+- [ ] Dimension coverage table in the summary: every persona slice (time grain, geography, party) of every KPI is a dimension of its view or has a recorded reason.
+- [ ] Basis-ambiguous measures name their basis (name, or `display_name` for a registered view under a frozen benchmark) and the comment starts with the basis; quarter and month dimensions have `yyyy-Qn` / `yyyy-MM` labels (no MV008 warning).
 - [ ] No literal catalog/schema in any `source:`; only the four parameter tokens.
 - [ ] No wildcard fields; every measure has a `comment`.
 - [ ] Every join has a `# verified:` line traceable to a `data_model_summary.md` row; `rely` only on `many_to_one`/`one_to_one` with an exact EDA uniqueness proof.

@@ -2,7 +2,7 @@
 # Line-item-grain sales metrics (TPC-H Q1, Q5, Q6). One row of source = one order line.
 # KPIs: Revenue, Gross Charge, Discount Revenue, Average Order Value (line-item basis).
 version: 1.1
-comment: "Sales revenue metrics at order-line grain: discounted revenue, gross sales, discount amount and charged amount (with tax), by order date, customer segment and customer geography. Never sums the order header total, so there is no fan-out double counting."
+comment: "Sales revenue metrics at order-line grain: discounted revenue, gross sales, discount amount and charged amount (with tax), by order date (month, quarter, year), customer, customer segment and customer geography. Never sums the order header total, so there is no fan-out double counting."
 
 source: ${source_catalog}.${source_schema}.lineitem
 
@@ -48,7 +48,19 @@ dimensions:
       date_format: year_month_day
   - name: Order Month
     expr: DATE_TRUNC('MONTH', orders.o_orderdate)
-    comment: "Calendar month the order was placed"
+    comment: "First day of the calendar month the order was placed (a date); to show the month use Order Month Label"
+  - name: Order Month Label
+    expr: DATE_FORMAT(orders.o_orderdate, 'yyyy-MM')
+    comment: "Calendar month the order was placed as a 'yyyy-MM' label (for example 1995-03); sorts in time order"
+  # B37: quarterly reviews show quarters as yyyy-Qn labels (build-1 report theme 6).
+  - name: Order Quarter
+    expr: DATE_TRUNC('QUARTER', orders.o_orderdate)
+    comment: "First day of the calendar quarter the order was placed (a date); to show the quarter use Order Quarter Label"
+  - name: Order Quarter Label
+    expr: CONCAT(CAST(YEAR(orders.o_orderdate) AS STRING), '-Q', CAST(QUARTER(orders.o_orderdate) AS STRING))
+    comment: "Calendar quarter the order was placed as a 'yyyy-Qn' label (for example 1995-Q3); show quarters with this label, not as a date or timestamp"
+    synonyms:
+      - order quarter name
   - name: Order Year
     expr: YEAR(orders.o_orderdate)
     comment: "Calendar year the order was placed"
@@ -60,7 +72,10 @@ dimensions:
       date_format: year_month_day
   - name: Ship Month
     expr: DATE_TRUNC('MONTH', source.l_shipdate)
-    comment: "Calendar month the line item shipped (TPC-H Q1 cuts on ship date)"
+    comment: "First day of the calendar month the line item shipped (a date; TPC-H Q1 cuts on ship date); to show the month use Ship Month Label"
+  - name: Ship Month Label
+    expr: DATE_FORMAT(source.l_shipdate, 'yyyy-MM')
+    comment: "Calendar month the line item shipped as a 'yyyy-MM' label (for example 1995-03)"
   - name: Return Flag
     expr: source.l_returnflag
     comment: "'R' = returned; TPC-H Q1 groups pricing by return flag and line status"
@@ -82,6 +97,15 @@ dimensions:
     expr: orders.customer.c_mktsegment
     synonyms:
       - customer segment
+  # B37 coverage: regional sales ranks top customers (build-1 report theme 3).
+  - name: Customer Key
+    expr: orders.o_custkey
+    comment: "Customer identifier; 'top customers' are ranked per customer (Customer Key with Customer Name), never per nation"
+  - name: Customer Name
+    expr: orders.customer.c_name
+    comment: "Synthetic customer name (Customer#000000001); pair it with Customer Key when ranking customers"
+    synonyms:
+      - customer
   - name: Customer Nation
     expr: orders.customer.customer_nation.n_name
     comment: "Nation of the ordering customer"

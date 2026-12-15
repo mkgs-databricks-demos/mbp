@@ -40,6 +40,10 @@ Public API:
 * ``source_tables(term) -> list[str]`` and
   ``link_metric_views(terms, registered) -> list[Term]`` (Data usage links)
 * ``created_ids(results)`` and ``format_registration_table(results)``
+* ``publish_mode(mode, *, pages_status=None, probe=None) -> dict``,
+  ``publish_plan(results, mode, ...) -> PublishPlan``, ``publish(client, ids)``,
+  ``apply_publish(client, plan) -> PublishPlan`` and
+  ``write_publish_preview(plan, project_dir) -> list[str]`` (B26 publish flag)
 * ``PagesClient`` (protocol) and ``RestPagesClient(ws)``
 
 ``upsert_pages`` is idempotent and domain scoped: a live run needs
@@ -48,6 +52,18 @@ pages (``DRAFT`` by default), updates only the fields that differ, never
 changes a page in another domain and never deletes. In ``dry_run`` mode it
 only reads. All REST details live in ``RestPagesClient``, so an endpoint
 change touches one class.
+
+Publishing (B26, D4 / D5 / D8): pages are always created as ``DRAFT``; the
+``pages_publish`` flag (``off | suggest | apply``, default ``suggest``) decides
+what happens next. ``off``: drafts only, nothing about publishing is written.
+``suggest``: ``docs/previews/pages_publish.md`` lists the drafts to publish and
+the grants needed, plus an owner request. ``apply`` (meant for promoted
+targets, D5): publishes the drafts after the ``MANAGE PAGES`` probe
+(``previews.probe_manage_pages``) is ``enabled``; a failed probe or a refused
+publish drops to ``suggest`` with a warning and an owner request, never an
+error. ``pages_status`` (``DRAFT`` / ``PUBLISHED``) is the build-1 alias.
+Certification is only ever listed as a curator suggestion; the SDK never
+certifies a page.
 """
 
 from __future__ import annotations
@@ -55,6 +71,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -76,8 +93,18 @@ __all__ = [
     "link_metric_views",
     "created_ids",
     "format_registration_table",
+    "PublishPlan",
+    "publish_mode",
+    "publish_plan",
+    "publish",
+    "apply_publish",
+    "render_publish_preview",
+    "write_publish_preview",
     "PAGE_FIELDS",
     "PAGE_STATUSES",
+    "PUBLISH_MODES",
+    "DEFAULT_PUBLISH_MODE",
+    "PUBLISH_PREVIEW_FILE",
 ]
 
 # Page fields the SDK manages. ``state`` and ``owner_ids`` are left to people:
@@ -1026,6 +1053,301 @@ def link_metric_views(terms: Iterable[Term], registered: Mapping[str, Iterable[s
             )
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Publishing (B26)
+# ---------------------------------------------------------------------------
+
+# ``pages_publish`` modes (D4: default ``suggest``, never ``off`` by default).
+PUBLISH_MODES = ("off", "suggest", "apply")
+DEFAULT_PUBLISH_MODE = "suggest"
+PUBLISH_PREVIEW_FILE = "docs/previews/pages_publish.md"
+# Build-1 ``pages_status`` -> ``pages_publish`` (same mapping as ``config.resolve_modes``).
+_PAGES_STATUS_ALIAS = {"PUBLISHED": "apply", "DRAFT": "suggest"}
+# Upsert outcomes whose page belongs to the project and can be published.
+_PUBLISHABLE_ACTIONS = ("created", "updated", "unchanged")
+_GRANTS_NEEDED = (
+    "`MANAGE PAGES` on the Pages domain (granted to All account users by default unless a curator "
+    "revoked it), or curator rights (`MANAGE DOMAIN` on the domain or account-level `MANAGE DISCOVER`)."
+)
+_CERTIFY_NOTE = (
+    "Curator suggestion, never applied by the SDK: once published, a curator (`MANAGE DOMAIN` or "
+    "`MANAGE DISCOVER`) may review and certify these pages. Certification is a human governance step."
+)
+
+
+def _is_permission_error(e: Exception) -> bool:
+    text = f"{type(e).__name__} {e}".lower()
+    return any(k in text for k in ("permission", "forbidden", "403", "unauthorized", "401", "not authorized"))
+
+
+def _probe_status(probe: Any) -> tuple[str | None, str]:
+    """``(status, detail)`` from a probe status string or a ``{status, detail}`` dict."""
+    if probe is None:
+        return None, ""
+    if isinstance(probe, Mapping):
+        return (str(probe.get("status") or "") or None), str(probe.get("detail") or "")
+    return str(probe), ""
+
+
+def publish_mode(
+    mode: str | Mapping[str, Any] | None = None,
+    *,
+    pages_status: str | None = None,
+    probe: str | Mapping[str, Any] | None = None,
+) -> dict[str, str]:
+    """Effective ``pages_publish`` mode (B26, D4).
+
+    ``mode`` is ``off | suggest | apply``, the alias ``DRAFT`` / ``PUBLISHED``,
+    a ``config.resolve_modes(...)["features"]["pages_publish"]`` entry, or
+    ``None``. Without a mode, ``pages_status`` is the alias, else the default
+    ``suggest``. ``probe`` is the ``MANAGE PAGES`` probe result (status string or
+    ``previews.probe_manage_pages`` dict); for a resolved entry its ``probe`` is
+    used when no probe is given. ``apply`` stands only when the probe is
+    ``enabled``; otherwise the mode is ``suggest`` with a ``warning``. Raises
+    ``ValueError`` on an unknown mode.
+
+    Returns ``{mode, requested, source, probe, detail, warning}``.
+    """
+    status, detail = _probe_status(probe)
+    if isinstance(mode, Mapping):
+        raw = str(mode.get("requested") or mode.get("mode") or "").strip()
+        source = str(mode.get("source") or "override")
+        if status is None:
+            status, detail = _probe_status({"status": mode.get("probe"), "detail": mode.get("detail")})
+    else:
+        raw = str(mode or "").strip()
+        source = "override" if raw else ""
+    if not raw and pages_status:
+        raw, source = str(pages_status).strip(), "pages_status"
+    if not raw:
+        raw, source = DEFAULT_PUBLISH_MODE, "default"
+    requested = _PAGES_STATUS_ALIAS.get(raw.upper(), raw.lower())
+    if requested not in PUBLISH_MODES:
+        raise ValueError(f"pages_publish must be one of {PUBLISH_MODES} (or DRAFT / PUBLISHED), got {raw!r}")
+    status = status or "unknown"
+    effective, warning = requested, ""
+    if requested == "apply" and status != "enabled":
+        effective = "suggest"
+        why = f": {detail}" if detail else ""
+        warning = f"pages_publish: apply requested but the MANAGE PAGES probe is {status}{why}; using suggest"
+    return {
+        "mode": effective,
+        "requested": requested,
+        "source": source,
+        "probe": status,
+        "detail": detail,
+        "warning": warning,
+    }
+
+
+@dataclass
+class PublishPlan:
+    """What the ``pages_publish`` flag does with one upsert run's pages (B26).
+
+    ``pages`` are the project's pages not yet published (``created`` /
+    ``updated`` / ``unchanged`` results whose state is not ``PUBLISHED``);
+    ``already_published`` the page ids that are. ``published`` holds the
+    ``publish`` results after ``apply_publish``. ``requests`` are owner
+    requests (``to``, ``feature``, ``change``, ``why``, ``priority``), always
+    normal priority: publishing never blocks a build (D4).
+    """
+
+    mode: str
+    requested: str
+    source: str
+    probe: str
+    pages: list[PageResult] = field(default_factory=list)
+    already_published: list[str] = field(default_factory=list)
+    published: list[PageResult] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    requests: list[dict[str, str]] = field(default_factory=list)
+
+    def publishable_ids(self) -> list[str]:
+        """Ids of live (not dry-run) pages that ``apply`` would publish."""
+        return [r.page_id for r in self.pages if r.page_id and not r.dry_run]
+
+
+def _owner_request(change: str, why: str) -> dict[str, str]:
+    return {"to": "owner", "feature": "pages_publish", "change": change, "why": why, "priority": "normal"}
+
+
+def _suggest_request(plan: PublishPlan, why: str) -> dict[str, str]:
+    n = len(plan.pages)
+    return _owner_request(
+        f"publish {n} draft page(s) listed in {PUBLISH_PREVIEW_FILE} (needs MANAGE PAGES on the domain), "
+        "or set features.previews.pages_publish to apply on a promoted target",
+        why,
+    )
+
+
+def publish_plan(
+    results: Iterable[PageResult],
+    mode: str | Mapping[str, Any] | None = None,
+    *,
+    pages_status: str | None = None,
+    probe: str | Mapping[str, Any] | None = None,
+) -> PublishPlan:
+    """Plan the ``pages_publish`` step for ``upsert_pages`` results (B26). Writes nothing.
+
+    ``mode`` / ``pages_status`` / ``probe`` as in ``publish_mode``. A dropped
+    ``apply`` adds a warning and an owner request; ``suggest`` with drafts to
+    publish adds an owner request; ``off`` adds neither. Skipped, error and
+    other-domain results are never planned.
+    """
+    m = publish_mode(mode, pages_status=pages_status, probe=probe)
+    plan = PublishPlan(mode=m["mode"], requested=m["requested"], source=m["source"], probe=m["probe"])
+    for r in results:
+        if r.action not in _PUBLISHABLE_ACTIONS:
+            continue
+        if (r.status or "").upper() == "PUBLISHED":
+            if r.page_id:
+                plan.already_published.append(r.page_id)
+            continue
+        plan.pages.append(r)
+    if m["warning"]:
+        plan.warnings.append(m["warning"])
+        plan.requests.append(
+            _owner_request(
+                "grant MANAGE PAGES (or curator rights) on the Pages domain to the run-as identity and re-run "
+                "previews.check_previews; until then pages_publish runs in suggest",
+                m["warning"],
+            )
+        )
+    if plan.mode == "suggest" and plan.pages and not m["warning"]:
+        plan.requests.append(_suggest_request(plan, "pages_publish is suggest: SDK-created pages stay DRAFT"))
+    return plan
+
+
+def publish(client: PagesClient, ids: Iterable[str]) -> list[PageResult]:
+    """Publish pages by id: ``update_page(id, {"state": "PUBLISHED"}, ["state"])`` each.
+
+    Only ``state`` is written: no other field, and never certification. One
+    failing page does not stop the others, except a permission error (no
+    ``MANAGE PAGES``): the rest are then ``skipped`` with ``reason``
+    ``not_attempted``, because the same refusal would repeat. Results use
+    ``PageResult`` with ``action`` ``published`` / ``error`` / ``skipped`` and
+    ``term`` = the page id. Never raises for API errors.
+    """
+    out: list[PageResult] = []
+    refused = ""
+    for raw in ids:
+        pid = _page_id(str(raw).strip())
+        if not pid:
+            continue
+        if refused:
+            out.append(
+                PageResult(
+                    term=pid,
+                    action="skipped",
+                    page_id=pid,
+                    status="DRAFT",
+                    dry_run=False,
+                    reason=f"not_attempted: {refused}",
+                )
+            )
+            continue
+        try:
+            page = client.update_page(pid, {"state": "PUBLISHED"}, ["state"]) or {}
+        except Exception as e:  # noqa: BLE001 - reported per page; publishing never fails the build (D4)
+            msg = str(e).strip() or type(e).__name__
+            if _is_permission_error(e):
+                refused = f"publish refused ({msg.splitlines()[0][:200]})"
+            out.append(PageResult(term=pid, action="error", page_id=pid, status="DRAFT", dry_run=False, reason=msg))
+            continue
+        state = str(page.get("state") or "PUBLISHED")
+        out.append(PageResult(term=pid, action="published", page_id=pid, status=state, dry_run=False))
+    return out
+
+
+def apply_publish(client: PagesClient, plan: PublishPlan) -> PublishPlan:
+    """Run ``plan`` in ``apply`` mode: publish its live drafts; other modes are returned unchanged.
+
+    Published pages move from ``pages`` to ``published``; pages that failed stay
+    in ``pages``. A refused publish (permission error) drops the plan to
+    ``suggest`` with a warning and an owner request (D4); other errors add a
+    warning. Returns a new plan; never raises for API errors.
+    """
+    if plan.mode != "apply":
+        return plan
+    out = replace(
+        plan,
+        pages=list(plan.pages),
+        already_published=list(plan.already_published),
+        published=list(plan.published),
+        warnings=list(plan.warnings),
+        requests=list(plan.requests),
+    )
+    results = publish(client, out.publishable_ids())
+    done = {r.page_id for r in results if r.action == "published"}
+    out.published.extend(r for r in results if r.action == "published")
+    out.pages = [r for r in out.pages if r.page_id not in done]
+    failed = [r for r in results if r.action != "published"]
+    refused = next((r.reason for r in failed if r.reason.startswith("not_attempted: ")), "")
+    if not refused:
+        refused = next(
+            (r.reason for r in failed if r.action == "error" and _is_permission_error(Exception(r.reason))), ""
+        )
+    if refused:
+        warning = f"pages_publish: apply refused by the Pages API ({refused[:200]}); using suggest"
+        out.mode = "suggest"
+        out.warnings.append(warning)
+        out.requests.append(
+            _owner_request(
+                "grant MANAGE PAGES (or curator rights) on the Pages domain to the run-as identity, then publish "
+                f"the drafts listed in {PUBLISH_PREVIEW_FILE}",
+                warning,
+            )
+        )
+    elif failed:
+        out.warnings.append("pages_publish: " + "; ".join(f"{r.page_id}: {r.reason[:120]}" for r in failed))
+        out.requests.append(_suggest_request(out, "some pages could not be published"))
+    return out
+
+
+def render_publish_preview(plan: PublishPlan, *, now: datetime | None = None) -> str:
+    """Markdown for ``docs/previews/pages_publish.md``. No domain id is written (safe to commit)."""
+    stamp = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+    lines = [
+        "# Pages publishing",
+        "",
+        f"Generated {stamp}. Mode `{plan.mode}` (requested `{plan.requested}`, source `{plan.source}`, "
+        f"MANAGE PAGES probe `{plan.probe}`). Domain: development domain.",
+        "",
+        "SDK-created pages are always DRAFT (D8). `apply` is meant for promoted targets at promotion "
+        "through the normal SDLC / CI-CD (D5); a dev build on a feature branch produces drafts.",
+        "",
+    ]
+    if plan.warnings:
+        lines += ["## Warnings", ""] + [f"* {w}" for w in plan.warnings] + [""]
+    lines += ["## Pages to publish", ""]
+    if plan.pages:
+        lines += ["| Term | Page id | Status | Action |", "| --- | --- | --- | --- |"]
+        for r in plan.pages:
+            action = r.action + (" (dry run)" if r.dry_run else "")
+            row = (_cell(r.term), _cell(r.page_id or ""), _cell(r.status or "DRAFT"), _cell(action))
+            lines.append("| " + " | ".join(row) + " |")
+    else:
+        lines.append("_None: every project page is already published._")
+    if plan.published:
+        lines += ["", "## Published by this run", ""] + [f"* `{r.page_id}`" for r in plan.published]
+    if plan.already_published:
+        lines += ["", f"Already published: {len(plan.already_published)} page(s)."]
+    lines += ["", "## Grants needed", "", _GRANTS_NEEDED, "", "## Certification", "", _CERTIFY_NOTE]
+    if plan.requests:
+        lines += ["", "## Owner requests (normal priority)", ""] + [f"* {r['change']}" for r in plan.requests]
+    return "\n".join(lines) + "\n"
+
+
+def write_publish_preview(plan: PublishPlan, project_dir: str | Path, *, now: datetime | None = None) -> list[str]:
+    """Write ``docs/previews/pages_publish.md`` unless the mode is ``off``; return the paths written."""
+    if plan.mode == "off":
+        return []
+    path = Path(project_dir) / PUBLISH_PREVIEW_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_publish_preview(plan, now=now), encoding="utf-8")
+    return [str(path)]
 
 
 def created_ids(results: Iterable[PageResult]) -> list[str]:

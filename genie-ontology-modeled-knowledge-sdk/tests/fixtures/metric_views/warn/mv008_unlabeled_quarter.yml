@@ -1,0 +1,15 @@
+# Warning fixture for MV008: a date-truncated quarter dimension without a yyyy-Qn label.
+# The label on Ship Date does not count: it labels a different column.
+version: 1.1
+source: ${source_catalog}.${source_schema}.orders
+
+dimensions:
+  - name: Order Quarter
+    expr: DATE_TRUNC('QUARTER', source.o_orderdate)
+  - name: Ship Quarter Label
+    expr: CONCAT(CAST(YEAR(source.o_shipdate) AS STRING), '-Q', CAST(QUARTER(source.o_shipdate) AS STRING))
+
+measures:
+  - name: Order Count
+    expr: COUNT(1)
+    comment: "Number of orders"

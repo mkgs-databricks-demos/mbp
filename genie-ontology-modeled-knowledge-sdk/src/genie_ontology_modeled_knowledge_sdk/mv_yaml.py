@@ -17,6 +17,11 @@ Static rules (``validate_mv``):
 * ``MV006`` every measure has a ``comment`` (warning)
 * ``MV007`` a ``materialization`` block has ``refresh_policy`` on every
   materialized view and lists only categorical dimensions (error)
+* ``MV008`` a dimension that truncates a date to a quarter
+  (``DATE_TRUNC('QUARTER', <col>)``) has a label dimension next to it, a
+  ``yyyy-Qn`` string built with ``QUARTER(<col>)`` on the same column
+  (warning). Without the label, Genie shows the quarter as a date or
+  timestamp (build-1 report simulation theme 6, REQUESTS B37)
 
 CLI (used by session 11 and the wave gates)::
 
@@ -105,6 +110,8 @@ def _identifier_like(value: str) -> bool:
 
 
 _VERIFIED_COMMENT_RE = re.compile(r"#\s*verified\s*:", re.IGNORECASE)
+_QUARTER_TRUNC_RE = re.compile(r"\bdate_trunc\s*\(\s*(['\"])quarter\1\s*,", re.IGNORECASE)
+_QUARTER_FN_RE = re.compile(r"\bquarter\s*\(", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -614,8 +621,57 @@ def _rule_mv007(doc: Mapping) -> list[Finding]:
     return out
 
 
+def _call_arg(expr: str, start: int) -> str:
+    """Text from ``start`` up to the parenthesis that closes the enclosing call."""
+    depth = 0
+    for i in range(start, len(expr)):
+        ch = expr[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                return expr[start:i]
+            depth -= 1
+    return expr[start:]
+
+
+def _norm_expr(expr: str) -> str:
+    return re.sub(r"[\s`]", "", expr).lower()
+
+
+def _quarter_trunc_args(expr: str) -> list[str]:
+    """Column arguments of every ``DATE_TRUNC('QUARTER', <arg>)`` in ``expr``."""
+    return [_call_arg(expr, m.end()).strip() for m in _QUARTER_TRUNC_RE.finditer(expr)]
+
+
+def _rule_mv008(doc: Mapping) -> list[Finding]:
+    out: list[Finding] = []
+    dim_key, dims = _columns(doc)
+    exprs: list[str] = [c["expr"] if isinstance(c, dict) and isinstance(c.get("expr"), str) else "" for c in dims]
+    # A label is a dimension that calls QUARTER(<col>) outside a DATE_TRUNC (a yyyy-Qn string).
+    labelled = {
+        _norm_expr(_call_arg(e, m.end()))
+        for e in exprs
+        if e and not _QUARTER_TRUNC_RE.search(e)
+        for m in _QUARTER_FN_RE.finditer(e)
+    }
+    for i, (col, expr) in enumerate(zip(dims, exprs, strict=True)):
+        for arg in _quarter_trunc_args(expr):
+            if _norm_expr(arg) in labelled:
+                continue
+            out.append(
+                _warn(
+                    "MV008",
+                    f"{dim_key}[{i}] ({col.get('name', '?')}) truncates {arg} to a quarter without a label; "
+                    "add a 'yyyy-Qn' label dimension next to it, for example "
+                    f"CONCAT(CAST(YEAR({arg}) AS STRING), '-Q', CAST(QUARTER({arg}) AS STRING))",
+                )
+            )
+    return out
+
+
 def validate_mv(doc: Mapping | str, *, name: str, text: str | None = None) -> list[Finding]:
-    """Validate a metric view document against rules MV001-MV007.
+    """Validate a metric view document against rules MV001-MV008.
 
     ``doc`` is the parsed YAML (from ``load_mv``) or the raw YAML text. Pass
     the raw ``text`` as well when ``doc`` is a dict so MV005 can see
@@ -638,6 +694,7 @@ def validate_mv(doc: Mapping | str, *, name: str, text: str | None = None) -> li
     findings += _rule_mv005(doc, text)
     findings += _rule_mv006(doc)
     findings += _rule_mv007(doc)
+    findings += _rule_mv008(doc)
     return findings
 
 
@@ -737,7 +794,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="python -m genie_ontology_modeled_knowledge_sdk.mv_yaml", description=__doc__.splitlines()[0]
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    p_val = sub.add_parser("validate", help="validate metric view YAML files (rules MV001-MV007)")
+    p_val = sub.add_parser("validate", help="validate metric view YAML files (rules MV001-MV008)")
     p_val.add_argument("path", help="a directory (searched recursively) or a single YAML file")
     p_val.add_argument("--quiet", action="store_true", help="print errors only")
     p_val.set_defaults(func=_cmd_validate)

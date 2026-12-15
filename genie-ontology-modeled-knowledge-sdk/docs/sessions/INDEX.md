@@ -6,6 +6,11 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-15 | [W2-7 / 66 Report-Driven Dimension Coverage and Measure Naming (B37, B41 skill text)](2026-12-15_w2-7-66-dimension-coverage.md) | Wave 2-7, session 66, mode edit, status pass (run 605072441871957) |
+| 2026-12-15 | [W2-7 / 65 Pages Publish Flag (B26)](2026-12-15_w2-7-65-pages-publish-flag.md) | Wave 2-7, session 65, mode edit, status pass (run 605072441871957) |
+| 2026-12-15 | [W2-7 / 64 UC Wikis (B25)](2026-12-15_w2-7-64-uc-wikis.md) | Wave 2-7, session 64, mode edit, status blocked (run 605072441871957) |
+| 2026-12-15 | [W2-7 / 63 UC Metric View Relationships Task (B23)](2026-12-15_w2-7-63-uc-mv-relationships-task.md) | Wave 2-7, session 63, mode edit, status pass (run 605072441871957) |
+| 2026-12-15 | [W2-7 / 62 Companion AI/BI Dashboard Generation (B20)](2026-12-15_w2-7-62-companion-dashboard.md) | Wave 2-7, session 62, mode edit, status blocked (run 605072441871957) |
 | 2026-12-15 | [W2-6 / 61 Registration Dry Run in a Scratch Schema, Seed Review Rules (B35, B31)](2026-12-15_w2-6-61-registration-dry-run.md) | Wave 2-6, session 61, mode edit, status pass (run 605072441871957) |
 | 2026-12-15 | [W2-6 / 60 Native BI Import as a Seed (B31)](2026-12-15_w2-6-60-bi-import-seed.md) | Wave 2-6, session 60, mode edit, status pass (run 605072441871957) |
 | 2026-12-15 | [W2-5 / 59 Score Evaluation Runs on Result Rows, Timeout from Question Count (B36)](2026-12-15_w2-5-59-eval-scoring-and-timeout.md) | Wave 2-5, session 59, mode edit, status pass (run 605072441871957) |

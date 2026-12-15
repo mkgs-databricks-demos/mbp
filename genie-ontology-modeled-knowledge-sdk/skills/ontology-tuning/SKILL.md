@@ -171,6 +171,21 @@ The last iteration writes `docs/tuning/tuning_summary.md` (template in reference
 
 After tuning, a **separate session** that never read `docs/tuning/**` or the agent's instructions, example SQL or benchmarks evaluates the agent the way report builders use it: personas, multi-turn conversations, ground truth pre-registered on the **source tables** (not the metric views). Method, rubric and outputs: [references/report-simulation.md](references/report-simulation.md). The tuning session does not run it.
 
+### 10a. Triage report-simulation failures, MV fixes first (B37)
+
+The report simulation is independent, so its failures are new evidence the benchmark could not give (in build 1, 5 of 6 failure themes were metric view coverage gaps). A later tuning or synthesis session reads `docs/evaluation/report_simulation_results.md` (never the ground truth SQL as a template) and triages every `wrong`, `partial` and `no_answer` turn in the **same MV-first order** as the fix ladder:
+
+| Report symptom | Category | First fix (ladder step) |
+|---|---|---|
+| Refusal or fallback because a slice is missing ("by order year", "by supplier region", "top customers" answered per nation) | Missing dimension | 6: add the dimension to the KPI's view through a verified join, and add the slice to the persona slice list if it was missing |
+| Quarter or month shown as a date or timestamp | Missing label | 6: add the `yyyy-Qn` / `yyyy-MM` label dimension (`mv_yaml` MV008) |
+| Basis drifts between turns (quantity vs lines, header vs line) | Ambiguity | 1 and 3: basis first in the comment, basis in the name or `display_name`; 8: pin the default basis in the glossary |
+| Answer from the wrong view (a return rate computed from the revenue view) | Missing dimension or synonym gap | 6 or 2 on the right view first; only then a cross-view comment |
+| Filter carried over from an earlier turn where the question names a wider scope | Follow-up scoping | 1 (dimension comment: the wider filter replaces the narrower one), 8 (glossary); 9 only with an exhaustion record |
+| Numbers differ for the same basis and filters | Wrong measure | 5 |
+
+Record one row per failing turn in the tuning plan (`report turn`, theme, category, ladder step, metric view), apply the metric view fixes, validate (`gos-validate-mv` exits 0 with no MV008 warning), and write benchmark questions that reproduce each theme (tagged `source:report_simulation`) so the next tuning loop measures them. Agent instructions (steps 9-10) need the exhaustion record as for any other failure. The report simulation is then re-run by a new independent session; never re-grade the old reports.
+
 ## Output checklist
 
 - [ ] `docs/tuning/benchmark/`: one file per view group plus `cross_view.yml`, tagged per the schema, every `expected_sql` ran `SUCCEEDED`; `gos-benchmark coverage` exits 0.
@@ -180,3 +195,4 @@ After tuning, a **separate session** that never read `docs/tuning/**` or the age
 - [ ] Every agent change (steps 9-10) has an exhaustion record.
 - [ ] At least `MIN_FIX_ITERATIONS` plans applied; tuning stopped by `benchmark.asymptote` (or `exhausted` stated).
 - [ ] `tuning_summary.md` written.
+- [ ] When a report simulation exists: every failing turn triaged MV-first (section 10a), its metric view fixes applied before any agent change, and a reproducing benchmark question per theme.

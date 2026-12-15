@@ -248,6 +248,27 @@ def test_writes_capabilities_json_and_inputs_report_section(tmp_path):
     assert report.read_text().count(previews.SECTION_START) == 1
 
 
+def test_manage_pages_probe_is_read_only_and_maps_statuses():
+    ws = fake_ws()
+    ok = previews.probe_manage_pages(ws, "dom1")
+    assert ok["status"] == "enabled" and "MANAGE PAGES held" in ok["detail"]
+    assert ws.api_client.calls == [("GET", "/api/2.0/knowledge/pages")]  # one read, no write
+    denied = previews.probe_manage_pages(fake_ws(pages="forbidden"), "domains/dom1")
+    assert denied["status"] == "disabled" and "MANAGE PAGES not confirmed" in denied["detail"]
+    assert previews.probe_manage_pages(fake_ws(pages="disabled"), "dom1")["status"] == "disabled"
+    assert previews.probe_manage_pages(fake_ws(), "")["status"] == "unknown"
+    assert previews.probe_pages is previews.probe_manage_pages  # session 57 name kept
+
+
+def test_failed_manage_pages_probe_drops_pages_publish_apply():
+    cfg = with_previews(pages_publish="apply")
+    result = previews.check_previews(fake_ws(pages="forbidden"), cfg, run_sql=sql_runner(), now=NOW)
+    f = result["features"]["pages_publish"]
+    assert (f["requested"], f["mode"], f["probe"]) == ("apply", "suggest", "disabled")
+    assert "MANAGE PAGES not confirmed" in f["warning"]
+    assert [r["priority"] for r in result["requests"] if r["feature"] == "pages_publish"] == ["normal"]
+
+
 def test_write_previews_creates_report_when_missing(tmp_path):
     result = previews.check_previews(fake_ws(), BASE, run_sql=sql_runner())
     paths = previews.write_previews(result, tmp_path)
