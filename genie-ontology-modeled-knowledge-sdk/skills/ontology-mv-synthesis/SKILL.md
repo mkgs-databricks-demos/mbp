@@ -11,7 +11,7 @@ For YAML syntax (keys, joins, `rely`, window measures, level of detail, material
 
 ## Unattended-session rules
 
-* No Git commands, no file deletion, read-only SQL only (no DDL; registration is not your job).
+* No Git commands, no file deletion, read-only SQL only (no DDL; registration is not your job). The one exception is the scratch dry run in section 6, and only with an `Owner authorizations` line for `sql.ddl` on `scratch_<project>_*` views in the SDK schema.
 * Write only under `ontology-metric-views/metric_views/` in the run project (or the paths your session owns).
 * Never put a literal catalog or schema in `source:` or `joins[].source`; never put workspace-specific values (hosts, user names, warehouse ids) in YAML.
 
@@ -121,15 +121,34 @@ python -m genie_ontology_modeled_knowledge_sdk.relationships validate relationsh
 
 No relationship is useful: write the file with `relationships: []` and say why in the summary.
 
-## 6. Optional platform dry run
+## 5c. Review the BI import seed (B31)
+
+When `docs/context/bi_import/seed.yml` exists (written by the context stage from a native Power BI / Tableau import), treat every candidate as a **recommendation**, never as a definition to register:
+
+1. Each candidate metric view, dimension and measure goes through the SDK's own rules: single grain per view, `gos-validate-mv` rules MV001-MV007, the `rely` guard (exact EDA uniqueness proof), the four parameter tokens only, and no literal catalog, schema or workspace value.
+2. Merge it into SDK metric view YAML (accepted or modified) or reject it with a reason. A seed metric view is never registered as-is and never copied under its imported name without passing these rules.
+3. Candidate relationships go only into `relationships/<domain>.yml`, through `relationships.merge_candidates(rs, candidates, metric_views, source="bi_import")` (same validation as section 5b). Never write seed relationships anywhere else.
+4. Write `docs/context/bi_import/seed_review.md`: one row per candidate with its source BI object, the decision (`accepted | modified | rejected`), the target SDK view or relationship, and the reason. Every candidate in `seed.yml` appears exactly once. Label seed-derived content as seed in your summary.
+
+No `seed.yml`: skip this section and say so in the summary.
+
+## 6. Registration dry run (before hand-over)
 
 The validator is static: nested join paths, `FILTER` references, window measures and materialization are first checked by the platform at registration (build-0 obs 20). `EXPLAIN` of the rendered DDL is **not** a dry run: it returns a plan for broken definitions too (see `yaml-patterns.md`, "Errors only registration catches").
 
-Only when your session is authorized for `sql.ddl` on a scratch schema (an `Owner authorizations` line naming it; never assume it):
+When your session is authorized for `sql.ddl` on `scratch_<project>_*` views in the SDK schema (an `Owner authorizations` line naming it; never assume it), run the SDK dry run after section 5 and before hand-over:
 
-1. Render each YAML with `mv_yaml.render_ddl` to the name `<scratch_schema>.scratch_<view>`.
-2. Execute it (`CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML`), then `SELECT` one dimension and every measure with `MEASURE()` and `LIMIT 1`.
-3. Fix the YAML for every error, re-run, and list every `scratch_*` view you created in the summary (cleanup is an owner step). Never `DROP`, never register under the real view name.
+```bash
+gos-mv-dry-run run metric_views --catalog <sdk_catalog> --schema <sdk_schema> --project <project> \
+  --warehouse-id <warehouse_id> --param source_catalog=<dev source catalog> --param source_schema=<dev source schema> \
+  --report ../docs/registration/dry_run.md
+```
+
+(Python: `dry_run.dry_run(metric_view_dir, catalog, schema, project, ws, params=..., warehouse_id=...)` and `dry_run.write_report(...)`.) The SDK schema comes from `bundle summary` of the SDK bundle. For each YAML it registers `scratch_<project>_<view>_<hash6>`, queries one dimension and every measure with `MEASURE()` and `LIMIT 1`, and drops the view in `finally`, also after an error; then it sweeps `scratch_<project>_*` views older than a day. Materialization blocks are removed for the dry run by default (they create a pipeline that `DROP VIEW` leaves behind); MV007 checks them statically.
+
+1. Fix the YAML for every `error` row, then re-run until every view is `pass`. Fix the cause; never delete a view or measure to pass.
+2. Keep `docs/registration/dry_run.md` (the report has no catalog or schema names). The wave gate fails on an unresolved error.
+3. Never register under the real view name and never drop anything other than the dry run's own `scratch_<project>_*` views. If any scratch view remains after the run, run `gos-mv-dry-run sweep ... --older-than-hours 0` and record it.
 
 Without that authorization, skip this step and say so in the summary; registration (the bundle's forEach job) is then the first platform check.
 
@@ -145,5 +164,6 @@ Without that authorization, skip this step and say so in the summary; registrati
 - [ ] Materialization: ranking table in the summary; at most 3 blocks per domain unless justified; `refresh_policy: auto`, `cluster_by: { auto: true }`, categorical dimensions only.
 - [ ] Ratios say "fraction 0-1" in their comment; share-of-total measures use the window-measure pattern; two-formula KPIs have one measure per basis and an owner decision note.
 - [ ] `gos-validate-mv validate` exits 0 (record the output).
-- [ ] Platform dry run done (list of `scratch_*` views) or recorded as skipped (no authorization).
+- [ ] BI seed reviewed: every `seed.yml` candidate in `docs/context/bi_import/seed_review.md` as accepted, modified or rejected, seed relationships only through `relationships/<domain>.yml` (or no seed, recorded).
+- [ ] Registration dry run: `docs/registration/dry_run.md` shows every view `pass` and no `scratch_<project>_*` view remains, or recorded as skipped (no authorization).
 - [ ] `manifest.json` written by `manifest.write_manifest`, and `manifest.validate_manifest_json` returns no errors.

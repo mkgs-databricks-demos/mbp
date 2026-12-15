@@ -1,0 +1,74 @@
+{
+  "displayName": "Supply Review",
+  "datasets": [
+    {
+      "name": "ds_ship",
+      "displayName": "Shipments",
+      "query": "SELECT `Ship Month` AS ship_month, `Supplier Id` AS supplier_id, MEASURE(`Shipped Units`) AS shipped_units FROM supply_db.semantic.shipments GROUP BY ALL"
+    },
+    {
+      "name": "ds_suppliers",
+      "displayName": "Suppliers",
+      "queryLines": ["SELECT `Supplier Id` AS supplier_id, `Supplier Name` AS supplier_name\n", "FROM supply_db.semantic.suppliers"]
+    }
+  ],
+  "relationshipGraphs": [
+    {
+      "sources": [
+        {"name": "ship", "datasetName": "ds_ship"},
+        {"name": "sup", "datasetName": "ds_suppliers"}
+      ],
+      "relationships": [
+        {
+          "name": "ship_to_supplier",
+          "from": "ship",
+          "to": "sup",
+          "on": "`sup`.`supplier_id` = `ship`.`supplier_id`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        },
+        {
+          "name": "ship_to_supplier_active",
+          "from": "ship",
+          "to": "sup",
+          "on": "`ship`.`supplier_id` = `sup`.`supplier_id` AND `sup`.`supplier_name` IS NOT NULL",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "supply",
+      "displayName": "Supply",
+      "layout": [
+        {
+          "widget": {
+            "name": "units_by_month",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_ship",
+                  "fields": [
+                    {"name": "ship_month", "expression": "`ship_month`"},
+                    {"name": "sum(shipped_units)", "expression": "SUM(`shipped_units`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {"version": 3, "widgetType": "bar", "frame": {"title": "Units by Ship Month", "showTitle": true}}
+          },
+          "position": {"x": 0, "y": 0, "width": 4, "height": 5}
+        },
+        {
+          "widget": {
+            "name": "intro_text",
+            "textbox_spec": "Supply review imported from Tableau"
+          },
+          "position": {"x": 4, "y": 0, "width": 2, "height": 2}
+        }
+      ]
+    }
+  ]
+}

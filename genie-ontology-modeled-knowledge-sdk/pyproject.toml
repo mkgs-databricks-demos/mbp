@@ -25,6 +25,7 @@ dev = ["pytest>=7.4", "ruff>=0.6", "mypy>=1.10", "types-PyYAML"]
 [project.scripts]
 gos-check-config = "genie_ontology_modeled_knowledge_sdk:check_config_main"
 gos-validate-mv = "genie_ontology_modeled_knowledge_sdk.mv_yaml:main"
+gos-mv-dry-run = "genie_ontology_modeled_knowledge_sdk.dry_run:main"
 gos-build-manifest = "genie_ontology_modeled_knowledge_sdk.manifest:main"
 gos-render-agents = "genie_ontology_modeled_knowledge_sdk.geniespace:main"
 gos-scaffold = "genie_ontology_modeled_knowledge_sdk.scaffold:main"

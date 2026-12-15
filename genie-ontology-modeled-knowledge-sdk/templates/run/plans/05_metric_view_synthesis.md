@@ -17,17 +17,22 @@ Turn the discovery outputs for `{{domain_name}}` into parameterized metric view 
 3. Add `materialization:` blocks for views that meet the skill's thresholds.
 4. Run the validator CLI and fix every finding. Write `manifest.json` with `build_manifest` + `write_manifest`.
 5. Write `ontology-metric-views/relationships/{{domain_name}}.yml` per the skill (section 5b) and run `python -m genie_ontology_modeled_knowledge_sdk.relationships validate relationships/{{domain_name}}.yml --metric-views metric_views` until it exits 0.
-6. Optional read-only check: `EXPLAIN` the rendered source SQL of each view (`mv_yaml.render_ddl` with the dev parameters) to catch column typos.
+6. If `docs/context/bi_import/seed.yml` exists: review every seed candidate per the skill (section 5c) and write `docs/context/bi_import/seed_review.md` (accepted / modified / rejected with reason); seed relationships only through `relationships.merge_candidates` into `relationships/{{domain_name}}.yml`.
+7. Registration dry run (skill section 6, only with an `sql.ddl` authorization on `scratch_<project>_*` views in the SDK schema): `gos-mv-dry-run run ontology-metric-views/metric_views ... --report docs/registration/dry_run.md`; fix every error and re-run until all views pass. Without the authorization, record it as skipped.
 
 ## Acceptance Criteria
 - [ ] The validator exits 0 on `ontology-metric-views/metric_views`.
 - [ ] `manifest.json` lists every YAML and passes `validate_manifest_json`.
 - [ ] No literal catalogs, schemas or workspace values in any YAML.
 - [ ] `relationships/{{domain_name}}.yml` validates with 0 errors (or has `relationships: []` with a reason in the summary).
+- [ ] With a BI seed, every candidate appears once in `docs/context/bi_import/seed_review.md`.
+- [ ] `docs/registration/dry_run.md` lists every metric view as `pass` from this session's dry run, and no `scratch_<project>_*` view remains (or the dry run is recorded as skipped without authorization).
 
 ## Owned Paths
 - `ontology-metric-views/metric_views/**`
 - `ontology-metric-views/relationships/**`
+- `docs/context/bi_import/seed_review.md`
+- `docs/registration/dry_run.md`
 
 ## Dependencies
 - Sessions 02, 03, 04: research, context and profile docs.
