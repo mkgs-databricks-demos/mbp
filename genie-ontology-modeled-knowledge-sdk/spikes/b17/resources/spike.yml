@@ -1,0 +1,41 @@
+# B17 spike resources. Agent file_path values point at the RENDERED copies in
+# ../.rendered/ (gitignored, written by render_agents.py); paths are relative to this file.
+variables:
+  limit_agent_file:
+    description: >-
+      Rendered file for scratch_b17_limit. Default is the 50-source file; the 51-source
+      attempt passes --var limit_agent_file=../.rendered/scratch_b17_limit_51.geniespace.json once.
+    default: ../.rendered/scratch_b17_limit_50.geniespace.json
+
+resources:
+  dashboards:
+    scratch_b17_dashboard:
+      display_name: scratch_b17 Orders and Lineitem
+      file_path: ../dashboards/scratch_b17.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # Datasets use unqualified metric view names; these fields supply the default
+      # catalog and schema at deploy time (CLI >= 0.283.0).
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}
+
+  genie_spaces:
+    scratch_b17_child:
+      title: scratch_b17_child
+      description: B17 spike child agent over one scratch metric view (scratch_b17_orders).
+      warehouse_id: ${var.warehouse_id}
+      parent_path: ${var.genie_parent_path}
+      file_path: ../.rendered/scratch_b17_child.geniespace.json
+
+    scratch_b17_parent:
+      title: scratch_b17_parent
+      description: B17 spike parent agent with one placeholder data source (an agent with none is rejected); the owner attaches scratch_b17_child as a sub-agent in the UI (part B).
+      warehouse_id: ${var.warehouse_id}
+      parent_path: ${var.genie_parent_path}
+      file_path: ../.rendered/scratch_b17_parent.geniespace.json
+
+    scratch_b17_limit:
+      title: scratch_b17_limit
+      description: B17 spike agent for the per-agent data-source limit check (50 scratch metric views).
+      warehouse_id: ${var.warehouse_id}
+      parent_path: ${var.genie_parent_path}
+      file_path: ${var.limit_agent_file}

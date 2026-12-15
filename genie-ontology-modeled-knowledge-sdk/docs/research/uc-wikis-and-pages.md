@@ -1,7 +1,7 @@
 # Unity Catalog Wikis and Pages
 
 Matthew Giglia | Field Engineering
-Version: 0.1 | Date: 2026-12-14 | Status: Draft (research, not yet verified on platform)
+Version: 0.1 | Date: 2026-12-14 | Status: partly verified (B17 part A): wikis API path, payload and errors, wiki loss on `CREATE OR REPLACE VIEW`, and the Pages list response ([C13-C15](platform-pattern-checks.md#build-2-b17-part-a-checks)); the feature-disabled response was not observable (both previews are on in the test workspace)
 
 ## Summary
 

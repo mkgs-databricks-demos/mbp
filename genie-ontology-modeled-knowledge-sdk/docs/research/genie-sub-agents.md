@@ -1,7 +1,7 @@
 # Genie Agent Subagents
 
 Matthew Giglia | Field Engineering
-Version: 0.1 | Date: 2026-12-14 | Status: Draft (research, not yet verified on platform)
+Version: 0.1 | Date: 2026-12-14 | Status: partly verified (B17 part A): per-agent data-source limit is 50 for a bundle-created agent and an agent with no data sources is rejected ([C18, C19](platform-pattern-checks.md#build-2-b17-part-a-checks)); sub-agent attach, redeploy and routing are part B (session 55)
 
 ## Summary
 

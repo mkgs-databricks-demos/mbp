@@ -1,0 +1,175 @@
+{
+  "datasets": [
+    {
+      "name": "b17orders",
+      "displayName": "orders_by_year",
+      "queryLines": [
+        "SELECT `Order Year` AS order_year, MEASURE(`Order Count`) AS order_count, MEASURE(`Total Order Price`) AS total_order_price\n",
+        "FROM scratch_b17_orders\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "b17lines",
+      "displayName": "lineitem_by_ship_year",
+      "queryLines": [
+        "SELECT `Ship Year` AS ship_year, `Return Flag` AS return_flag, MEASURE(`Line Count`) AS line_count, MEASURE(`Revenue`) AS revenue\n",
+        "FROM scratch_b17_lineitem\n",
+        "GROUP BY ALL"
+      ]
+    }
+  ],
+  "relationshipGraphs": [
+    {
+      "sources": [
+        {
+          "name": "orders",
+          "datasetName": "b17orders"
+        },
+        {
+          "name": "lines",
+          "datasetName": "b17lines"
+        }
+      ],
+      "relationships": [
+        {
+          "name": "lines_to_orders",
+          "from": "lines",
+          "to": "orders",
+          "on": "`lines`.`ship_year` = `orders`.`order_year`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        }
+      ],
+      "measureExpressions": [
+        {
+          "name": "Revenue per Order",
+          "expression": "SUM(`lines`.`revenue`) / SUM(`orders`.`order_count`)"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "b17page",
+      "displayName": "B17 Spike",
+      "layout": [
+        {
+          "widget": {
+            "name": "orders_by_year",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "b17orders",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(order_count)",
+                      "expression": "SUM(`order_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Orders by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(order_count)",
+                  "displayName": "Orders",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "revenue_by_ship_year",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "b17lines",
+                  "fields": [
+                    {
+                      "name": "ship_year",
+                      "expression": "`ship_year`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Revenue by Ship Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "ship_year",
+                  "displayName": "Ship Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ]
+}
