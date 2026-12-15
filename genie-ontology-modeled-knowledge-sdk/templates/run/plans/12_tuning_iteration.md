@@ -6,7 +6,8 @@ One tuning iteration per session: session 12 = iteration 1 ... session 17 = iter
 ## Context
 * Skill: `ontology-tuning` by its Unity Catalog id from `sdk_config.json` `skills`; fallback `skills/ontology-tuning/SKILL.md` in the SDK checkout. Its ladder and asymptote rule are authoritative.
 * Ladder: metric view YAML (comments, synonyms, measures, joins) first, then UC semantics (glossary terms, Pages), agent instructions and example SQL last. A change to agent instructions needs an exhaustion record (every earlier ladder step tried for that failure) in the tuning plan.
-* SDK (installed wheel `{{sdk_version}}`): `python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate`, `manifest.build_manifest`, `benchmark.run_benchmark`, `benchmark.asymptote`; `geniespace render --params docs/registration/resolved_target.json --check`.
+* SDK (installed wheel `{{sdk_version}}`): `python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate`, `manifest.build_manifest`, `benchmark.run_eval` (fallback `benchmark.run_benchmark`), `benchmark.write_iteration_md`, `benchmark.asymptote`; `geniespace render --params docs/registration/resolved_target.json --check`.
+* Evaluation timeout: leave `run_eval`'s `timeout_s` unset or pass `benchmark.eval_timeout_s(len(questions))`; never a smaller literal. Pass `warehouse_id` so results without rows are re-scored (`basis: rerun`).
 * Approvals (session `authorizations`): `bundle.deploy` of `ontology-metric-views` and `ontology-genie-agents` on `{{bundle_target}}`, `jobs.run_now` of `register_metric_views`, `workspace.write` on the project's DRAFT glossary pages. Nothing else.
 * Accuracy targets are recorded, not gated; the asymptote and coverage are the required checks.
 
@@ -14,7 +15,7 @@ One tuning iteration per session: session 12 = iteration 1 ... session 17 = iter
 1. Read `tuning_plan_0N.md` (N = this iteration). For iterations 4-6, check the asymptote first (see Scope).
 2. Apply each action in ladder order. YAML changes: validate, rebuild `manifest.json`, `bundle deploy` `ontology-metric-views`, then `bundle run register_metric_views --target {{bundle_target}}`. Pages changes: upsert with `domain_id` and `status=DRAFT` (unless `sdk_config.json` `pages_status`). Agent changes: render with `--check`, `bundle deploy` `ontology-genie-agents`.
 3. Mark the plan applied with an outcome per action; re-evaluate both splits; append to `accuracy_history.json`.
-4. Write `iterations/0N.md` and `tuning_plan_0(N+1).md` (skip the next plan when the asymptote is reached or N = 6).
+4. Write `iterations/0N.md` with `write_iteration_md` (failure classes, unit mismatches in their own section) plus the `Row basis` counts, and `tuning_plan_0(N+1).md` (skip the next plan when the asymptote is reached or N = 6). Unit mismatches go to ladder step 4 (`format`, comment) before any other step.
 5. Session 17 only: write `tuning_summary.md` (accuracy curve for tuning and holdout per iteration, every change by ladder step, every remaining failure with category and exhausted steps).
 
 ## Acceptance Criteria

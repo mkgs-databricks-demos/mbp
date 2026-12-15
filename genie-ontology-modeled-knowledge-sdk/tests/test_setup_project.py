@@ -859,3 +859,58 @@ def test_setup_sdk_notebook_widgets():
     assert 'dbutils.widgets.text("sdk_schema", "ontology_sdk",' in code
     assert 'dbutils.widgets.dropdown("schema_mode", "new", ["new", "existing"]' in code
     assert "sys.path" not in code and '"main"' not in code
+
+
+# ---------------------------------------------------------------------------
+# Preview features (build-2 B18, session 57)
+# ---------------------------------------------------------------------------
+
+PREVIEW_CFG = {
+    "target_catalog": "cat_a",
+    "target_schema": "ontology_sales",
+    "domain_name": "sales",
+    "domain_context": "Sales",
+    "source_tables": ["samples.tpch.orders"],
+    "features": {"previews": {"wikis": "apply", "subagents_mode": "off"}},
+}
+
+
+def _preview_result(wikis_status: str) -> dict:
+    from genie_ontology_modeled_knowledge_sdk.config import resolve_modes
+
+    resolved = resolve_modes(PREVIEW_CFG, {"wikis": wikis_status})
+    return {"features": resolved["features"], "requests": resolved["requests"], "warnings": resolved["warnings"]}
+
+
+def test_check_prereqs_failed_preview_probe_is_a_warning_not_an_action(tmp_path):
+    checks = sp.check_prereqs(
+        _ws(), _project(tmp_path), git_runner=lambda args: (0, ""), previews_result=_preview_result("disabled")
+    )
+    preview = {c.name: c for c in checks if c.name.startswith("preview:")}
+    assert preview["preview:wikis"].status == sp.WARN and "using suggest" in preview["preview:wikis"].detail
+    assert preview["preview:subagents_mode"].status == sp.SKIP
+    assert preview["preview:mv_relationships"].status == sp.PASS
+    assert "preview:local_mv_mode" in preview
+    assert all(c.ok for c in preview.values())  # never ACTION: the inputs check still passes
+
+
+def test_check_prereqs_without_cfg_adds_no_preview_checks(tmp_path):
+    checks = sp.check_prereqs(_ws(), _project(tmp_path), git_runner=lambda args: (0, ""))
+    assert not any(c.name.startswith("preview") for c in checks)
+
+
+def test_check_preview_features_probes_with_cfg_and_never_raises():
+    checks = sp.check_preview_features(_ws(), PREVIEW_CFG)
+    assert checks and all(c.ok for c in checks)
+    assert {c.name for c in checks} >= {"preview:wikis", "preview:pages_publish", "preview:local_mv_mode"}
+    broken = sp.check_preview_features(_ws(), None, result={"no": "features"})
+    assert [(c.name, c.status) for c in broken] == [("previews", sp.WARN)]
+
+
+def test_init_notebook_preview_widgets_b18():
+    code = _code(NB / "init_ontology_project.ipynb")
+    assert 'dbutils.widgets.dropdown("enable_previews", "", ["", "off", "suggest", "apply"]' in code
+    assert 'dbutils.widgets.dropdown("local_mv_mode", "", ["", "off", "suggest", "apply_extend"]' in code
+    assert 'dbutils.widgets.dropdown("regulated_domain", "", ["", "false", "true"]' in code
+    assert "config_with_feature_overrides(" in code and "config_with_sdk_version(" in code
+    assert "check_previews(" in code and "previews_result=" in code and "write_previews(" in code

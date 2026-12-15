@@ -1,7 +1,7 @@
 # Session 05: Metric View YAML Synthesis
 
 ## Scope
-Turn the discovery outputs for `{{domain_name}}` into parameterized metric view YAML files under `ontology-metric-views/metric_views/`, with materialization blocks where the EDA signals call for them, and write `manifest.json`. Writing files only: registration is session 06.
+Turn the discovery outputs for `{{domain_name}}` into parameterized metric view YAML files under `ontology-metric-views/metric_views/`, with materialization blocks where the EDA signals call for them, write `manifest.json`, and write the domain relationship file `ontology-metric-views/relationships/{{domain_name}}.yml`. Writing files only: registration is session 06.
 
 ## Context
 * Skill: load `skills/ontology-mv-synthesis/SKILL.md` (and the platform `metric-views` skill it points to).
@@ -9,21 +9,25 @@ Turn the discovery outputs for `{{domain_name}}` into parameterized metric view 
 * SDK functions: `genie_ontology_modeled_knowledge_sdk.mv_yaml` `load_mv`, `validate_mv`, CLI `python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate <dir>`; `genie_ontology_modeled_knowledge_sdk.manifest` `build_manifest(metric_views_dir)`, `write_manifest(...)`, `validate_manifest_json(list)`. In the project, use the installed SDK wheel `{{sdk_version}}` (`python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate` or the `gos-*` CLIs). Only a project scaffolded with `vendor=True` (`sdk_config.json` `sdk_distribution: vendored`) loads the vendored copy, through the notebooks' `load_sdk()` cell.
 * Parameters: `${source_catalog}`, `${source_schema}`, `${target_catalog}`, `${target_schema}`. A literal catalog in `source:` is rule MV004.
 * `manifest.json` entries: `{name, yaml_path, domain, subdomain}`, `yaml_path` relative to the metric-views bundle root, sorted by `name`.
+* Relationship file (B19, D2, D3): one per domain, the single source of truth for the UC metric view relationships and the dashboard relationship model; both are rendered from it (`genie_ontology_modeled_knowledge_sdk.relationships` `load`, `validate`, `render_sql`, `render_dashboard_model`), never written by hand. Built from the `## Relationship candidates` table in `data_model_summary.md`; includes cross-subdomain relationships.
 
 ## Tasks
 1. Plan one metric view per business process and grain; map each KPI to one view.
 2. Write `ontology-metric-views/metric_views/<domain>/mv_<domain>_<process>.yml` per the skill, with `rely` cardinalities from `data_model_summary.md`.
 3. Add `materialization:` blocks for views that meet the skill's thresholds.
 4. Run the validator CLI and fix every finding. Write `manifest.json` with `build_manifest` + `write_manifest`.
-5. Optional read-only check: `EXPLAIN` the rendered source SQL of each view (`mv_yaml.render_ddl` with the dev parameters) to catch column typos.
+5. Write `ontology-metric-views/relationships/{{domain_name}}.yml` per the skill (section 5b) and run `python -m genie_ontology_modeled_knowledge_sdk.relationships validate relationships/{{domain_name}}.yml --metric-views metric_views` until it exits 0.
+6. Optional read-only check: `EXPLAIN` the rendered source SQL of each view (`mv_yaml.render_ddl` with the dev parameters) to catch column typos.
 
 ## Acceptance Criteria
 - [ ] The validator exits 0 on `ontology-metric-views/metric_views`.
 - [ ] `manifest.json` lists every YAML and passes `validate_manifest_json`.
 - [ ] No literal catalogs, schemas or workspace values in any YAML.
+- [ ] `relationships/{{domain_name}}.yml` validates with 0 errors (or has `relationships: []` with a reason in the summary).
 
 ## Owned Paths
 - `ontology-metric-views/metric_views/**`
+- `ontology-metric-views/relationships/**`
 
 ## Dependencies
 - Sessions 02, 03, 04: research, context and profile docs.

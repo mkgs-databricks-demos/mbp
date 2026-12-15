@@ -33,6 +33,7 @@ If an input is missing, say so in your session summary and continue with what ex
 ## 2. Plan the metric views
 
 * **One metric view per business process and grain.** A business process is an event the business measures (order placed, line shipped, inventory held). Its grain is the fact table row (one row per order, per line item, per part-supplier). Measures at different grains go in different metric views; never mix an order-grain fact and a line-item-grain fact in one `source`.
+* **Single-grain rule (B19).** Keep each view at one grain with many-to-one star or snowflake YAML joins. Use `cardinality: one_to_many` only when one view must blend independent facts; such a view cannot take part in query-time joins, so every relationship that touches it sets `query_time_join: false` (the relationship validator refuses it otherwise). Relate views at different grains with the relationship file (section 5b), not with a mega-view.
 * Map each KPI from research to exactly one metric view (the one whose grain it aggregates). Record the KPI -> metric view mapping in your summary.
 * Name files and views `mv_<domain>_<process>` (snake_case). The file stem is the view name.
 * File layout, one folder per domain: `ontology-metric-views/metric_views/<domain>/<view_name>.yml`. Record each view's subdomain (from the research domain/subdomain proposal) the way `manifest.build_manifest` reads it: check `help(manifest.build_manifest)`; if it documents nothing else, use a leading YAML comment `# subdomain: <name>`. Agent curation splits agents by this value.
@@ -47,6 +48,7 @@ Apply these rules (the validator rule that enforces each one is in brackets):
 4. **Nested joins** (snowflake dimensions) are referenced by the full join path from `source` (`orders.customer.customer_nation.n_name`); role-name a dimension table joined twice (`customer_nation`, `supplier_nation`). See the verified pattern in `yaml-patterns.md`.
 5. **Joins only with verified cardinality.** Add a join only when `data_model_summary.md` has a row for it. Copy its `verified_cardinality`:
    * `many_to_one` / `one_to_one`: `cardinality: many_to_one` and `rely: { at_most_one_match: true }`, with a comment line `# verified: <left> -> <right> on <keys>, orphan_rate <x>` directly above the join. [MV005]
+   * **`rely` guard:** `rely.at_most_one_match` is never checked at runtime; a fan-out join with it returns wrong measures. Emit it only when the EDA proved the right-hand key unique with an exact (not approximate, not sampled) grain query: `max_right_rows_per_key = 1` in `data_model_summary.md`, or the key listed as a relationship candidate key there. Otherwise keep `cardinality: many_to_one` without `rely` and say why in the summary.
    * `many_to_many` or no row: no `rely` block. Prefer leaving the join out and modelling the other table as its own metric view.
    * Every join has `on` or `using`. [MV005]
 6. **Semantic metadata from the SDK inputs** (rules for when and how: platform `semantic-metadata.md`): `synonyms` from glossary `synonyms` and research terminology; a `comment` on every measure with business meaning, units and exclusions from `docs/context/` [MV006]; `format` from the EDA data types. Every ratio's comment states its unit ("fraction 0-1"), because `format: percentage` is display-only and the query still returns 0-1 (build-0 obs 30).
@@ -103,6 +105,22 @@ manifest.write_manifest(...)  # check the signature with help(manifest.write_man
 
 Static dry check: `mv_yaml.render_ddl(text, fq_name, params)` with the dev values must leave no `${` in the DDL.
 
+## 5b. Write the relationship file
+
+One file per domain, `ontology-metric-views/relationships/<domain>.yml`, is the single source of truth for relationships between the domain's metric views (D2, D3): the UC metric view relationships (`relationships.render_sql`, applied by the registration job's relationships task) and the dashboard relationship model (`relationships.render_dashboard_model`) are both rendered from it. Never write either rendered output by hand. Format and rules: `help(genie_ontology_modeled_knowledge_sdk.relationships)`.
+
+1. Start from the **relationship candidates** in `data_model_summary.md` (deep EDA). A relationship joins two metric views on their **fields** (dimension names, backtick-quoted, qualified by view name: `mv_a.`Order Year` = mv_b.`Order Year``), never on measures, aggregates, windows or non-deterministic functions; `on` is at most 1,024 characters, or use `using: [Field]` (1-20 fields present in both views).
+2. Cover every useful relationship of the domain, **within and across subdomains**; each entry records `from_subdomain` and `to_subdomain` (they must match `manifest.json`).
+3. **Cardinality is at the views' row grain:** `many_to_one` only when the target view exposes a field that is a key proven unique at its grain (same evidence as the `rely` guard). Views related through a conformed dimension (year, region, part type) are `many_to_many`. Do not claim `many_to_one` to please a renderer; the dashboard renderer maps `many_to_many` to many-to-one toward a dataset grouped exactly by the join field.
+4. Names are SQL identifiers, unique in the schema, explicit (`<from>_to_<to>_by_<field>`); `source: eda` (or `bi_import` for candidates accepted from a native BI import seed through `relationships.merge_candidates`, which applies the same validation); `evidence` and `orphan_rate` from the EDA row.
+5. Validate (exits 1 on any error):
+
+```bash
+python -m genie_ontology_modeled_knowledge_sdk.relationships validate relationships/<domain>.yml --metric-views metric_views
+```
+
+No relationship is useful: write the file with `relationships: []` and say why in the summary.
+
 ## 6. Optional platform dry run
 
 The validator is static: nested join paths, `FILTER` references, window measures and materialization are first checked by the platform at registration (build-0 obs 20). `EXPLAIN` of the rendered DDL is **not** a dry run: it returns a plan for broken definitions too (see `yaml-patterns.md`, "Errors only registration catches").
@@ -121,7 +139,9 @@ Without that authorization, skip this step and say so in the summary; registrati
 - [ ] Every research KPI maps to exactly one metric view (mapping table in the session summary).
 - [ ] No literal catalog/schema in any `source:`; only the four parameter tokens.
 - [ ] No wildcard fields; every measure has a `comment`.
-- [ ] Every join has a `# verified:` line traceable to a `data_model_summary.md` row; `rely` only on `many_to_one`/`one_to_one`.
+- [ ] Every join has a `# verified:` line traceable to a `data_model_summary.md` row; `rely` only on `many_to_one`/`one_to_one` with an exact EDA uniqueness proof.
+- [ ] Single grain per view; any `one_to_many` view is marked `query_time_join: false` in every relationship that touches it.
+- [ ] `relationships/<domain>.yml` written (or `relationships: []` with a reason), including cross-subdomain relationships, and `relationships validate` exits 0 (record the output).
 - [ ] Materialization: ranking table in the summary; at most 3 blocks per domain unless justified; `refresh_policy: auto`, `cluster_by: { auto: true }`, categorical dimensions only.
 - [ ] Ratios say "fraction 0-1" in their comment; share-of-total measures use the window-measure pattern; two-formula KPIs have one measure per basis and an owner decision note.
 - [ ] `gos-validate-mv validate` exits 0 (record the output).

@@ -30,11 +30,14 @@ Public API:
 * ``assign_splits(questions, holdout=HOLDOUT_SHARE) -> {id: split}``
 * ``to_space_benchmarks(questions) -> {"questions": [...]}``,
   ``benchmark_id(question_id)``
-* ``run_eval(space_id, ws, question_ids=None, poll_s=10, timeout_s=7200,
-  questions=None) -> EvalRun``
+* ``run_eval(space_id, ws, question_ids=None, poll_s=10, timeout_s=None,
+  questions=None, warehouse_id=None, row_cap=RERUN_ROW_CAP) -> EvalRun``;
+  ``eval_timeout_s(n_questions) -> int`` sizes its default timeout
 * ``run_benchmark(space_id, questions, ws, *, timeout_s=120,
   warehouse_id=None, max_workers=4) -> list[Result]`` (fallback)
-* ``score(results, splits=None) -> Summary``
+* ``score(results, splits=None) -> Summary``,
+  ``score_from_rows(generated_rows, expected_rows) -> (matches, unit_mismatch)``,
+  ``failure_class(result) -> str | None``
 * ``write_results_md(summary, results, path)``
 * ``history_entry(...)``, ``append_history(path, entry)``,
   ``asymptote(history) -> dict``, ``write_iteration_md(path, entry, ...)``
@@ -95,10 +98,22 @@ exponential backoff (``_with_backoff``). Per result:
   non-integral numeric cells. A unit mismatch still counts as a miss.
 * **needs_review** (evaluation runs only): Genie could not grade the answer;
   it counts as not matched and is listed in ``EvalRun.needs_review``.
+* **basis** (``Result.basis``, one of ``BASES``): where the compared rows
+  came from. ``eval``: the answer itself (the Genie query result in
+  ``run_benchmark``; the ``sql_execution_result`` of the actual and expected
+  responses in an evaluation run). ``rerun``: the evaluation result had no
+  rows, so ``run_eval`` re-ran the generated and expected SQL on
+  ``warehouse_id`` (at most ``RERUN_ROW_CAP`` rows each). ``none``: no rows
+  were compared.
+* **failure class** (``failure_class``, misses only, first that applies):
+  ``unit_mismatch``, ``needs_review``, ``no_sql``, ``sql_failed``,
+  ``wrong_answer`` (``FAILURE_CLASSES``). ``write_iteration_md`` counts them
+  and lists unit mismatches in their own section.
 
 Summary counts: ``total``, ``sql_generated``, ``sql_succeeded``,
 ``with_expectations`` (results whose ``matches_expected`` is not ``None``),
-``matches_expected``, ``errors``, ``unit_mismatch``, ``needs_review``.
+``matches_expected``, ``errors``, ``unit_mismatch``, ``needs_review``, and
+``rows_basis`` (results per basis).
 
 **accuracy** = ``matches_expected / with_expectations`` when
 ``with_expectations > 0`` (``accuracy_basis = "expected"``), else
@@ -138,9 +153,27 @@ all), polls ``GET .../eval-runs/{run}`` with growing intervals until
 flag saying whether that happened, never a verdict); ``GOOD`` is a match,
 ``BAD`` a miss, ``NEEDS_REVIEW`` or no assessment a miss with
 ``needs_review``. The ``SQL`` actual response gives ``sql``; its
-``sql_execution_result`` gives ``sql_succeeded``, columns and rows (and
-``unit_mismatch`` against the expected response's rows). A run that ends in
-any status other than ``DONE`` raises ``RuntimeError``.
+``sql_execution_result`` gives ``sql_succeeded``, columns and rows, compared
+with the expected response's rows (``basis = "eval"``).
+
+Row rescoring (B36). When either side has no rows (build 1: result details
+often came back without them) and ``warehouse_id`` is given, the generated SQL
+and the expected SQL (the expected response's SQL, else the question's
+``expected_sql`` when it has no ``${...}`` tokens) are re-run on the warehouse
+with ``row_limit = row_cap`` (``basis = "rerun"``). A side that reaches the
+cap, or a rerun that fails, is not compared (``basis = "none"``, reason on
+``Result.error``); generated SQL whose evaluation state is a failure is not
+re-run. The rows set ``unit_mismatch`` on a miss; for a result Genie could not
+grade (``NEEDS_REVIEW`` or no assessment) they also decide
+``matches_expected`` and clear ``needs_review``. A ``GOOD`` / ``BAD``
+assessment stays the verdict.
+
+Timeout. The default ``timeout_s`` is ``eval_timeout_s(n)`` =
+``max(EVAL_TIMEOUT_MIN_S, EVAL_TIMEOUT_PER_QUESTION_S * n)`` (30 minutes, 60 s
+per question), with ``n`` the given question ids, else the given questions,
+else the run's ``num_questions``; ``DEFAULT_EVAL_TIMEOUT_S`` when no count is
+known. Plans and skills pass no smaller literal. A run that ends in any status
+other than ``DONE`` raises ``RuntimeError``.
 
 Stop rule (asymptote)
 ---------------------
@@ -182,6 +215,11 @@ __all__ = [
     "ACCURACY_GATE",
     "ASYMPTOTE_DELTA_PP",
     "ASYMPTOTE_WINDOW",
+    "BASES",
+    "DEFAULT_EVAL_TIMEOUT_S",
+    "EVAL_TIMEOUT_MIN_S",
+    "EVAL_TIMEOUT_PER_QUESTION_S",
+    "FAILURE_CLASSES",
     "HOLDOUT_SHARE",
     "HOLDOUT_TOLERANCE_PP",
     "MAX_FIX_ITERATIONS",
@@ -192,6 +230,7 @@ __all__ = [
     "MIN_PER_VIEW",
     "MIN_QUESTIONS",
     "QUESTION_TYPES",
+    "RERUN_ROW_CAP",
     "SPLITS",
     "CoverageReport",
     "EvalRun",
@@ -203,6 +242,8 @@ __all__ = [
     "asymptote",
     "benchmark_id",
     "coverage",
+    "eval_timeout_s",
+    "failure_class",
     "history_entry",
     "load_question_set",
     "load_questions",
@@ -210,6 +251,7 @@ __all__ = [
     "run_benchmark",
     "run_eval",
     "score",
+    "score_from_rows",
     "to_space_benchmarks",
     "write_iteration_md",
     "write_results_md",
@@ -245,6 +287,18 @@ BACKOFF_MAX_S = 60.0
 POLL_MAX_S = 60.0
 EVAL_PAGE_SIZE = 100
 EVAL_RUNNING = ("NOT_STARTED", "RUNNING")
+#: Evaluation timeout (B36): max(EVAL_TIMEOUT_MIN_S, EVAL_TIMEOUT_PER_QUESTION_S x questions).
+EVAL_TIMEOUT_MIN_S = 1800
+EVAL_TIMEOUT_PER_QUESTION_S = 60
+#: Only when the question count is unknown.
+DEFAULT_EVAL_TIMEOUT_S = 7200
+#: Rows fetched per statement when an evaluation result is re-run on the warehouse.
+RERUN_ROW_CAP = 10_000
+RERUN_WAIT_S = 50
+#: Where compared rows came from (``Result.basis``).
+BASES = ("eval", "rerun", "none")
+#: Failure classes of a miss, in precedence order (``failure_class``).
+FAILURE_CLASSES = ("unit_mismatch", "needs_review", "no_sql", "sql_failed", "wrong_answer")
 
 _BENCHMARK_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "genie-ontology-modeled-knowledge-sdk/benchmark")
 _TAG_KEYS = ("type", "view", "measure", "dimension")
@@ -316,6 +370,7 @@ class Result:
     unit_mismatch: bool = False
     needs_review: bool = False
     assessment: str | None = None
+    basis: str = "none"
 
 
 def _split_block(n: int = 0, correct: int = 0) -> dict[str, Any]:
@@ -336,6 +391,7 @@ class Summary:
     needs_review: int = 0
     tuning: dict[str, Any] = field(default_factory=_split_block)
     holdout: dict[str, Any] = field(default_factory=_split_block)
+    rows_basis: dict[str, int] = field(default_factory=lambda: dict.fromkeys(BASES, 0))
 
     @property
     def passes_gate(self) -> bool:
@@ -728,6 +784,20 @@ def _unit_mismatch(rows: list[list[Any]], expected: Any, *, ratio: bool = False)
     return any(_eq(cell, n * f) for f in UNIT_FACTORS for cell in rows[0])
 
 
+def score_from_rows(generated_rows: Sequence[Any], expected_rows: Sequence[Any]) -> tuple[bool, bool]:
+    """Compare result rows: ``(matches, unit_mismatch)``.
+
+    ``matches`` is multiset row equality with the tolerant cell comparison;
+    ``unit_mismatch`` is true for a miss that would match with the expected
+    non-integral numbers x100 or /100. A scalar row item is a one-column row.
+    """
+    generated = _as_rows(list(generated_rows))
+    expected = _as_rows(list(expected_rows))
+    if _rows_equal(generated, expected):
+        return True, False
+    return False, _unit_mismatch(generated, expected)
+
+
 # ---------------------------------------------------------------------------
 # Retries
 # ---------------------------------------------------------------------------
@@ -821,6 +891,23 @@ def _run_expected_sql(ws: Any, warehouse_id: str, sql: str, timeout_s: int) -> l
     return _rows_and_columns(resp)[1]
 
 
+def _run_sql(
+    ws: Any, warehouse_id: str, sql: str, *, row_limit: int, wait_s: int = RERUN_WAIT_S
+) -> tuple[list[str], list[list[Any]]]:
+    """Run ``sql`` on ``warehouse_id`` returning at most ``row_limit`` rows; raise unless it ``SUCCEEDED``."""
+    resp = _with_backoff(
+        lambda: ws.statement_execution.execute_statement(
+            statement=sql,
+            warehouse_id=warehouse_id,
+            wait_timeout=f"{min(max(wait_s, 5), 50)}s",
+            row_limit=row_limit,
+        )
+    )
+    if _state(resp) != "SUCCEEDED":
+        raise RuntimeError(f"statement did not succeed ({_state(resp)}): {_statement_error(resp)}")
+    return _rows_and_columns(resp)
+
+
 def _ask(space_id: str, q: Question, ws: Any, timeout_s: int, warehouse_id: str | None) -> Result:
     r = Result(question_id=q.id, question=q.question, tags=list(q.tags), split=q.split)
     start = time.monotonic()
@@ -864,6 +951,8 @@ def _ask(space_id: str, q: Question, ws: Any, timeout_s: int, warehouse_id: str 
 
         if q.expected_answer is not None:
             r.matches_expected = r.sql_succeeded and _match_answer(r.rows, q.expected_answer)
+            if r.sql_succeeded:
+                r.basis = "eval"
             if r.sql_succeeded and not r.matches_expected:
                 r.unit_mismatch = _unit_mismatch(r.rows, q.expected_answer, ratio=q.type == "ratio")
         elif q.expected_sql and warehouse_id:
@@ -871,6 +960,7 @@ def _ask(space_id: str, q: Question, ws: Any, timeout_s: int, warehouse_id: str 
             if r.sql_succeeded:
                 expected_rows = _run_expected_sql(ws, warehouse_id, q.expected_sql, timeout_s)
                 r.matches_expected = _rows_equal(r.rows, expected_rows)
+                r.basis = "eval"
                 if not r.matches_expected:
                     r.unit_mismatch = _unit_mismatch(r.rows, expected_rows)
     except Exception as e:  # noqa: BLE001 - recorded on the result; one failing question must not stop the run
@@ -950,7 +1040,48 @@ def _question_text(value: Any) -> str:
     return str(value or "").strip()
 
 
-def _eval_result(item: Mapping[str, Any], details: Mapping[str, Any], q: Question | None) -> Result:
+def _has_rows(statement_response: Any) -> bool:
+    """True when a statement ``SUCCEEDED`` and carries a ``data_array`` (possibly empty)."""
+    return (
+        _state(statement_response) == "SUCCEEDED" and _get(_get(statement_response, "result"), "data_array") is not None
+    )
+
+
+def _rerun(
+    r: Result,
+    ws: Any,
+    warehouse_id: str,
+    sql: str,
+    expected_sql: str,
+    rows: tuple[list[list[Any]] | None, list[list[Any]] | None],
+    row_cap: int,
+) -> tuple[list[list[Any]], list[list[Any]]] | None:
+    """Fill the missing side(s) of ``rows`` (generated, expected) from the warehouse; ``None`` if not comparable."""
+    generated, expected = rows
+    try:
+        if generated is None:
+            columns, generated = _run_sql(ws, warehouse_id, sql, row_limit=row_cap)
+            r.sql_succeeded, r.columns, r.rows = True, columns, generated
+        if expected is None:
+            expected = _run_sql(ws, warehouse_id, expected_sql, row_limit=row_cap)[1]
+    except Exception as e:  # noqa: BLE001 - recorded on the result; one failing rerun must not stop the run
+        r.error = r.error or f"rerun failed: {type(e).__name__}: {e}"
+        return None
+    if len(generated) >= row_cap or len(expected) >= row_cap:
+        r.error = r.error or f"rerun reached the row cap ({row_cap}); rows not compared"
+        return None
+    return generated, expected
+
+
+def _eval_result(
+    item: Mapping[str, Any],
+    details: Mapping[str, Any],
+    q: Question | None,
+    *,
+    ws: Any = None,
+    warehouse_id: str | None = None,
+    row_cap: int = RERUN_ROW_CAP,
+) -> Result:
     bid = str(item.get("benchmark_question_id") or details.get("benchmark_question_id") or "")
     r = Result(
         question_id=q.id if q else bid,
@@ -967,27 +1098,50 @@ def _eval_result(item: Mapping[str, Any], details: Mapping[str, Any], q: Questio
     r.needs_review = assessment not in ("GOOD", "BAD")
 
     texts: list[str] = []
+    actual_stmt: Any = None
     for resp in details.get("actual_response") or []:
         rtype = _enum_value(_get(resp, "response_type"))
         content = _get(resp, "response")
         if rtype == "SQL" and not r.sql_generated and content and str(content).strip():
             r.sql, r.sql_generated = str(content).strip(), True
-            stmt = _get(resp, "sql_execution_result")
-            if _state(stmt) == "SUCCEEDED":
+            actual_stmt = _get(resp, "sql_execution_result")
+            if _state(actual_stmt) == "SUCCEEDED":
                 r.sql_succeeded = True
-                r.columns, r.rows = _rows_and_columns(stmt)
-            elif stmt is not None:
-                r.error = f"query state {_state(stmt)}: {_statement_error(stmt)}"
+                r.columns, r.rows = _rows_and_columns(actual_stmt)
+            elif actual_stmt is not None:
+                r.error = f"query state {_state(actual_stmt)}: {_statement_error(actual_stmt)}"
         elif rtype == "TEXT" and content:
             texts.append(str(content))
     r.text = "\n\n".join(texts) or None
 
-    if r.sql_succeeded and not r.matches_expected:
-        for resp in details.get("expected_response") or []:
-            stmt = _get(resp, "sql_execution_result")
-            if _state(stmt) == "SUCCEEDED":
-                r.unit_mismatch = _unit_mismatch(r.rows, _rows_and_columns(stmt)[1])
-                break
+    expected_sql: str | None = None
+    expected_rows: list[list[Any]] | None = None
+    for resp in details.get("expected_response") or []:
+        if _enum_value(_get(resp, "response_type")) == "TEXT":
+            continue
+        content = _get(resp, "response")
+        if expected_sql is None and content and str(content).strip():
+            expected_sql = str(content).strip()
+        stmt = _get(resp, "sql_execution_result")
+        if expected_rows is None and _has_rows(stmt):
+            expected_rows = _rows_and_columns(stmt)[1]
+    if expected_sql is None and q is not None and q.expected_sql and "${" not in q.expected_sql:
+        expected_sql = q.expected_sql
+
+    generated_rows = r.rows if _has_rows(actual_stmt) else None
+    compared: tuple[list[list[Any]], list[list[Any]]] | None = None
+    if generated_rows is not None and expected_rows is not None:
+        compared, r.basis = (generated_rows, expected_rows), "eval"
+    elif r.sql and _state(actual_stmt) in (None, "SUCCEEDED") and expected_sql and warehouse_id and ws is not None:
+        compared = _rerun(r, ws, warehouse_id, r.sql, expected_sql, (generated_rows, expected_rows), row_cap)
+        if compared is not None:
+            r.basis = "rerun"
+    if compared is not None:
+        match, unit = score_from_rows(*compared)
+        if r.needs_review:  # Genie could not grade it: the rows decide
+            r.matches_expected, r.needs_review = match, False
+        if not r.matches_expected:
+            r.unit_mismatch = unit
     return r
 
 
@@ -996,34 +1150,44 @@ def run_eval(
     ws: Any,
     question_ids: Iterable[str] | None = None,
     poll_s: float = 10,
-    timeout_s: float = 7200,
+    timeout_s: float | None = None,
     *,
     questions: Iterable[Question] | None = None,
+    warehouse_id: str | None = None,
+    row_cap: int = RERUN_ROW_CAP,
 ) -> EvalRun:
     """Run a Genie benchmark evaluation and return its results as ``Result`` objects.
 
     ``question_ids`` limits the run to those questions (their ``benchmark_id``
     must be in the agent's benchmarks, see ``to_space_benchmarks``); ``None``
     runs every benchmark. ``questions`` maps Genie benchmark ids back to
-    question ids, tags and splits (unmapped results keep the Genie id). Raises
+    question ids, tags and splits (unmapped results keep the Genie id).
+    ``timeout_s`` defaults to ``eval_timeout_s`` of the question count.
+    ``warehouse_id`` (with ``ws.statement_execution``) enables the row rerun
+    for results without rows, at most ``row_cap`` rows per statement. Raises
     ``TimeoutError`` after ``timeout_s`` and ``RuntimeError`` when the run ends
     in a status other than ``DONE``. See the module docstring for the mapping.
     """
+    qs = list(questions or [])
+    ids = list(question_ids) if question_ids is not None else None
     by_bid: dict[str, Question] = {}
     by_text: dict[str, Question] = {}
-    for q in questions or []:
+    for q in qs:
         by_bid[benchmark_id(q.id)] = q
         by_text.setdefault(q.question.casefold(), q)
     base = f"/api/2.0/genie/spaces/{space_id}/eval-runs"
     body: dict[str, Any] = {}
-    if question_ids is not None:
-        body["benchmark_question_ids"] = [benchmark_id(qid) for qid in question_ids]
+    if ids is not None:
+        body["benchmark_question_ids"] = [benchmark_id(qid) for qid in ids]
     started_at = datetime.now(UTC).isoformat(timespec="seconds")
     run = _api(ws, "POST", base, body=body)
     run_id = str(run.get("eval_run_id") or "")
     if not run_id:
         raise RuntimeError(f"eval run was not created for space {space_id}: {run}")
 
+    if timeout_s is None:
+        n = len(ids) if ids is not None else (len(qs) or int(run.get("num_questions") or 0))
+        timeout_s = eval_timeout_s(n) if n else DEFAULT_EVAL_TIMEOUT_S
     deadline = time.monotonic() + timeout_s
     delay = max(float(poll_s), 0.0)
     while _enum_value(run.get("eval_run_status")) in (None, *EVAL_RUNNING):
@@ -1056,7 +1220,7 @@ def run_eval(
             details = _api(ws, "GET", f"{base}/{run_id}/results/{item.get('result_id')}")
             bid = str(item.get("benchmark_question_id") or details.get("benchmark_question_id") or "")
             match = by_bid.get(bid) or by_text.get(_question_text(item.get("question")).casefold())
-            r = _eval_result(item, details, match)
+            r = _eval_result(item, details, match, ws=ws, warehouse_id=warehouse_id, row_cap=row_cap)
             out.results.append(r)
             if r.needs_review:
                 out.needs_review.append(r.question_id)
@@ -1066,9 +1230,29 @@ def run_eval(
     return out
 
 
+def eval_timeout_s(n_questions: int) -> int:
+    """Evaluation-run timeout for ``n_questions``: ``max(EVAL_TIMEOUT_MIN_S, EVAL_TIMEOUT_PER_QUESTION_S * n)``."""
+    return max(EVAL_TIMEOUT_MIN_S, EVAL_TIMEOUT_PER_QUESTION_S * max(int(n_questions), 0))
+
+
 # ---------------------------------------------------------------------------
 # Scoring and reporting
 # ---------------------------------------------------------------------------
+
+
+def failure_class(r: Result) -> str | None:
+    """The ``FAILURE_CLASSES`` entry of a miss (first that applies); ``None`` unless ``matches_expected`` is False."""
+    if r.matches_expected is not False:
+        return None
+    if r.unit_mismatch:
+        return "unit_mismatch"
+    if r.needs_review:
+        return "needs_review"
+    if not r.sql_generated:
+        return "no_sql"
+    if not r.sql_succeeded:
+        return "sql_failed"
+    return "wrong_answer"
 
 
 def score(results: Iterable[Result], splits: Mapping[str, str] | None = None) -> Summary:
@@ -1086,6 +1270,7 @@ def score(results: Iterable[Result], splits: Mapping[str, str] | None = None) ->
     s.errors = sum(r.error is not None for r in results)
     s.unit_mismatch = sum(r.unit_mismatch for r in results)
     s.needs_review = sum(r.needs_review for r in results)
+    s.rows_basis = {b: sum(r.basis == b for r in results) for b in BASES}
     if s.with_expectations:
         s.accuracy, s.accuracy_basis = s.matches_expected / s.with_expectations, "expected"
     elif s.total:
@@ -1132,6 +1317,7 @@ def write_results_md(summary: Summary, results: Iterable[Result], path: str | Pa
         f"| Errors | {summary.errors} |",
         f"| Unit mismatches | {summary.unit_mismatch} |",
         f"| Needs review | {summary.needs_review} |",
+        f"| Row basis | {', '.join(f'{b} {summary.rows_basis.get(b, 0)}' for b in BASES)} |",
         f"| Accuracy | {summary.accuracy:.1%} ({summary.accuracy_basis}) |",
         f"| Tuning accuracy | {_split_cell(summary.tuning)} |",
         f"| Holdout accuracy | {_split_cell(summary.holdout)} |",
@@ -1140,13 +1326,13 @@ def write_results_md(summary: Summary, results: Iterable[Result], path: str | Pa
         "## Questions",
         "",
         "| ID | Question | Split | SQL generated | SQL succeeded | Matches expected | Unit mismatch "
-        "| Interpretation | Tags | Error |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Basis | Interpretation | Tags | Error |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         lines.append(
             f"| {_cell(r.question_id)} | {_cell(r.question)} | {_cell(r.split)} | {_yn(r.sql_generated)} "
-            f"| {_yn(r.sql_succeeded)} | {_yn(r.matches_expected)} | {_yn(r.unit_mismatch)} |  "
+            f"| {_yn(r.sql_succeeded)} | {_yn(r.matches_expected)} | {_yn(r.unit_mismatch)} | {r.basis} |  "
             f"| {_cell(', '.join(r.tags))} | {_cell(r.error)} |"
         )
     lines += ["", "## SQL", ""]
@@ -1284,7 +1470,8 @@ def write_iteration_md(
     """Write ``iterations/<k>.md``: accuracy, changes, stop-rule state and tuning failures.
 
     Only ``tuning``-split failures are listed; holdout failures are counted,
-    never shown (tuning sessions must not read them).
+    never shown (tuning sessions must not read them). Failures are counted per
+    ``failure_class`` and unit mismatches get their own section.
     """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -1320,20 +1507,35 @@ def write_iteration_md(
     lines += [f"* {_cell(c, limit=400)}" for c in changes] or ["_None._"]
     if results is not None:
         failures = [r for r in results if r.split == "tuning" and r.matches_expected is False]
+        classes = Counter(failure_class(r) for r in failures)
         lines += [
             "",
             "## Tuning failures",
             "",
             "Holdout failures are not listed.",
             "",
-            "| ID | Question | SQL succeeded | Unit mismatch | Needs review | Error |",
-            "|---|---|---|---|---|---|",
+            "| Failure class | Count |",
+            "|---|---|",
+            *[f"| {c} | {classes.get(c, 0)} |" for c in FAILURE_CLASSES],
+            "",
+            "| ID | Question | Class | Basis | SQL succeeded | Unit mismatch | Needs review | Error |",
+            "|---|---|---|---|---|---|---|---|",
         ]
         lines += [
-            f"| {_cell(r.question_id)} | {_cell(r.question)} | {_yn(r.sql_succeeded)} | {_yn(r.unit_mismatch)} "
-            f"| {_yn(r.needs_review)} | {_cell(r.error)} |"
+            f"| {_cell(r.question_id)} | {_cell(r.question)} | {failure_class(r)} | {r.basis} "
+            f"| {_yn(r.sql_succeeded)} | {_yn(r.unit_mismatch)} | {_yn(r.needs_review)} | {_cell(r.error)} |"
             for r in failures
         ]
+        units = [r for r in failures if failure_class(r) == "unit_mismatch"]
+        lines += [
+            "",
+            "## Unit mismatches",
+            "",
+            "Right number, wrong unit (a 0-1 ratio as a percentage, or the reverse): fix the measure `format` or "
+            "comment (ladder step 4), not its semantics.",
+            "",
+        ]
+        lines += [f"* {_cell(r.question_id)}: {_cell(r.question)} (basis {r.basis})" for r in units] or ["_None._"]
     p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     return p
 

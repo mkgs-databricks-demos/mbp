@@ -1,0 +1,68 @@
+# Relationship model for the tpch_supply_chain domain (B19, D2, D3).
+# Single source of truth for the UC metric view relationships (relationships.render_sql)
+# and the dashboard relationship model (relationships.render_dashboard_model).
+# Never edit the rendered outputs; regenerate them from this file.
+#
+# The 7 TPC-H metric views are fact views at different grains (order line, order, part-supplier
+# offer) and none exposes a row key of another view, so they relate through conformed dimensions
+# (Order Year, Part Type). At row grain each such join matches many rows on both sides, so the
+# cardinality is many_to_many. render_dashboard_model renders them many-to-one toward a dataset
+# that is grouped exactly by the join field. Row-key relationships (many_to_one on an Order Key
+# field) would need key fields in the metric views; see the session 58 summary.
+version: 1
+domain: tpch_supply_chain
+relationships:
+  - name: revenue_to_orders_by_order_year
+    from: mv_tpch_supply_chain_revenue
+    to: mv_tpch_supply_chain_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_many
+    on: mv_tpch_supply_chain_revenue.`Order Year` = mv_tpch_supply_chain_orders.`Order Year`
+    source: eda
+    evidence: "Both fields are YEAR(orders.o_orderdate); data_model_summary.md join lineitem -> orders (l_orderkey = o_orderkey) many_to_one"
+    orphan_rate: 0.0
+    comment: "Net revenue and order counts per order year"
+  - name: market_share_to_orders_by_order_year
+    from: mv_tpch_supply_chain_market_share
+    to: mv_tpch_supply_chain_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_many
+    on: mv_tpch_supply_chain_market_share.`Order Year` = mv_tpch_supply_chain_orders.`Order Year`
+    source: eda
+    evidence: "Both fields are YEAR(orders.o_orderdate); data_model_summary.md join lineitem -> orders (l_orderkey = o_orderkey) many_to_one"
+    orphan_rate: 0.0
+  - name: profit_to_orders_by_order_year
+    from: mv_tpch_supply_chain_profit
+    to: mv_tpch_supply_chain_orders
+    from_subdomain: procurement
+    to_subdomain: sales
+    cardinality: many_to_many
+    on: mv_tpch_supply_chain_profit.`Order Year` = mv_tpch_supply_chain_orders.`Order Year`
+    source: eda
+    evidence: "Both fields are YEAR(orders.o_orderdate); data_model_summary.md join lineitem -> orders (l_orderkey = o_orderkey) many_to_one"
+    orphan_rate: 0.0
+    comment: "Cross-subdomain: profit (procurement) with order volume (sales) by order year; replaces the inner-join-on-Order-Year advice in the Profit measure comment"
+  - name: returns_to_orders_by_order_year
+    from: mv_tpch_supply_chain_returns
+    to: mv_tpch_supply_chain_orders
+    from_subdomain: fulfillment
+    to_subdomain: sales
+    cardinality: many_to_many
+    on: mv_tpch_supply_chain_returns.`Order Year` = mv_tpch_supply_chain_orders.`Order Year`
+    source: eda
+    evidence: "Both fields are YEAR(orders.o_orderdate); data_model_summary.md join lineitem -> orders (l_orderkey = o_orderkey) many_to_one"
+    orphan_rate: 0.0
+    comment: "Cross-subdomain: returned revenue (fulfillment) with orders (sales) by order year"
+  - name: profit_to_supply_cost_by_part_type
+    from: mv_tpch_supply_chain_profit
+    to: mv_tpch_supply_chain_supply_cost
+    from_subdomain: procurement
+    to_subdomain: procurement
+    cardinality: many_to_many
+    on: mv_tpch_supply_chain_profit.`Part Type` = mv_tpch_supply_chain_supply_cost.`Part Type`
+    source: eda
+    evidence: "Both fields are part.p_type; data_model_summary.md joins lineitem -> part and partsupp -> part many_to_one"
+    orphan_rate: 0.0
+    comment: "Realized profit per part type next to offered supply cost and inventory"

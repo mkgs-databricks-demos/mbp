@@ -6,6 +6,9 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-15 | [W2-5 / 59 Score Evaluation Runs on Result Rows, Timeout from Question Count (B36)](2026-12-15_w2-5-59-eval-scoring-and-timeout.md) | Wave 2-5, session 59, mode edit, status pass (run 605072441871957) |
+| 2026-12-15 | [W2-5 / 58 Relationship Model from EDA (B19, B41 skill text)](2026-12-15_w2-5-58-relationship-model.md) | Wave 2-5, session 58, mode edit, status pass (run 605072441871957) |
+| 2026-12-15 | [W2-5 / 57 Feature Flags, Preview Probes and Build-2 Config Keys (B18)](2026-12-15_w2-5-57-feature-flags-and-probes.md) | Wave 2-5, session 57, mode edit, status pass (run 605072441871957) |
 | 2026-12-15 | [W2-4 / 56 TPC-H Renamed Bundles Deploy and Registration Check (B13, B30)](2026-12-15_w2-4-56-tpch-rebind-deploy.md) | Wave 2-4, session 56, mode edit, status pass (run 605072441871957) |
 | 2026-12-15 | [W2-4 / 56 TPC-H Renamed Bundles Deploy and Registration Check (B13, B30)](2026-12-15_w2-4-56-tpch-rebind-deploy.md) | Wave 2-4, session 56, mode edit, status blocked (run 1052560486948722) |
 | 2026-12-15 | [W2-3 / 55 Platform Checks Spike, Part B: Sub-agents and Go / No-Go (B17)](2026-12-15_w2-3-55-platform-spike-b.md) | Wave 2-3, session 55, mode edit, status pass (run 1052560486948722) |

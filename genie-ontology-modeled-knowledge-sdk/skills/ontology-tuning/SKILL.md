@@ -25,6 +25,8 @@ Never hard-code these; read them from `genie_ontology_modeled_knowledge_sdk.benc
 | `HOLDOUT_TOLERANCE_PP` | 2.0 | latest holdout accuracy within this of its best |
 | `MAX_FIX_ITERATIONS` | 6 | `asymptote` reports `exhausted` after this many plans |
 | `QUESTION_TYPES` | `simple`, `breakdown`, `time`, `filter`, `ratio`, `synonym`, `edge`, `cross_view` | every type is used |
+| `EVAL_TIMEOUT_MIN_S` / `EVAL_TIMEOUT_PER_QUESTION_S` | 1800 / 60 | `eval_timeout_s(n)` = max of the two (30 minutes, 60 s per question) |
+| `RERUN_ROW_CAP` | 10000 | rows per statement when a result without rows is re-run |
 
 If the module values differ from this table, the module wins: update this table and say so in your summary. `ACCURACY_GATE` (`Summary.passes_gate`) is reported, not used to stop tuning.
 
@@ -82,7 +84,10 @@ qs = benchmark.load_question_set("docs/tuning/benchmark")
 splits = benchmark.assign_splits(qs)  # HOLDOUT_SHARE by default
 section = benchmark.to_space_benchmarks(qs)  # into build_space(..., benchmarks=section)
 # render + deploy the agents bundle (approved sessions only), then:
-run = benchmark.run_eval(space_id, ws)  # Genie benchmark evaluation run, both splits
+# Genie benchmark evaluation run, both splits. timeout_s defaults to
+# benchmark.eval_timeout_s(len(qs)); never pass a smaller literal.
+# warehouse_id lets results without rows be re-scored from the warehouse.
+run = benchmark.run_eval(space_id, ws, questions=qs, warehouse_id=warehouse_id)
 summary = benchmark.score(run.results, splits)
 entry = benchmark.history_entry(k, label, summary, eval_run_id=run.eval_run_id, changes=changes)
 history = benchmark.append_history("docs/tuning/accuracy_history.json", entry)
@@ -98,7 +103,9 @@ benchmark.write_iteration_md(
 
 * All questions, holdout included, are loaded into the agent's benchmarks (benchmarks do not feed answers), so one evaluation run scores both splits.
 * **Fallback:** if the eval-runs API is refused or unavailable, use `benchmark.run_benchmark(space_id, qs, ws, warehouse_id=...)` (bounded concurrency, 429/5xx backoff) and say so in the iteration file. Pass `warehouse_id` so `expected_sql` is evaluated.
-* Accuracy is `benchmark.score`'s definition; quote the "Scoring definition" section of the `benchmark.py` docstring in `iterations/00_baseline.md` instead of restating it. `unit_mismatch` and `needs_review` are misses; list them separately, they point to `format` or grading problems rather than semantics.
+* **Timeout:** leave `timeout_s` unset (`benchmark.eval_timeout_s` of the question count) or pass `benchmark.eval_timeout_s(n)`. A literal below 1800 is never allowed in a plan, notebook or skill (a test checks this).
+* **Row basis:** every result has `basis` = `eval` (rows from the evaluation result), `rerun` (the result had no rows, so the generated and expected SQL were re-run on `warehouse_id`, capped at `RERUN_ROW_CAP`) or `none` (nothing compared). Show `Summary.rows_basis` (the `Row basis` line of `write_results_md`) in `iterations/<kk>.md`; a high `none` count means `unit_mismatch` could not be detected, so pass `warehouse_id`.
+* Accuracy is `benchmark.score`'s definition; quote the "Scoring definition" section of the `benchmark.py` docstring in `iterations/00_baseline.md` instead of restating it. `unit_mismatch` and `needs_review` are misses; `write_iteration_md` counts every miss by `benchmark.failure_class` (`unit_mismatch`, `needs_review`, `no_sql`, `sql_failed`, `wrong_answer`) and lists unit mismatches in their own section: they point to `format` or grading problems rather than semantics.
 
 ## 5. Triage tuning-split failures
 
@@ -111,7 +118,7 @@ Only failures in the tuning split. Classify each with exactly one category:
 | Join issue | wrong totals (fan-out), missing rows, or the agent joins two views itself | 7 |
 | Ambiguity | the term has two valid business meanings; the agent picks the other | 1, then 6 (split into two measures), 8 |
 | Filter / edge | a business-rule `FILTER` is missing, or nulls / zero denominators are mishandled | 5 |
-| Unit / format | `unit_mismatch` (ratio vs percentage) or wrong number format | 4 |
+| Unit / format | failure class `unit_mismatch` (ratio vs percentage) or wrong number format | 4 |
 | Benchmark defect | the expectation itself is wrong | none: report `benchmark_defect`, do not tune for it |
 
 ## 6. The fix ladder

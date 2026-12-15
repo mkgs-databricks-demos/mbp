@@ -12,11 +12,14 @@ Profile every source table of `{{domain_name}}` with read-only SQL and verify ho
 ## Tasks
 1. Profile each table into `docs/data_profiles/<table>.md` (structure, nulls, grain, keys, cadence, volume, materialization signals).
 2. Detect candidate joins and verify each cardinality with an exact grain query on the full table.
-3. Write `docs/data_profiles/data_model_summary.md` with the join table and cross-table notes.
+3. Write `docs/data_profiles/data_model_summary.md` with the join table, the `## Relationship candidates` table (keys proven unique by an exact grain query, conformed dimensions note) and cross-table notes. Session 05 builds `relationships/<domain>.yml` from it.
+4. For glossary terms with `values_from_eda: true` (`## Values from EDA` in `docs/semantics/`), report the listed columns' observed values in the table profile's `## Coded values` section (B41).
 
 ## Acceptance Criteria
 - [ ] One profile per table in `docs/inputs_report.md`.
 - [ ] Every join row has a `verified_cardinality` and the `query_used`.
+- [ ] `## Relationship candidates` exists; every candidate cites exact uniqueness evidence.
+- [ ] Every column listed under a term's `## Values from EDA` appears in a `## Coded values` section.
 - [ ] No row-level values from sensitive columns.
 
 ## Owned Paths

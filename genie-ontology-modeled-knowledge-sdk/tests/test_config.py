@@ -246,3 +246,200 @@ def test_check_access_permission_denied_is_reported(tpch_config, fake_ws):
     problems = check_access(tpch_config, fake_ws)
     assert len(problems) == len(TPCH_TABLES)
     assert "USE CATALOG" in problems[0]
+
+
+# --- build-2 keys and feature modes (B18, session 57) ---------------------------------
+
+FULL_FEATURES = {
+    "companion_dashboard": {"enabled": True, "relationships": True, "publish": False},
+    "previews": {
+        "default_mode": "suggest",
+        "mv_relationships": "suggest",
+        "query_time_joins": "suggest",
+        "wikis": "suggest",
+        "pages_publish": "suggest",
+        "local_mv_mode": "suggest",
+        "domain_creation": "suggest",
+        "subagents_mode": "suggest",
+    },
+}
+
+
+def _full(tpch_config):
+    return {
+        **tpch_config,
+        "features": FULL_FEATURES,
+        "regulated_domain": False,
+        "bi_import_dirs": ["/Volumes/main/ontology_tpch/context/bi_import"],
+        "cross_domain_agents": [
+            {"domain": "bakehouse_sales", "agents_bundle": "../bakehouse/ontology-genie-agents", "agent_key": "sales"}
+        ],
+        "sdk_version": "0.2.0",
+    }
+
+
+def test_tpch_example_config_validates_unchanged():
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "examples" / "tpch" / "sdk_config.json"
+    raw = json.loads(path.read_text())
+    assert validate_config(raw) == []
+    assert "features" not in raw  # build-1 config: no build-2 keys needed
+    cfg = config_from_dict(raw)
+    assert cfg.features is None and cfg.regulated_domain is None and cfg.sdk_version is None
+    assert cfg.to_dict() == raw
+
+
+def test_every_new_key_round_trips(tpch_config):
+    full = _full(tpch_config)
+    assert validate_config(full) == []
+    cfg = config_from_dict(full)
+    assert cfg.features == FULL_FEATURES and cfg.cross_domain_agents[0]["agent_key"] == "sales"
+    d = cfg.to_dict()
+    assert d == full and validate_config(d) == [] and config_from_dict(d) == cfg
+    d["features"]["previews"]["wikis"] = "apply"  # to_dict is a deep copy
+    assert cfg.features["previews"]["wikis"] == "suggest"
+
+
+@pytest.mark.parametrize(
+    "patch,where",
+    [
+        ({"features": {"previews": {"wikis": "on"}}}, "features.previews.wikis"),
+        ({"features": {"previews": {"local_mv_mode": "apply"}}}, "features.previews.local_mv_mode"),
+        ({"features": {"previews": {"default_mode": "apply_extend"}}}, "features.previews.default_mode"),
+        ({"features": {"surprise": {}}}, "features"),
+        ({"features": {"companion_dashboard": {"enabled": "yes"}}}, "features.companion_dashboard.enabled"),
+        ({"regulated_domain": "true"}, "regulated_domain"),
+        ({"sdk_version": "latest"}, "sdk_version"),
+        ({"cross_domain_agents": [{"domain": "x", "agents_bundle": "b"}]}, "cross_domain_agents.0"),
+        ({"cross_domain_agents": [{"domain": "x", "agents_bundle": "b", "agent_key": "k", "id": "1"}]}, "cross"),
+        ({"bi_import_dirs": [""]}, "bi_import_dirs.0"),
+    ],
+)
+def test_new_keys_reject_bad_values(tpch_config, patch, where):
+    errors = validate_config({**tpch_config, **patch})
+    assert any(e.startswith(where) for e in errors), errors
+
+
+@pytest.mark.parametrize("where", ["top", "previews"])
+def test_old_local_metric_views_key_is_rejected_naming_local_mv_mode(tpch_config, where):
+    if where == "top":
+        tpch_config["local_metric_views"] = "suggest"
+    else:
+        tpch_config["features"] = {"previews": {"local_metric_views": "suggest"}}
+    errors = validate_config(tpch_config)
+    assert any("local_metric_views" in e and "local_mv_mode" in e for e in errors), errors
+
+
+def test_no_features_resolves_every_preview_to_suggest_without_warnings(tpch_config):
+    import warnings
+
+    from genie_ontology_modeled_knowledge_sdk.config import PREVIEW_FEATURES, config_warnings, resolve_modes
+
+    # max_metric_views_per_agent above the agent limit has its own warning (raised to 50 by B32)
+    tpch_config.pop("max_metric_views_per_agent", None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert validate_config(tpch_config) == []
+    assert config_warnings(tpch_config) == []
+    resolved = resolve_modes(tpch_config)
+    for name in PREVIEW_FEATURES:
+        assert resolved["features"][name]["mode"] == "suggest", name
+        assert resolved["features"][name]["source"] == "default"
+    assert resolved["features"]["local_mv_mode"]["mode"] == "suggest"
+    assert resolved["companion_dashboard"] == {"enabled": True, "relationships": True, "publish": False}
+    assert resolved["warnings"] == [] and resolved["requests"] == []
+    # an empty previews block behaves the same (never off by default, D4)
+    assert resolve_modes({**tpch_config, "features": {"previews": {}}})["features"]["wikis"]["mode"] == "suggest"
+
+
+@pytest.mark.parametrize(
+    "previews,capabilities,feature,mode,source,warned",
+    [
+        ({}, None, "wikis", "suggest", "default", False),  # default
+        ({"default_mode": "off"}, None, "wikis", "off", "default", False),  # explicit default
+        ({"default_mode": "off", "wikis": "suggest"}, None, "wikis", "suggest", "override", False),  # override wins
+        ({"wikis": "apply"}, {"wikis": "enabled"}, "wikis", "apply", "override", False),  # apply + probe ok
+        ({"wikis": "apply"}, {"wikis": "disabled"}, "wikis", "suggest", "override", True),  # failed apply
+        ({"wikis": "apply"}, {"wikis": {"status": "unknown"}}, "wikis", "suggest", "override", True),  # unknown
+        ({"wikis": "apply"}, None, "wikis", "suggest", "override", True),  # not probed
+        ({"default_mode": "apply"}, {"mv_relationships": "enabled"}, "mv_relationships", "apply", "default", False),
+    ],
+)
+def test_mode_resolution_table(tpch_config, previews, capabilities, feature, mode, source, warned):
+    from genie_ontology_modeled_knowledge_sdk.config import resolve_modes
+
+    resolved = resolve_modes({**tpch_config, "features": {"previews": previews}}, capabilities)
+    f = resolved["features"][feature]
+    assert (f["mode"], f["source"]) == (mode, source)
+    assert bool(f["warning"]) is warned
+    requests = [r for r in resolved["requests"] if r["feature"] == feature]
+    assert len(requests) == (1 if warned else 0)
+    if warned:
+        assert requests[0]["to"] == "owner" and requests[0]["priority"] == "normal"
+        assert f["requested"] == "apply"
+
+
+def test_regulated_domain_resolution(tpch_config):
+    from genie_ontology_modeled_knowledge_sdk.config import config_warnings, resolve_modes
+
+    regulated = {**tpch_config, "regulated_domain": True}
+    r = resolve_modes(regulated)["features"]
+    assert (r["local_mv_mode"]["mode"], r["local_mv_mode"]["source"]) == ("off", "regulated_domain")
+    assert r["subagents_mode"]["mode"] == "off"
+    explicit = {**regulated, "features": {"previews": {"local_mv_mode": "apply_extend", "subagents_mode": "apply"}}}
+    r = resolve_modes(explicit, {"subagents_mode": "enabled"})["features"]
+    assert (r["local_mv_mode"]["mode"], r["local_mv_mode"]["source"]) == ("apply_extend", "override")
+    assert (r["subagents_mode"]["mode"], r["subagents_mode"]["source"]) == ("off", "regulated_domain")
+    assert any("forced to off" in w for w in config_warnings(explicit))
+    # not regulated: local_mv_mode defaults to suggest and is never probe-gated
+    r = resolve_modes({**tpch_config, "features": {"previews": {"local_mv_mode": "apply_extend"}}})["features"]
+    assert r["local_mv_mode"]["mode"] == "apply_extend" and r["local_mv_mode"]["warning"] == ""
+
+
+def test_pages_status_is_an_alias_of_pages_publish(tpch_config):
+    from genie_ontology_modeled_knowledge_sdk.config import config_warnings, resolve_modes
+
+    published = {**tpch_config, "pages_status": "PUBLISHED"}
+    assert validate_config(published) == []
+    f = resolve_modes(published, {"pages_publish": "enabled"})["features"]["pages_publish"]
+    assert (f["mode"], f["source"]) == ("apply", "pages_status")
+    f = resolve_modes({**tpch_config, "pages_status": "DRAFT"})["features"]["pages_publish"]
+    assert (f["mode"], f["source"]) == ("suggest", "pages_status")
+    both = {**published, "features": {"previews": {"pages_publish": "suggest"}}}
+    assert resolve_modes(both)["features"]["pages_publish"]["mode"] == "suggest"  # pages_publish wins
+    assert any("pages_publish 'suggest' wins" in w for w in config_warnings(both))
+    assert config_from_dict(published).pages_status == "PUBLISHED"
+
+
+def test_config_with_feature_overrides(tpch_config):
+    from genie_ontology_modeled_knowledge_sdk.config import config_with_feature_overrides
+
+    # default widgets: nothing changes
+    assert config_with_feature_overrides(tpch_config) == tpch_config
+    assert config_with_feature_overrides(tpch_config, overrides={"wikis": "", "local_mv_mode": ""}) == tpch_config
+    out = config_with_feature_overrides(
+        tpch_config,
+        enable_previews="apply",
+        overrides={"wikis": "off", "local_mv_mode": "apply_extend"},
+        regulated_domain="true",
+    )
+    assert out["features"]["previews"] == {"default_mode": "apply", "wikis": "off", "local_mv_mode": "apply_extend"}
+    assert out["regulated_domain"] is True and "features" not in tpch_config
+    assert validate_config(out) == []
+    assert config_with_feature_overrides(tpch_config, regulated_domain=False)["regulated_domain"] is False
+    for bad in ({"enable_previews": "on"}, {"overrides": {"nope": "off"}}, {"overrides": {"wikis": "apply_extend"}}):
+        with pytest.raises(ValueError):
+            config_with_feature_overrides(tpch_config, **bad)
+    with pytest.raises(ValueError):
+        config_with_feature_overrides(tpch_config, regulated_domain="maybe")
+
+
+def test_config_with_sdk_version(tpch_config):
+    from genie_ontology_modeled_knowledge_sdk.config import config_with_sdk_version
+
+    out = config_with_sdk_version(tpch_config, "0.2.0")
+    assert out["sdk_version"] == "0.2.0" and "sdk_version" not in tpch_config
+    assert validate_config(out) == []
+    assert config_with_sdk_version(tpch_config)["sdk_version"] == __version__
+    assert "sdk_version" not in config_with_sdk_version(tpch_config, "0+unknown")

@@ -11,6 +11,14 @@
     {"required": ["source_tables"], "properties": {"source_tables": {"minItems": 1}}}
   ],
   "additionalProperties": false,
+  "$defs": {
+    "preview_mode": {
+      "type": "string",
+      "enum": ["off", "suggest", "apply"],
+      "description": "Preview feature mode (B18, D4): off = nothing; suggest = write the objects it would create to docs/previews/ and raise an owner request; apply = create them once the capability probe passes (a failed probe drops to suggest with a warning)."
+    },
+    "logical_name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+  },
   "properties": {
     "$schema": {"type": "string"},
     "target_catalog": {
@@ -92,6 +100,70 @@
       "type": "string",
       "enum": ["wheel", "vendored"],
       "description": "How the project loads the SDK: the installed wheel (default) or the vendored copy (scaffold_project(vendor=True)). Recorded by scaffold_project."
+    },
+    "sdk_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([.+-][0-9A-Za-z.+-]*)?$",
+      "description": "SDK version the project was scaffolded with (B14), e.g. 0.2.0. Written through config.config_with_sdk_version."
+    },
+    "regulated_domain": {
+      "type": "boolean",
+      "description": "Regulated domain (D7, B32): local_mv_mode resolves to off unless set explicitly, and subagents_mode is forced off. Default false."
+    },
+    "bi_import_dirs": {
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1},
+      "description": "Directories with native Power BI / Tableau import output (generated metric views, dashboard, relationships) that Wave 2 reads as a synthesis seed (B31, D9)."
+    },
+    "cross_domain_agents": {
+      "type": "array",
+      "description": "Domain-level agents a project-level cross-domain router routes to (B32, D16). Logical references only, never ids or titles.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["domain", "agents_bundle", "agent_key"],
+        "properties": {
+          "domain": {"$ref": "#/$defs/logical_name", "description": "domain_name of the other project."},
+          "agents_bundle": {"type": "string", "minLength": 1, "description": "Path of that project's ontology-genie-agents bundle (relative to this project)."},
+          "agent_key": {"$ref": "#/$defs/logical_name", "description": "Resource key of the agent in that bundle's genie_spaces."}
+        }
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Feature flags (B18). Absent: GA defaults (companion dashboard on) and every preview in suggest.",
+      "properties": {
+        "companion_dashboard": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Companion AI/BI dashboard per domain (GA, default on).",
+          "properties": {
+            "enabled": {"type": "boolean", "default": true},
+            "relationships": {"type": "boolean", "default": true},
+            "publish": {"type": "boolean", "default": false, "description": "Project default only; publishing is a per-target bundle variable (D5)."}
+          }
+        },
+        "previews": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Preview feature modes. Per-feature values win over default_mode.",
+          "properties": {
+            "default_mode": {"$ref": "#/$defs/preview_mode", "default": "suggest"},
+            "mv_relationships": {"$ref": "#/$defs/preview_mode"},
+            "query_time_joins": {"$ref": "#/$defs/preview_mode"},
+            "wikis": {"$ref": "#/$defs/preview_mode"},
+            "pages_publish": {"$ref": "#/$defs/preview_mode", "description": "apply publishes pages; pages_status is its back-compat alias (PUBLISHED = apply, DRAFT = suggest)."},
+            "domain_creation": {"$ref": "#/$defs/preview_mode"},
+            "subagents_mode": {"$ref": "#/$defs/preview_mode", "description": "Genie sub-agent routers (B32). Forced off when regulated_domain is true."},
+            "local_mv_mode": {
+              "type": "string",
+              "enum": ["off", "suggest", "apply_extend"],
+              "description": "Local metric views on the companion dashboard (D7). Default suggest; off when regulated_domain is true unless set. Not probe-gated (GA, opt-in)."
+            }
+          }
+        }
+      }
     },
     "skills": {
       "type": "object",

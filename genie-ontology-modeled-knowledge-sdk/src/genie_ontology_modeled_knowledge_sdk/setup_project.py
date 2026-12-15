@@ -665,7 +665,12 @@ def _git_folder(ws: Any, path: str) -> tuple[str, str] | None:
 
 
 def check_prereqs(
-    ws: Any, inputs: ProjectInputs | dict[str, Any], *, git_runner: GitRunner | None = None
+    ws: Any,
+    inputs: ProjectInputs | dict[str, Any],
+    *,
+    git_runner: GitRunner | None = None,
+    cfg: Any = None,
+    previews_result: dict[str, Any] | None = None,
 ) -> list[Check]:
     """Project prerequisites, each ``pass``, ``action``, ``warn`` or ``skip`` (read-only).
 
@@ -678,6 +683,11 @@ def check_prereqs(
     mode the SDK wheel for ``sdk_version`` at its stable path, and whether the
     scaffold is committed and pushed (``scaffold_committed``, B40;
     ``git_runner`` replaces the Git CLI runner in tests).
+
+    With ``cfg`` (an ``sdk_config``) or an earlier ``previews_result``
+    (``previews.check_previews``), one ``preview:<feature>`` check per feature
+    is added (B18, ``check_preview_features``): a failed probe is ``warn``,
+    never ``action``.
     """
     p = _as_project_inputs(inputs)
     checks: list[Check] = []
@@ -789,6 +799,41 @@ def check_prereqs(
 
     # Scaffold committed and pushed on the build branch (B40 item 2)
     checks.append(check_scaffold_committed(p.project_dir, p.branch, git=git_runner))
+
+    # Preview features (B18): warnings only, never an action
+    if cfg is not None or previews_result is not None:
+        checks.extend(check_preview_features(ws, cfg, result=previews_result, warehouse_id=p.warehouse_id))
+    return checks
+
+
+def check_preview_features(
+    ws: Any, cfg: Any = None, *, result: dict[str, Any] | None = None, warehouse_id: str = ""
+) -> list[Check]:
+    """One ``preview:<feature>`` check per feature from ``previews.check_previews`` (B18).
+
+    ``warn`` when ``apply`` dropped to ``suggest`` (D4: the owner request is in
+    the result), ``skip`` for ``off``, else ``pass``. Never ``action`` and never
+    raises: a probe that cannot run leaves every preview in ``suggest``. Pass an
+    earlier ``result`` to avoid probing twice; nothing is written here (the
+    guided notebook calls ``previews.write_previews`` after scaffolding).
+    """
+    try:
+        if result is None:
+            from genie_ontology_modeled_knowledge_sdk.previews import check_previews
+
+            result = check_previews(ws, cfg, warehouse_id=warehouse_id or None)
+        features = result["features"]
+    except Exception as e:  # noqa: BLE001
+        return [Check("previews", WARN, f"preview probes did not run ({_err(e)}); every preview stays in suggest")]
+    checks: list[Check] = []
+    for name, f in features.items():
+        mode, probe = f.get("mode", ""), f.get("probe", "")
+        if f.get("warning"):
+            checks.append(Check(f"preview:{name}", WARN, f["warning"] + " (owner request raised)"))
+        elif mode == "off":
+            checks.append(Check(f"preview:{name}", SKIP, f"off ({f.get('source', '')})"))
+        else:
+            checks.append(Check(f"preview:{name}", PASS, f"{mode} (probe: {probe})"))
     return checks
 
 

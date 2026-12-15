@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -711,6 +712,120 @@ def test_run_eval_without_question_ids_runs_all_and_fails_loud():
 
 
 # ---------------------------------------------------------------------------
+# B36: row rescoring, basis, evaluation timeout
+# ---------------------------------------------------------------------------
+
+NO_ROWS = json.loads((FIXTURES / "eval_results" / "no_rows.json").read_text())
+
+
+class SqlWarehouse:
+    """Fake ``ws.statement_execution``: rows keyed by SQL text; unknown SQL fails."""
+
+    def __init__(self, rows_by_sql):
+        self.rows_by_sql = rows_by_sql
+        self.calls = []
+
+    def execute_statement(self, statement, warehouse_id, **kw):
+        self.calls.append((statement, warehouse_id, kw))
+        if statement not in self.rows_by_sql:
+            return _stmt([], state="FAILED", error="TABLE_OR_VIEW_NOT_FOUND")
+        return _stmt(self.rows_by_sql[statement])
+
+
+def _no_rows_run(warehouse_rows=None, warehouse_id="wh-1", **kw):
+    qs = load_question_set(QUESTION_SET)
+    api = FakeApi(qs, throttle_first_get=False)
+    api.details.update(json.loads(json.dumps(NO_ROWS["details"])))
+    wh = SqlWarehouse(NO_ROWS["warehouse_rows"] if warehouse_rows is None else warehouse_rows)
+    run = run_eval(SPACE, NS(api_client=api, statement_execution=wh), questions=qs, warehouse_id=warehouse_id, **kw)
+    return {r.question_id: r for r in run.results}, run, wh
+
+
+def test_eval_result_without_rows_is_scored_by_rerun():
+    by_id, run, wh = _no_rows_run()
+    s2, x1 = by_id["s002"], by_id["x001"]
+    # x100 ratio answer: still a BAD verdict, now a unit mismatch from the rerun rows
+    assert s2.basis == "rerun" and s2.unit_mismatch is True and s2.matches_expected is False
+    assert s2.sql_succeeded and s2.rows == [["EUROPE", "25.0"], ["ASIA", "12.5"]]
+    assert bm.failure_class(s2) == "unit_mismatch"
+    # Genie could not grade x001; its rows match, so the rows decide
+    assert x1.basis == "rerun" and x1.matches_expected is True and x1.needs_review is False
+    assert run.needs_review == []
+    # s001 had eval rows but no expected response, and its expected_sql is tokenized: nothing to compare
+    assert by_id["s001"].basis == "none" and by_id["f" * 32].basis == "none"
+    assert {c[0] for c in wh.calls} == set(NO_ROWS["warehouse_rows"])
+    assert all(c[1] == "wh-1" and c[2]["row_limit"] == bm.RERUN_ROW_CAP for c in wh.calls)
+    s = score(run.results)
+    assert s.rows_basis == {"eval": 0, "rerun": 2, "none": 2} and s.unit_mismatch == 1
+
+
+def test_eval_rows_are_basis_eval_and_no_warehouse_means_no_rerun():
+    qs = load_question_set(QUESTION_SET)
+    run = run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), questions=qs)
+    assert {r.question_id: r.basis for r in run.results}["s002"] == "eval"  # both sides carried rows
+    by_id, _, wh = _no_rows_run(warehouse_id=None)
+    assert wh.calls == [] and by_id["s002"].basis == "none" and by_id["s002"].unit_mismatch is False
+    assert by_id["x001"].needs_review is True
+
+
+def test_rerun_failure_and_row_cap_leave_basis_none():
+    rows = dict(NO_ROWS["warehouse_rows"])
+    del rows["SELECT region, return_rate FROM expected"]  # expected SQL fails on the warehouse
+    by_id, _, _ = _no_rows_run(rows)
+    s2 = by_id["s002"]
+    assert s2.basis == "none" and s2.unit_mismatch is False and "rerun failed" in s2.error
+    assert s2.matches_expected is False  # the BAD verdict stands
+    by_id, _, wh = _no_rows_run(row_cap=2)
+    assert by_id["s002"].basis == "none" and "row cap" in by_id["s002"].error
+    assert by_id["x001"].basis == "rerun"  # one row each, under the cap
+    assert all(c[2]["row_limit"] == 2 for c in wh.calls)
+
+
+def test_score_from_rows():
+    assert bm.score_from_rows([["a", "1.0"]], [["A", 1]]) == (True, False)
+    assert bm.score_from_rows([["25"]], [["0.25"]]) == (False, True)
+    assert bm.score_from_rows([[25]], [0.25]) == (False, True)  # scalar items are one-column rows
+    assert bm.score_from_rows([["3"]], [["4"]]) == (False, False)
+
+
+@pytest.mark.parametrize(("n", "expected"), [(0, 1800), (10, 1800), (30, 1800), (233, 13980), (498, 29880)])
+def test_eval_timeout_s(n, expected):
+    assert bm.eval_timeout_s(n) == expected
+    assert bm.eval_timeout_s(n) >= max(30 * 60, 60 * n)
+
+
+def test_run_eval_default_timeout_is_sized_from_the_question_count(monkeypatch):
+    seen = []
+
+    def spy(n):
+        seen.append(n)
+        return 1800
+
+    monkeypatch.setattr(bm, "eval_timeout_s", spy)
+    qs = load_question_set(QUESTION_SET)
+    run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), question_ids=["s001", "s002"], questions=qs)
+    run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), questions=qs)
+    run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), timeout_s=60)
+    assert seen == [2, len(qs)]
+
+
+REPO = Path(__file__).resolve().parents[1]
+_TIMEOUT_LITERAL = re.compile(r"timeout_s\s*=\s*([0-9][0-9_]*)")
+
+
+def test_no_plan_or_skill_passes_a_small_eval_timeout_literal():
+    small = []
+    for root in (REPO / "templates" / "run", REPO / "skills"):
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix not in (".md", ".py", ".ipynb", ".json", ".yml", ".yaml"):
+                continue
+            for m in _TIMEOUT_LITERAL.finditer(path.read_text(encoding="utf-8", errors="replace")):
+                if int(m.group(1).replace("_", "")) < bm.EVAL_TIMEOUT_MIN_S:
+                    small.append(f"{path.relative_to(REPO)}: {m.group(0)}")
+    assert small == []
+
+
+# ---------------------------------------------------------------------------
 # Accuracy history and the asymptote rule
 # ---------------------------------------------------------------------------
 
@@ -808,3 +923,38 @@ def test_write_results_md_has_split_and_unit_columns(tmp_path):
     header = next(line for line in text.splitlines() if line.startswith("| ID |"))
     row = next(line for line in text.splitlines() if line.startswith("| a |"))
     assert "Split" in header and "Unit mismatch" in header and header.count("|") == row.count("|")
+    assert "Basis" in header and "| Row basis | eval 0, rerun 0, none 1 |" in text
+
+
+def test_write_iteration_md_lists_unit_mismatches_as_their_own_class(tmp_path):
+    hist = _hist([60.0])
+    results = [
+        Result(
+            "u1",
+            "ratio as pct",
+            sql_generated=True,
+            sql_succeeded=True,
+            matches_expected=False,
+            split="tuning",
+            unit_mismatch=True,
+            basis="rerun",
+        ),
+        Result("w1", "wrong", sql_generated=True, sql_succeeded=True, matches_expected=False, split="tuning"),
+        Result("n1", "no sql", matches_expected=False, split="tuning"),
+        Result("r1", "ungraded", matches_expected=False, split="tuning", needs_review=True),
+        Result("f1", "failed sql", sql_generated=True, matches_expected=False, split="tuning"),
+    ]
+    assert [bm.failure_class(r) for r in results] == [
+        "unit_mismatch",
+        "wrong_answer",
+        "no_sql",
+        "needs_review",
+        "sql_failed",
+    ]
+    assert bm.failure_class(Result("ok", "ok", matches_expected=True)) is None
+    text = write_iteration_md(tmp_path / "1.md", hist[-1], results=results).read_text()
+    for cls in bm.FAILURE_CLASSES:
+        assert f"| {cls} | 1 |" in text
+    assert "| u1 | ratio as pct | unit_mismatch | rerun |" in text
+    section = text.split("## Unit mismatches", 1)[1]
+    assert "* u1: ratio as pct (basis rerun)" in section and "w1" not in section

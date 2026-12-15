@@ -282,6 +282,11 @@ erDiagram
 |---|---|---|---|---|---|
 | samples.tpch.orders | samples.tpch.customer | o_custkey = c_custkey | many_to_one | 0.0 | WITH l AS (...) SELECT max(l.n) ... |
 
+## Relationship candidates
+| left | right | keys | unique_key_side | evidence | orphan_rate |
+|---|---|---|---|---|---|
+| samples.tpch.orders | samples.tpch.customer | o_custkey = c_custkey | right | max_right_rows_per_key = 1 (exact) | 0.0 |
+
 ## Materialization candidates
 | table_or_join | signals | suggested dimensions | note |
 |---|---|---|---|
@@ -294,6 +299,14 @@ erDiagram
 <System tables or checks that could not run, with the error class.>
 ~~~
 
+### Relationship candidates (B19)
+
+The `## Relationship candidates` table feeds the domain relationship file (`relationships/<domain>.yml`, written by the metric view synthesis stage) and the `rely` guard. List every join whose key is **proven unique on one side by an exact grain query** (pattern G on the full table, never `approx_count_distinct` or a sample): `unique_key_side` is `right`, `left` or `both` (one_to_one); `evidence` quotes the max-rows-per-key result. A join that is many-to-many on both sides is not a candidate; say so under `## Joins`. Also list **conformed dimensions** (a column such as an order date or a nation key that several fact tables reach through verified joins) in a note under the table: they become `many_to_many` relationships between metric views at different grains. Never claim uniqueness you did not measure exactly.
+
+### Values from EDA (B41)
+
+For every glossary term in `docs/semantics/` whose body has a `## Values from EDA` section with `values_from_eda: true`, report the observed values of each column it lists in that table's `## Coded values` section (value, count; meaning only when the data or a cited source states it, else `meaning: not confirmed`). Do not edit the glossary files: the UC Pages stage renders the `## Values (from EDA)` page section from your profile. If a listed column does not exist or is sensitive, say so in the profile instead of listing values.
+
 ## Output checklist
 
 The session runner verifies these before reporting `pass`:
@@ -304,6 +317,7 @@ The session runner verifies these before reporting `pass`:
 - [ ] Every `verified_cardinality` value is `many_to_one`, `one_to_one` or `many_to_many`, and every row has a non-empty `query_used`.
 - [ ] Lineage and usage sections are filled or say `not available (<error class>)`; lineage has counts only, no object names; usage used the word-boundary `rlike` and states when join/filter extraction was skipped.
 - [ ] Every left-to-right join has a pattern D orphan rate and a pattern D2 unreferenced rate.
+- [ ] `## Relationship candidates` lists only keys proven unique by an exact grain query (with the evidence), plus a conformed-dimensions note.
 - [ ] Update cadence comes from data commits only (pattern H).
 - [ ] Sensitive columns are marked `sensitive (values withheld)` with no values shown; every column a term lists under `## Values from EDA` appears in a `## Coded values` section.
 - [ ] Only read-only SQL ran; no Git commands, no file deletion, no sensitive row values or workspace-specific identifiers in outputs.
