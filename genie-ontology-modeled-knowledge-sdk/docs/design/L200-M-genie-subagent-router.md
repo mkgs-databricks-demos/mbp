@@ -21,6 +21,7 @@ This component gives users one entry point over the Genie Agents the SDK creates
 | D13 | Complementary to relationships, relationships first: the parent cannot join across subagents, so cross-subdomain and cross-domain data questions are answered by metric view relationships (L200-J) and the dashboard semantic model (L200-I); sub-agents add routing |
 | D14 | Per-agent data-source limit 30 -> 50 per the current Genie Agent docs, as one named constant, verified by the platform-checks spike for API- and bundle-created agents |
 | D15 | Documented as request B32 and this L200 |
+| D16 (2026-12-15) | Routers reference agents logically (domain, agents bundle, agent key), never by id or title. Same-bundle routers use `${resources.genie_spaces.<key>.id}`; cross-domain routers resolve ids per target from each domain bundle's `bundle summary -t <target>` into gitignored `.rendered/cross_domain_agents.<target>.json`, with a per-target `cross_domain_agent_ids` override. Target-T routers point only at target-T agents; a domain missing in the target is skipped with a warning and an owner request |
 
 ### Agent limit (D14)
 

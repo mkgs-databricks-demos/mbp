@@ -63,3 +63,6 @@ select = ["E", "F", "W", "I", "B", "UP"]
 python_version = "3.11"
 ignore_missing_imports = true
 strict_optional = true
+
+[tool.databricks.environment]
+environment_version = '6'
