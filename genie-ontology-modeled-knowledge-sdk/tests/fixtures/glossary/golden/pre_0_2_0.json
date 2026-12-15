@@ -1,0 +1,14 @@
+{
+  "Discount": {
+    "body": "## Definition\n\nThe fractional price reduction applied to a line item, between 0.00 and 0.10.\n\n## Business context\n\nDrives the gap between gross and net revenue.\n\n## Caveats\n\nStored as a fraction, not a percentage.\n\n## Related terms\n\n* Net Revenue\n",
+    "term_file": "---\nterm: Discount\nsynonyms: [disc]\ndomain: tpch_supply_chain\nsubdomain: sales\nrelated_terms: [Net Revenue]\n---\n## Definition\n\nThe fractional price reduction applied to a line item, between 0.00 and 0.10.\n\n## Business context\n\nDrives the gap between gross and net revenue.\n\n## Caveats\n\nStored as a fraction, not a percentage.\n"
+  },
+  "Net Revenue": {
+    "body": "## Definition\n\nRevenue after line item discounts, before tax. Computed per line item as extended price times one minus discount.\n\n## Business context\n\nThe primary sales KPI in TPC-H query Q5 and Q10.\n\n## Data usage\n\n`SUM(l_extendedprice * (1 - l_discount))` over `lineitem`.\n\n## Related terms\n\n* Discount\n* Gross Revenue\n\n## Source\n\n* https://www.tpc.org/tpch/\n",
+    "term_file": "---\nterm: Net Revenue\nsynonyms: [net sales, discounted revenue, Net Revenue]\ndomain: tpch_supply_chain\nsubdomain: sales\nrelated_terms: [Discount, Gross Revenue]\nsources: ['https://www.tpc.org/tpch/']\n---\n## Definition\n\nRevenue after line item discounts, before tax. Computed per line item as extended price times one minus discount.\n\n## Business context\n\nThe primary sales KPI in TPC-H query Q5 and Q10.\n\n## Data usage\n\n`SUM(l_extendedprice * (1 - l_discount))` over `lineitem`.\n"
+  },
+  "Order Priority": {
+    "body": "## Definition\n\nThe urgency class of an order, from 1-URGENT to 5-LOW.\n",
+    "term_file": "---\n{term: Order Priority, domain: tpch_supply_chain, subdomain: fulfillment}\n---\n## Definition\n\nThe urgency class of an order, from 1-URGENT to 5-LOW.\n"
+  }
+}

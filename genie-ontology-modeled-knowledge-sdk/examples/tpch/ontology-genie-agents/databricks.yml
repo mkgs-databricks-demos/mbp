@@ -3,7 +3,10 @@
 # Space files are tokenized; render them into .rendered/ before validate/deploy (see README.md).
 # No workspace hosts here: use your CLI profile (DATABRICKS_CONFIG_PROFILE or --profile).
 bundle:
-  name: ontology-genie-agents
+  # Project-specific name (B13): the bundle name sets workspace.root_path and the
+  # deployment state, so it must not collide with another project's bundle.
+  # Renamed from ontology-genie-agents; see docs/runbooks/b13_tpch_bundle_rename.md.
+  name: tpch-ontology-genie-agents
   engine: direct  # genie_spaces is supported by the direct deployment engine only (CLI >= 1.3.0)
 
 include:

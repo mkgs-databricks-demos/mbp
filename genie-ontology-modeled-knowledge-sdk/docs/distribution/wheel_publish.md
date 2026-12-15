@@ -55,14 +55,27 @@ databricks fs ls dbfs:<sdk_volume_path>/.internal -l   # the latest deployed whe
 databricks fs ls dbfs:<sdk_volume_path>/releases -l    # one folder per published version
 ```
 
-## Publishing a new version
+## Release checklist
 
-1. Bump `[project] version` in `pyproject.toml` (the single source; `__version__` reads it).
-2. Add the release to `CHANGELOG.md`.
-3. `databricks bundle validate --strict -t <target>` and `databricks bundle deploy -t <target>` at the SDK root.
-4. `databricks bundle run sdk_smoke -t <target>`: must end SUCCESS and print the new `__version__`.
-5. `databricks bundle run sdk_release -t <target>`: must end SUCCESS with `action` `published` and list the new version under `releases`.
-6. List `<sdk_volume_path>/releases/`: every earlier version is still there.
+A release publishes the wheel and the skills together, from one commit that a full build verdict covers (build-2 B1, B2, B14, B16). The checks live in `genie_ontology_modeled_knowledge_sdk.release`.
+
+**Before the release (on the release commit)**
+
+1. **Version bump (B14).** `src/`, `skills/` and `templates/` are released content: a change to any of them since the last release needs a new `[project] version` in `pyproject.toml` (the single source; `__version__` reads it). CI enforces this on pull requests (job `version-bump`: `python -m genie_ontology_modeled_knowledge_sdk.release needs-bump --base <merge base> --head HEAD` exits 1 when a bump is missing). Never change code, skills or templates under a published version.
+2. **Changelog.** Add the release to `CHANGELOG.md`.
+3. **One verdict that checks every wave (B16).** The release is valid only if one genie-build-waves run on the release commit evaluated every wave's gate: its `build_verdict.json` has `passed: true`, every build wave with `result` `pass`, and **no `disabled` waves** (a run that skips waves that passed in earlier runs does not count). Check it with `python -m genie_ontology_modeled_knowledge_sdk.release check-verdict --verdict <build_verdict.json> --wave <id> [--wave <id> ...]` (`release_verdict_errors`); any error refuses the release. A release session cannot see its own wave's verdict, so it records the earlier waves' results and the owner confirms the final verdict before merging.
+
+**Release (B1)**
+
+4. `databricks bundle validate --strict -t <target>` and `databricks bundle deploy -t <target>` at the SDK root. The wheel is built from a clean tree (`rm -rf build dist` in `artifacts.sdk_wheel.build`).
+5. `databricks bundle run sdk_release -t <target>`: must end SUCCESS with `action` `published`, list the new version under `releases`, and report `checks.wheel_content` as an empty list (`compare_wheel_to_src`: every module and package-data file of the release wheel matches `src/` of the release commit; a wheel built from an older commit shows `changed`, `missing in wheel` or `extra in wheel` lines and fails the run).
+6. `databricks bundle run sdk_smoke -t <target>`: must end SUCCESS and print the new `__version__`.
+7. Publish the skills with `notebooks/publish_skills` from a Git folder on the release commit (`dry_run=false`, `sdk_version` = the new version, `skills_catalog` / `skills_schema` = the SDK schema). Every skill gets a `VERSION` file with the SDK version, and the run ends with `compare_published_skills` (file hashes of every published skill against `skills/<folder>/` plus the `VERSION` stamp); any difference fails it. Run it a second time: it must report `changes: 0`.
+8. Record the results (no workspace ids or paths) in a `docs/distribution/release_<version>.md`.
+
+**After the release (B2)**
+
+9. List `<sdk_volume_path>/releases/`: every earlier version is still there. Versioned paths are never pruned by a deploy and a published version is never changed (`sdk_release` refuses a different wheel under an existing version unless `allow_replace=true`), so projects pinned to `releases/<older version>` keep installing their wheel without a redeploy. Re-pin a project only when it should pick up the new version (`sdk_version` in its `variable-overrides.json`).
 
 ## Pinning the SDK in a project
 

@@ -10,11 +10,26 @@ Public API:
   unless ``create_schema=True``
 * ``published_files(ws, target) -> dict[str, str] | None`` - files of the published skill
   (``None`` when it does not exist)
-* ``plan_publish(skills_dir, mapping, ws=None) -> dict[str, SkillPlan]`` - diff of local files
-  vs. the published version (everything is ``add`` when ``ws`` is ``None``)
-* ``publish(ws, skills_dir, mapping, dry_run=False) -> dict[str, list[str]]`` - idempotent
-  create -> upload (changed files only) -> finalize; returns the changed files per skill id.
-  A second run with no local changes uploads nothing, finalizes nothing and returns empty lists.
+* ``publish_files(folder, sdk_version=None) -> dict[str, str]`` - the files a publish uploads:
+  the skill folder plus the ``VERSION`` stamp
+* ``plan_publish(skills_dir, mapping, ws=None, sdk_version=None) -> dict[str, SkillPlan]`` - diff
+  of the publish files vs. the published version (everything is ``add`` when ``ws`` is ``None``)
+* ``publish(ws, skills_dir, mapping, dry_run=False, sdk_version=None) -> dict[str, list[str]]`` -
+  idempotent create -> upload (changed files only) -> finalize; returns the changed files per
+  skill id. A second run with no local changes and the same SDK version uploads nothing,
+  finalizes nothing and returns empty lists.
+
+Version stamp (B14): every published skill carries a top-level ``VERSION`` file holding the SDK
+version it was published from (default: this package's ``__version__``). The Unity Catalog
+``Skill`` metadata has no version field (only ``comment``, set at create time), so the stamp is a
+bundle file; ``VERSION`` is therefore reserved and a skill folder must not contain one. A new SDK
+version changes only ``VERSION``, which is uploaded and the skill finalized again.
+
+What is replaced (B15): **published skill files are always replaced by the current repo
+version.** Every file whose content differs from ``skills/<folder>/`` is uploaded with
+``overwrite=True``; there is no "never overwritten" rule for published skills. The "never
+replaced" rule of ``setup_project`` covers local project files written by setup only, not this
+module.
 
 The flow is the same one genie-build-waves setup uses: ``ai_gateway.create_skill`` (parent
 ``schemas/<catalog>.<schema>``), ``files.upload`` under ``/Skills/<catalog>/<schema>/<id>/``,
@@ -50,14 +65,18 @@ __all__ = [
     "skill_limit_errors",
     "check_schema",
     "published_files",
+    "publish_files",
     "plan_publish",
     "publish",
     "list_published",
+    "VERSION_FILE",
 ]
 
 # Unity Gateway skill limits: text files only, at most three folder levels, at most 50 files or folders.
 MAX_FOLDER_LEVELS = 3
 MAX_ENTRIES = 50
+# Version stamp written into every published skill (see the module docstring).
+VERSION_FILE = "VERSION"
 _ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _VAR_RE = re.compile(r"\$\{(SKILLS_CATALOG|SKILLS_SCHEMA)\}")
 _SKIP = {"__pycache__", ".ipynb_checkpoints", ".DS_Store"}
@@ -180,8 +199,11 @@ def skill_limit_errors(folder: str | Path) -> list[str]:
         return [f"{root.name}: SKILL.md missing"]
     errors: list[str] = []
     files, dirs = _walk(root)
-    if len(files) + len(dirs) > MAX_ENTRIES:
-        errors.append(f"{root.name}: {len(files) + len(dirs)} files or folders (max {MAX_ENTRIES})")
+    if (root / VERSION_FILE).exists():
+        errors.append(f"{root.name}: {VERSION_FILE} is reserved for the published version stamp")
+    entries = len(files) + len(dirs) + (0 if (root / VERSION_FILE).exists() else 1)  # + the stamp
+    if entries > MAX_ENTRIES:
+        errors.append(f"{root.name}: {entries} files or folders with the {VERSION_FILE} stamp (max {MAX_ENTRIES})")
     for d in dirs:
         depth = len(d.relative_to(root).parts)
         if depth > MAX_FOLDER_LEVELS:
@@ -259,14 +281,31 @@ def published_files(ws: Any, target: SkillTarget) -> dict[str, str] | None:
     return out
 
 
-def plan_publish(skills_dir: str | Path, mapping: list[SkillTarget], ws: Any = None) -> dict[str, SkillPlan]:
-    """Diff every mapped skill folder against its published version (keyed by skill id)."""
+def _sdk_version(sdk_version: str | None) -> str:
+    if sdk_version:
+        return sdk_version
+    from genie_ontology_modeled_knowledge_sdk import __version__
+
+    return __version__
+
+
+def publish_files(folder: str | Path, sdk_version: str | None = None) -> dict[str, str]:
+    """Files a publish uploads for one skill: the folder's files plus the ``VERSION`` stamp."""
+    files = read_skill_files(folder)
+    files[VERSION_FILE] = _sdk_version(sdk_version) + "\n"
+    return files
+
+
+def plan_publish(
+    skills_dir: str | Path, mapping: list[SkillTarget], ws: Any = None, sdk_version: str | None = None
+) -> dict[str, SkillPlan]:
+    """Diff every mapped skill folder (plus its ``VERSION`` stamp) against its published version."""
     plans: dict[str, SkillPlan] = {}
     for t in mapping:
         folder = Path(skills_dir) / t.folder
         if not folder.is_dir():
             raise FileNotFoundError(f"skill folder missing: {folder}")
-        local = read_skill_files(folder)
+        local = publish_files(folder, sdk_version)
         remote = published_files(ws, t) if ws is not None else None
         plan = SkillPlan(target=t, exists=remote is not None)
         remote = remote or {}
@@ -297,13 +336,17 @@ def publish(
     *,
     dry_run: bool = False,
     comment: str = "Genie Ontology Modeled Knowledge SDK skill",
+    sdk_version: str | None = None,
 ) -> dict[str, list[str]]:
     """Create missing skills, upload changed files and finalize; returns changed files per skill id.
 
-    Idempotent: a skill whose files all match the published version is not uploaded or finalized.
-    ``dry_run`` returns what would change without writing anything.
+    Changed published files are replaced by the repo version (``overwrite=True``, B15), and the
+    ``VERSION`` stamp is set to ``sdk_version`` (default: this package's ``__version__``, B14).
+    Idempotent: a skill whose files and stamp all match the published version is not uploaded or
+    finalized. ``dry_run`` returns what would change without writing anything.
     """
-    plans = plan_publish(skills_dir, mapping, ws)
+    version = _sdk_version(sdk_version)
+    plans = plan_publish(skills_dir, mapping, ws, version)
     changed: dict[str, list[str]] = {}
     for skill_id, plan in plans.items():
         t = plan.target
@@ -317,7 +360,7 @@ def publish(
             except Exception as e:
                 if type(e).__name__ != "AlreadyExists":
                     raise
-        local = read_skill_files(Path(skills_dir) / t.folder)
+        local = publish_files(Path(skills_dir) / t.folder, version)
         for rel in files:
             ws.files.upload(f"{t.files_root}/{rel}", io.BytesIO(local[rel].encode("utf-8")), overwrite=True)
         ws.ai_gateway.finalize_skill(name=t.name)
@@ -337,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--catalog", required=True)
     p.add_argument("--schema", required=True)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--sdk-version", default=None, help="VERSION stamp (default: this package's __version__)")
     p.add_argument("--check-only", action="store_true", help="only run the limit checks (no workspace calls)")
     a = p.parse_args(argv)
     mapping = load_mapping(a.mapping, a.catalog, a.schema)
@@ -351,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     if not report["exists"]:
         print(json.dumps(report, indent=2))
         return 1
-    print(json.dumps(publish(ws, a.skills_dir, mapping, dry_run=a.dry_run), indent=2))
+    print(json.dumps(publish(ws, a.skills_dir, mapping, dry_run=a.dry_run, sdk_version=a.sdk_version), indent=2))
     return 0
 
 

@@ -12,18 +12,33 @@ Two steps, each driven by a notebook:
    ``write_overrides`` writes both project bundles' overrides files from the
    same inputs, ``write_vars_file`` writes the genie-build-waves instance vars
    file (outside the repository), and ``checklist`` summarises what is done.
+   ``config_with_setup_inputs`` adds ``pages_domain_id`` and ``skills`` to the
+   ``sdk_config`` before scaffolding (B4), ``check_scaffold_committed`` reports
+   untracked or unpushed scaffold files (B40), and ``deploy_guard`` refuses a
+   ``bundle plan`` that deletes or renames resources the project did not create
+   (B7).
 
-This module never deploys, grants or creates Unity Catalog objects. Files are
-never overwritten when they differ unless ``force=True`` (re-running with the
-same inputs changes nothing). It imports only the standard library at module
-level, so ``notebooks/setup_sdk`` can load it from an SDK checkout before the
-wheel is published.
+This module never deploys, grants or creates Unity Catalog objects.
+
+**What "never replaced" covers (B15).** Local project files written by setup
+(each bundle's ``variable-overrides.json``, the SDK bundle overrides and the
+genie-build-waves vars file, through ``write_json``) are never replaced when
+they differ from the new values unless ``force=True``; re-running with the same
+inputs changes nothing. This rule does not cover published Unity Catalog skill
+files: ``skills_publish.publish`` always replaces them with the current repo
+version. The scaffolded project files follow ``scaffold.scaffold_project``'s own
+``force`` rule.
+
+It imports only the standard library at module level, so ``notebooks/setup_sdk``
+can load it from an SDK checkout before the wheel is published.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -51,7 +66,20 @@ DEFAULT_SKILL_IDS = (
     "ontology_tuning",
 )
 
-PASS, ACTION, SKIP = "pass", "action", "skip"
+# ``warn`` is informational: the owner should look, but it does not count as an action.
+PASS, ACTION, SKIP, WARN = "pass", "action", "skip", "warn"
+
+# genie-build-waves monitor options (B5): job ACL levels the monitor principal may get.
+MONITOR_JOB_LEVELS = ("CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE")
+DEFAULT_MONITOR_JOB_LEVEL = "CAN_MANAGE_RUN"
+
+# ``bundle plan`` actions that remove a resource or rebuild it from scratch (B7).
+_DESTRUCTIVE_PLAN_ACTIONS = frozenset({"delete", "recreate", "replace"})
+# Fields whose change in an ``update`` renames the resource (B7).
+_RENAME_FIELDS = frozenset({"name", "display_name", "title"})
+
+# Runs ``git <args>`` and returns ``(exit code, stdout + stderr)``; injectable for tests (B40).
+GitRunner = Callable[[list[str]], tuple[int, str]]
 
 # Who reads / runs what each bundle deploys. Empty inputs keep the bundle's
 # per-target default: the deploying developer in dev (development mode), the
@@ -73,7 +101,7 @@ _PROTECTED_BRANCHES = frozenset({"main", "master"})
 
 @dataclass
 class Check:
-    """One prerequisite: ``status`` is ``pass``, ``action`` (owner must act) or ``skip``."""
+    """One prerequisite: ``status`` is ``pass``, ``action`` (owner must act), ``warn`` (look) or ``skip``."""
 
     name: str
     status: str
@@ -195,6 +223,12 @@ class ProjectInputs:
     instance_suffix: str = ""
     vars_file: str = ""
     genie_build_waves_dir: str = ""
+    # Optional genie-build-waves vars (B5); written to the vars file only when set.
+    # monitor_job_level defaults to CAN_MANAGE_RUN when monitor_principal is set.
+    monitor_principal: str = ""
+    monitor_job_level: str = ""
+    # "true" / "false" (a bool is accepted): "false" when the skills schema is the existing SDK schema.
+    create_skills_schema: str = ""
 
     def resolved_schema(self) -> str:
         return resolve_schema(self.schema_name, self.bundle_target, self.user_name)
@@ -287,6 +321,17 @@ def _as_project_inputs(inputs: ProjectInputs | dict[str, Any]) -> ProjectInputs:
         p = ProjectInputs(**inputs)
     p.readers = parse_principals(p.readers)
     p.curators = parse_principals(p.curators)
+    css: Any = p.create_skills_schema
+    if isinstance(css, bool):
+        p.create_skills_schema = "true" if css else "false"
+    else:
+        p.create_skills_schema = str(css or "").strip().lower()
+    if p.create_skills_schema not in ("", "true", "false"):
+        raise ValueError("create_skills_schema must be true, false or empty")
+    p.monitor_principal = str(p.monitor_principal or "").strip()
+    p.monitor_job_level = str(p.monitor_job_level or "").strip().upper()
+    if p.monitor_job_level and p.monitor_job_level not in MONITOR_JOB_LEVELS:
+        raise ValueError("monitor_job_level must be one of " + ", ".join(MONITOR_JOB_LEVELS))
     return p
 
 
@@ -564,9 +609,43 @@ def _check_warehouse(ws: Any, warehouse_id: str) -> Check:
     return Check("warehouse", PASS, f"warehouse '{getattr(wh, 'name', warehouse_id)}' ({state})")
 
 
+def _ws_path(path: str) -> str:
+    """Workspace API path (no ``/Workspace`` prefix)."""
+    return path.removeprefix("/Workspace") if path.startswith("/Workspace/") else path
+
+
+def _repo_branch_at(ws: Any, path: str, object_id: Any) -> str | None:
+    """Branch of the Git folder at exactly ``path`` via the Repos API, else ``None`` (B3).
+
+    Some workspaces return ``DIRECTORY`` (not ``REPO``) for Git folders, so a
+    directory is checked with ``repos.get(object_id)`` and, failing that,
+    ``repos.list(path_prefix=path)`` for an entry whose path is ``path``.
+    """
+    if object_id:
+        try:
+            repo = ws.repos.get(int(object_id))
+        except Exception:  # noqa: BLE001 - not a Git folder (or no Repos API): try the list
+            repo = None
+        if repo is not None and _ws_path(_text(getattr(repo, "path", "")) or path) == path:
+            return _text(getattr(repo, "branch", ""))
+    if len(Path(path).parts) < 4:  # "/", "/Users", "/Users/<user>" are never Git folders
+        return None
+    try:
+        for repo in ws.repos.list(path_prefix=path):
+            if _ws_path(_text(getattr(repo, "path", ""))) == path:
+                return _text(getattr(repo, "branch", ""))
+    except Exception:  # noqa: BLE001 - Repos API unavailable: not proven to be a Git folder
+        return None
+    return None
+
+
 def _git_folder(ws: Any, path: str) -> tuple[str, str] | None:
-    """``(git folder path, branch)`` of the Git folder holding ``path``, or ``None``."""
-    p = Path(path.removeprefix("/Workspace") if path.startswith("/Workspace/") else path)
+    """``(git folder path, branch)`` of the Git folder holding ``path``, or ``None``.
+
+    Walks up from ``path``: a ``REPO`` object is a Git folder; a ``DIRECTORY``
+    is one too when the Repos API knows it (B3).
+    """
+    p = Path(_ws_path(path))
     for cand in (p, *p.parents):
         if str(cand) in ("/", "."):
             break
@@ -574,18 +653,31 @@ def _git_folder(ws: Any, path: str) -> tuple[str, str] | None:
             st = ws.workspace.get_status(str(cand))
         except Exception:  # noqa: BLE001 - path does not exist yet: try its parent
             continue
-        if _text(getattr(st, "object_type", "")).upper() == "REPO":
+        kind = _text(getattr(st, "object_type", "")).upper()
+        if kind == "REPO":
             repo = ws.repos.get(int(st.object_id))
             return str(cand), _text(getattr(repo, "branch", ""))
+        if kind == "DIRECTORY":
+            branch = _repo_branch_at(ws, str(cand), getattr(st, "object_id", None))
+            if branch is not None:
+                return str(cand), branch
     return None
 
 
-def check_prereqs(ws: Any, inputs: ProjectInputs | dict[str, Any]) -> list[Check]:
-    """Project prerequisites, each ``pass``, ``action`` or ``skip`` (read-only).
+def check_prereqs(
+    ws: Any, inputs: ProjectInputs | dict[str, Any], *, git_runner: GitRunner | None = None
+) -> list[Check]:
+    """Project prerequisites, each ``pass``, ``action``, ``warn`` or ``skip`` (read-only).
 
     Catalog access and CREATE SCHEMA, warehouse, Git folder on a non-``main``
-    branch, the skills schema and the six skills, the Pages domain (if set) and,
-    in wheel mode, the SDK wheel for ``sdk_version`` at its stable path.
+    branch (``REPO`` or a ``DIRECTORY`` the Repos API knows, B3), the skills
+    schema and the six skills, a load of one skill by id as the current (build)
+    identity (``skill_load``, B11), the Pages domain and its title collisions
+    (``page_titles``, B6) when ``pages_domain_id`` is set, existing deployment
+    state at either bundle's root path (``bundle_state``, ``warn``, B7), in wheel
+    mode the SDK wheel for ``sdk_version`` at its stable path, and whether the
+    scaffold is committed and pushed (``scaffold_committed``, B40;
+    ``git_runner`` replaces the Git CLI runner in tests).
     """
     p = _as_project_inputs(inputs)
     checks: list[Check] = []
@@ -650,6 +742,10 @@ def check_prereqs(ws: Any, inputs: ProjectInputs | dict[str, Any]) -> list[Check
                 checks.append(Check("skills", PASS, f"{len(want)} skills in {full}"))
         except Exception as e:  # noqa: BLE001
             checks.append(Check("skills", ACTION, f"skills schema '{full}' not readable ({_err(e)})"))
+    if checks[-1].name == "skills" and checks[-1].status == PASS and p.skill_ids:
+        checks.append(check_skill_load(ws, p.skills_catalog, p.skills_schema, p.skill_ids[0]))
+    else:
+        checks.append(Check("skill_load", SKIP, "skills not published yet: probe after the skills check passes"))
 
     # Readers and curators (account-level groups, users, service principals)
     checks.extend(check_principals(ws, p.readers + [c for c in p.curators if c not in p.readers]))
@@ -664,6 +760,11 @@ def check_prereqs(ws: Any, inputs: ProjectInputs | dict[str, Any]) -> list[Check
             checks.append(Check("pages_domain", PASS, f"{dom} readable"))
         except Exception as e:  # noqa: BLE001
             checks.append(Check("pages_domain", ACTION, f"{dom} not readable ({_err(e)})"))
+        else:
+            checks.append(check_title_collisions(ws, dom, p.project_dir))
+
+    # Deployment state of another project at either bundle's root path
+    checks.append(check_bundle_state(ws, p, user))
 
     # SDK wheel (wheel mode)
     if p.vendor:
@@ -685,7 +786,264 @@ def check_prereqs(ws: Any, inputs: ProjectInputs | dict[str, Any]) -> list[Check
                 checks.append(Check("sdk_wheel", ACTION, detail))
         except Exception as e:  # noqa: BLE001
             checks.append(Check("sdk_wheel", ACTION, f"{folder} not readable ({_err(e)}); needs READ VOLUME"))
+
+    # Scaffold committed and pushed on the build branch (B40 item 2)
+    checks.append(check_scaffold_committed(p.project_dir, p.branch, git=git_runner))
     return checks
+
+
+# ---------------------------------------------------------------------------
+# Prerequisite probes (B6, B7, B11, B40)
+# ---------------------------------------------------------------------------
+
+
+def _is_permission_error(e: Exception) -> bool:
+    text = f"{type(e).__name__} {e}".lower()
+    return any(k in text for k in ("permission", "forbidden", "403", "unauthorized", "401", "not authorized"))
+
+
+def check_skill_load(ws: Any, catalog: str, schema: str, skill_id: str) -> Check:
+    """Load one skill by id as the current identity (B11): ``get_skill`` then read its ``SKILL.md``.
+
+    Run it as the build's run-as identity (by default the build owner, who runs
+    the guided notebook). ``action`` names the failing id and the likely cause:
+    a missing grant (USE CATALOG, USE SCHEMA and READ VOLUME on the skill) or
+    the id format (``<catalog>.<schema>.<snake_case id>``; the API name is
+    ``skills/<catalog>.<schema>.<id>``).
+    """
+    full = f"{catalog}.{schema}.{skill_id}"
+    step = "get_skill"
+    try:
+        ws.ai_gateway.get_skill(name=f"skills/{full}")
+        step = "read SKILL.md"
+        body = ws.files.download(f"/Skills/{catalog}/{schema}/{skill_id}/SKILL.md").contents.read()
+    except Exception as e:  # noqa: BLE001 - classified below
+        if _is_permission_error(e):
+            cause = (
+                "likely a missing grant: give the build identity USE CATALOG, USE SCHEMA and READ VOLUME "
+                f"on the skill (databricks grants update skill {full})"
+            )
+        elif _is_not_found(e):
+            cause = (
+                f"likely the id format: expected {catalog}.{schema}.<snake_case id> as published by "
+                "notebooks/publish_skills (no hyphens, no folder name)"
+            )
+        else:
+            cause = "check the skills API is enabled in this workspace and the identity can read the skill"
+        return Check("skill_load", ACTION, f"cannot load {full} by id ({step}: {_err(e)}); {cause}")
+    if not body:
+        return Check("skill_load", ACTION, f"{full} has an empty SKILL.md: rerun notebooks/publish_skills")
+    return Check("skill_load", PASS, f"loaded {full} by id")
+
+
+def check_title_collisions(ws: Any, domain_id: str, project_dir: str, terms: list[Any] | None = None) -> Check:
+    """Glossary titles that already exist in the Pages domain and are not the project's (B6).
+
+    ``terms`` default: the project's ``docs/semantics/`` term files when they
+    exist (none before the discovery wave, so re-run the check before the Pages
+    wave). Uses ``pages.title_collisions(client, domain_id, terms)``; a
+    ``WorkspaceClient`` is wrapped in ``pages.RestPagesClient``.
+    """
+    try:
+        from genie_ontology_modeled_knowledge_sdk import pages
+
+        if terms is None:
+            glossary = Path(project_dir) / "docs" / "semantics" if project_dir else None
+            terms = pages.parse_glossary(glossary) if glossary is not None and glossary.is_dir() else []
+        client = ws if hasattr(ws, "list_pages") else pages.RestPagesClient(ws)
+        titles = list(pages.title_collisions(client, domain_id, terms))
+    except Exception as e:  # noqa: BLE001
+        return Check("page_titles", ACTION, f"could not check title collisions in {domain_id} ({_err(e)})")
+    if titles:
+        detail = (
+            f"{len(titles)} glossary title(s) already exist in {domain_id} and are not this project's: "
+            + ", ".join(sorted(titles))
+            + " (rename the terms, e.g. qualify them in domain_context, or use a project-specific domain)"
+        )
+        return Check("page_titles", ACTION, detail)
+    return Check("page_titles", PASS, f"no title collisions in {domain_id} ({len(terms)} terms checked)")
+
+
+def bundle_names(inputs: ProjectInputs | dict[str, Any]) -> dict[str, str]:
+    """Deployed bundle names (``<project_name>-ontology-metric-views`` / ``-ontology-genie-agents``)."""
+    p = _as_project_inputs(inputs)
+    name = p.project_name or Path(p.project_dir.rstrip("/")).name
+    return {MV_BUNDLE: f"{name}-{MV_BUNDLE}", AGENTS_BUNDLE: f"{name}-{AGENTS_BUNDLE}"}
+
+
+def bundle_root_paths(inputs: ProjectInputs | dict[str, Any], user_name: str = "") -> dict[str, str]:
+    """Workspace root path of each bundle's deployment for ``bundle_target``.
+
+    Development-mode targets use the bundle default ``/Users/<user>/.bundle/<name>/<target>``;
+    other targets the templates' ``/Workspace/.bundle/<name>/<target>`` (API path ``/.bundle/...``).
+    """
+    p = _as_project_inputs(inputs)
+    user = user_name or p.user_name
+    t = p.bundle_target
+    out = {}
+    for bundle, name in bundle_names(p).items():
+        if t in DEV_MODE_TARGETS and user:
+            out[bundle] = f"/Users/{user}/.bundle/{name}/{t}"
+        else:
+            out[bundle] = f"/.bundle/{name}/{t}"
+    return out
+
+
+def check_bundle_state(ws: Any, inputs: ProjectInputs | dict[str, Any], user_name: str = "") -> Check:
+    """``warn`` when a bundle root path already has deployment state (B7).
+
+    State from an earlier deploy of this project is expected; state from another
+    project with the same bundle name is the P1-6 incident. Either way, run
+    ``bundle plan -o json`` and ``deploy_guard`` before the next deploy.
+    """
+    found = []
+    for bundle, root in bundle_root_paths(inputs, user_name).items():
+        try:
+            ws.workspace.get_status(f"{root}/state")
+        except Exception:  # noqa: BLE001 - no state (or not readable): nothing deployed there
+            continue
+        found.append(f"{bundle} ({root})")
+    if not found:
+        return Check("bundle_state", PASS, "no deployment state at the bundle root paths")
+    return Check(
+        "bundle_state",
+        WARN,
+        "deployment state exists for "
+        + ", ".join(found)
+        + ": if this project never deployed there, another project uses the same bundle name (choose a "
+        "unique project_name); before any deploy run `databricks bundle plan -t <target> -o json > plan.json` "
+        "from the web terminal and setup_project.deploy_guard(plan, project_resources)",
+    )
+
+
+def _plan_entries(plan_json: Any) -> list[tuple[str, dict[str, Any]]]:
+    """``(resource key, entry)`` pairs from ``bundle plan -o json`` output (dict, JSON text or a list)."""
+    plan = json.loads(plan_json) if isinstance(plan_json, str | bytes) else plan_json
+    if isinstance(plan, dict) and "plan" in plan:
+        plan = plan["plan"]
+    if isinstance(plan, dict):
+        return [(str(k), v if isinstance(v, dict) else {"action": v}) for k, v in plan.items()]
+    out = []
+    for item in plan or []:
+        if isinstance(item, dict):
+            key = item.get("resource") or item.get("key") or item.get("name") or ""
+            out.append((str(key), item))
+    return out
+
+
+def _resource_key(key: str) -> str:
+    return key.removeprefix("resources.")
+
+
+def _renamed(entry: dict[str, Any]) -> bool:
+    changes = entry.get("changes")
+    if not isinstance(changes, dict):
+        return False
+    for field_name, change in changes.items():
+        if field_name.rsplit(".", 1)[-1] not in _RENAME_FIELDS:
+            continue
+        if not isinstance(change, dict):
+            return True
+        old = change.get("old", change.get("remote"))
+        new = change.get("new", change.get("local"))
+        if old != new:
+            return True
+    return False
+
+
+def deploy_guard(plan_json: Any, project_resources: Iterable[str]) -> list[str]:
+    """Problems that must stop a ``bundle deploy`` (B7); an empty list means the plan may be deployed.
+
+    ``plan_json`` is the output of ``databricks bundle plan -t <target> -o json``
+    (a dict, JSON text, or a list of ``{"resource", "action"}`` entries).
+    ``project_resources`` are the resource keys this project created
+    (``jobs.register_metric_views`` or ``resources.jobs.register_metric_views``).
+    Refused: a ``delete`` / ``recreate`` of a resource the project did not
+    create, and an ``update`` that renames one. Creates, plain updates and
+    changes to the project's own resources pass. The Databricks CLI cannot run
+    from serverless notebook shells, so produce ``plan.json`` in the web terminal.
+    """
+    own = {_resource_key(r) for r in project_resources}
+    problems = []
+    for key, entry in _plan_entries(plan_json):
+        rkey = _resource_key(key)
+        if rkey in own:
+            continue
+        action = str(entry.get("action", "")).lower()
+        if action in _DESTRUCTIVE_PLAN_ACTIONS:
+            problems.append(f"{rkey}: plan would {action} a resource this project did not create")
+        elif action == "update" and _renamed(entry):
+            problems.append(f"{rkey}: plan would rename a resource this project did not create")
+    return problems
+
+
+def _default_git(args: list[str]) -> tuple[int, str]:
+    try:
+        res = subprocess.run(["git", *args], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 127, _err(e)
+    return res.returncode, (res.stdout or "") + (res.stderr or "")
+
+
+def _fs_path(path: str) -> Path:
+    """Local filesystem path of a workspace path (adds ``/Workspace`` for ``/Users/...`` paths)."""
+    if path.startswith(("/Users/", "/Repos/", "/Shared/")) and not Path(path).exists():
+        return Path("/Workspace" + path)
+    return Path(path)
+
+
+def check_scaffold_committed(project_dir: str, branch: str = "", *, git: GitRunner | None = None) -> Check:
+    """Whether the scaffold is committed and pushed on the build branch (B40 item 2).
+
+    ``action`` (with the exact commands) when files under ``project_dir`` are
+    untracked or uncommitted, the branch has no upstream, or it has unpushed
+    commits. ``skip`` when the project is not scaffolded yet or the Git CLI is
+    not available (check the Git folder UI instead). Gitignored files (the
+    overrides files) are not reported. The first build needs this commit: wave
+    0 does not commit scaffold files.
+    """
+    if not project_dir:
+        return Check("scaffold_committed", SKIP, "no project_dir")
+    local = _fs_path(project_dir)
+    if not local.is_dir():
+        return Check("scaffold_committed", SKIP, f"{project_dir} is not scaffolded yet")
+    run = git or _default_git
+    rc, out = run(["-C", str(local), "rev-parse", "--show-toplevel"])
+    if rc != 0:
+        return Check(
+            "scaffold_committed",
+            SKIP,
+            f"Git CLI not available here ({out.strip()[:200]}): check in the Git folder UI that the "
+            "scaffold is committed and pushed",
+        )
+    root = out.strip().splitlines()[-1]
+    try:
+        rel = local.resolve().relative_to(Path(root).resolve()).as_posix() or "."
+    except ValueError:
+        rel = "."
+    br = branch or "<feature branch>"
+    push = f"git -C {root} push -u origin {br}"
+    rc, out = run(["-C", root, "status", "--porcelain", "--untracked-files=all", "--", rel])
+    if rc != 0:
+        return Check("scaffold_committed", SKIP, f"git status failed ({out.strip()[:200]})")
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+    if lines:
+        untracked = sum(1 for ln in lines if ln.startswith("??"))
+        sample = ", ".join(ln[3:] for ln in lines[:5]) + (" ..." if len(lines) > 5 else "")
+        detail = (
+            f"{untracked} untracked and {len(lines) - untracked} uncommitted scaffold file(s) ({sample}); "
+            f"commit and push them on {br} before the first build: "
+            f'git -C {root} add {rel} && git -C {root} commit -m "Scaffold {Path(rel).name or rel}" && {push}'
+        )
+        return Check("scaffold_committed", ACTION, detail)
+    rc, out = run(["-C", root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+    if rc != 0:
+        return Check("scaffold_committed", ACTION, f"branch {br} is not pushed (no upstream): {push}")
+    rc, out = run(["-C", root, "rev-list", "--count", "@{u}..HEAD"])
+    ahead = int(out.strip()) if rc == 0 and out.strip().isdigit() else 0
+    if ahead:
+        return Check("scaffold_committed", ACTION, f"{ahead} commit(s) on {br} not pushed: {push}")
+    return Check("scaffold_committed", PASS, f"scaffold committed and pushed ({rel})")
 
 
 def project_overrides(inputs: ProjectInputs | dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -738,12 +1096,17 @@ def write_overrides(
 
 
 def vars_file_values(inputs: ProjectInputs | dict[str, Any]) -> dict[str, str]:
-    """genie-build-waves instance variables for this project."""
+    """genie-build-waves instance variables for this project.
+
+    The seven required keys always; ``monitor_principal`` with
+    ``monitor_job_level`` (default ``CAN_MANAGE_RUN``) and
+    ``create_skills_schema`` (``"true"`` / ``"false"``) only when set (B5).
+    """
     p = _as_project_inputs(inputs)
     root = p.project_dir.rstrip("/")
     name = p.project_name or Path(root).name
     suffix = p.instance_suffix or "-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return {
+    out = {
         "project_name": name,
         "instance_suffix": suffix,
         "build_root": root,
@@ -752,6 +1115,51 @@ def vars_file_values(inputs: ProjectInputs | dict[str, Any]) -> dict[str, str]:
         "skills_catalog": p.skills_catalog,
         "skills_schema": p.skills_schema,
     }
+    if p.monitor_principal:
+        out["monitor_principal"] = p.monitor_principal
+        out["monitor_job_level"] = p.monitor_job_level or DEFAULT_MONITOR_JOB_LEVEL
+    if p.create_skills_schema:
+        out["create_skills_schema"] = p.create_skills_schema
+    return out
+
+
+def config_with_setup_inputs(cfg: dict[str, Any], inputs: ProjectInputs | dict[str, Any]) -> dict[str, Any]:
+    """``sdk_config`` dict plus the setup inputs the run kit reads from it (B4).
+
+    Adds ``pages_domain_id`` (as ``domains/<id>``) when set and ``skills``
+    (``catalog``, ``schema``; existing ``ids`` kept) when both skills inputs are
+    set. Values already in ``cfg`` are replaced only by non-empty inputs. Call it
+    before ``scaffold_project`` so ``sdk_config.json`` needs no hand edits.
+    """
+    p = _as_project_inputs(inputs)
+    out = dict(cfg)
+    if p.pages_domain_id:
+        dom = p.pages_domain_id
+        out["pages_domain_id"] = dom if dom.startswith("domains/") else f"domains/{dom}"
+    if p.skills_catalog and p.skills_schema:
+        skills = dict(out.get("skills") or {})
+        skills.update({"catalog": p.skills_catalog, "schema": p.skills_schema})
+        out["skills"] = skills
+    return out
+
+
+def inside_sdk_checkout(notebook_dir: str | Path, sdk_root: str | Path | None = None) -> bool:
+    """Whether a notebook in ``notebook_dir`` runs inside an SDK checkout (B4 item 4).
+
+    True when ``notebook_dir`` is (inside) ``sdk_root``, or when its parent is an
+    SDK root (``pyproject.toml`` and ``src/genie_ontology_modeled_knowledge_sdk``).
+    Running there on serverless edits the SDK ``pyproject.toml``, creates
+    ``uv.lock`` and saves outputs into the notebook.
+    """
+    nb = Path(notebook_dir)
+    if sdk_root is not None:
+        root = Path(sdk_root)
+        if nb == root or root in nb.parents:
+            return True
+    for cand in (nb, *nb.parents):
+        if (cand / "pyproject.toml").is_file() and (cand / "src" / "genie_ontology_modeled_knowledge_sdk").is_dir():
+            return True
+    return False
 
 
 def write_vars_file(path: str | Path, inputs: ProjectInputs | dict[str, Any], force: bool = False) -> WriteResult:

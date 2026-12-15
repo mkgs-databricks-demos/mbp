@@ -6,6 +6,12 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-15 | [W2-2 / 54 TPC-H Bundle Names and the Bind Runbook (B13)](2026-12-15_w2-2-54-tpch-bundle-names.md) | Wave 2-2, session 54, mode edit, status pass (run 1052560486948722) |
+| 2026-12-15 | [W2-2 / 53 Pages: Title Collisions, Metric Views in Data Usage, values_from_eda (B6, B40, B41)](2026-12-15_w2-2-53-pages-preflight-and-terms.md) | Wave 2-2, session 53, mode edit, status pass (run 1052560486948722) |
+| 2026-12-15 | [W2-2 / 52 Scaffold: Valid Agents Bundle, Merge on force, SDK Version (B34, B40, B14)](2026-12-15_w2-2-52-scaffold-fixes.md) | Wave 2-2, session 52, mode edit, status pass (run 1052560486948722) |
+| 2026-12-15 | [W2-2 / 51 Setup and Guided Notebook Hardening (B3, B4, B5, B6, B7, B11, B15, B40)](2026-12-15_w2-2-51-setup-hardening.md) | Wave 2-2, session 51, mode edit, status pass (run 1052560486948722) |
+| 2026-12-15 | [W2-2 / 50 Release Tooling: Wheel and Skill Checks, Versioned Content (B1, B2, B14, B15, B16)](2026-12-15_w2-2-50-release-tooling.md) | Wave 2-2, session 50, mode edit, status pass (run 1052560486948722) |
+| 2026-12-15 | [W2-2 / 49 Remove taskValues.set from register_single_mv (B30)](2026-12-15_w2-2-49-register-single-mv-task-values.md) | Wave 2-2, session 49, mode edit, status pass (run 1052560486948722) |
 | 2026-12-15 | [W2-1 / 48 Platform Checks Spike, Part A (B17)](2026-12-15_w2-1-48-platform-spike-a.md) | Wave 2-1, session 48, mode edit, status pass: C9-C20 platform checks (relationships, wikis, Pages list, dashboard and agent deploy, 50-source limit; BI import not checked, owner skipped), scratch bundle spikes/b17 deployed to dev (run 1052560486948722) |
 | 2026-12-15 | [W2-0 / 47 Pin the Publish-Skills Action - re-validated](2026-12-15_w2-0-47-pin-publish-action-revalidated.md) | Wave 2-0, session 47, mode edit, status pass: already completed in run 173649657388773 (commit 9c655dd); ci_pinned re-validated (tests/test_ci_workflows.py 17 passed, 0 skipped), no files changed (run 1052560486948722) |
 | 2026-12-15 | [W2-0 / 46 Repo Hygiene: Lint Coverage, sync.exclude, Plan Index (B33)](2026-12-15_w2-0-46-repo-hygiene.md) | Wave 2-0, session 46, mode edit, status pass: 25 files inherited from run 173649657388773 re-validated after owner fixes 854044a (ruff check/format, mypy src, pytest 524 passed, bundle validate OK) (run 1052560486948722) |

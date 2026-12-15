@@ -19,8 +19,8 @@ This folder is a Genie Ontology run project for the public `samples.tpch` data s
 |---|---|
 | `sdk_config.json` | the inputs above |
 | `PROJECT_MEMORY.md` | `templates/run/PROJECT_MEMORY.md` |
-| `ontology-metric-views/` | `templates/ontology-metric-views`; build 1 installs the pinned SDK wheel through the job environment (no vendored folder) |
-| `ontology-genie-agents/` | `templates/ontology-genie-agents` |
+| `ontology-metric-views/` | `templates/ontology-metric-views`, bundle `tpch-ontology-metric-views`; build 1 installs the pinned SDK wheel through the job environment (no vendored folder) |
+| `ontology-genie-agents/` | `templates/ontology-genie-agents`, bundle `tpch-ontology-genie-agents` |
 | `docs/plans/` | run kit: `waves.json`, `INDEX.md`, `README.md`, `plans/` |
 | `docs/research/` | domain research and KPI definitions (build-0 session 10a) |
 | `docs/semantics/` | glossary term files, 23 terms (session 10a) |
@@ -44,6 +44,10 @@ PYTHONPATH=src python -m genie_ontology_modeled_knowledge_sdk.scaffold --config 
 ```
 
 The scaffold never overwrites existing files (unless `--force`) and never touches `.databricks/`, so re-running it writes 0 files.
+
+## Bundle names
+
+The bundles are named `tpch-ontology-metric-views` and `tpch-ontology-genie-agents` (build-2 request [B13](../../docs/plans/build-2/REQUESTS.md#b13-project-specific-bundle-names-for-the-tpc-h-example)). Until build 2 they used the generic template names `ontology-metric-views` / `ontology-genie-agents`, so a project scaffolded from an older template shared TPC-H's deployment state. The bundle name sets `workspace.root_path` and the state, so the renamed bundles start with empty state: before their first deploy, bind the existing registration job, schema and Genie space with the [B13 bind runbook](../../docs/runbooks/b13_tpch_bundle_rename.md), and check that `bundle plan -t dev` shows 0 creates and 0 deletes. `tests/test_examples.py` fails on any example bundle whose name does not start with its example folder name.
 
 ## Overrides files (owner, gitignored)
 

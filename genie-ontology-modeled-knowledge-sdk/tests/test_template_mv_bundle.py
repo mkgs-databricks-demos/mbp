@@ -162,6 +162,27 @@ def test_register_notebook_exits_with_resolved_target():
     assert '"schema": args["target_schema"]' in last
 
 
+# B30 (supersedes PR #19): the forEach iteration reports through notebook.exit only.
+# Workspaces without task values inside a for_each iteration (Beta) fail every iteration on
+# taskValues.set after the view is created. The other tasks (generate_manifest, smoke_test,
+# cardinality_test) run outside the loop and keep theirs.
+REGISTER_SINGLE_MV_NOTEBOOKS = [
+    TEMPLATE / "notebooks" / "register_single_mv.ipynb",
+    TEMPLATE.parents[1] / "examples" / "tpch" / "ontology-metric-views" / "notebooks" / "register_single_mv.ipynb",
+]
+
+
+def _code_sources(nb: dict) -> str:
+    return "\n".join(_src(c) for c in nb["cells"] if c.get("cell_type") == "code")
+
+
+@pytest.mark.parametrize("path", REGISTER_SINGLE_MV_NOTEBOOKS, ids=["template", "tpch"])
+def test_register_single_mv_sets_no_task_values(path):
+    code = _code_sources(json.loads(path.read_text()))
+    assert "taskValues.set(" not in code
+    assert "notebook.exit(" in code
+
+
 def test_targets(bundle):
     targets = bundle["targets"]
     assert set(targets) == {"dev", "prd"}

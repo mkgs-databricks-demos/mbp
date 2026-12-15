@@ -4,8 +4,12 @@
 # CLI manages and replaces on every deploy, so older versions disappear. This job
 # copies the deployed wheel to <sdk_wheels volume>/releases/<version>/, which later
 # deploys do not touch, and checks that the release copy installs and reports its
-# version. Run it after every SDK deploy that changes the version:
+# version, then runs the release checks (release.compare_wheel_to_src; and
+# release.compare_published_skills when skills_catalog / skills_schema are set and
+# skills/ is present). Any difference fails the run. Run it after every SDK deploy
+# that changes the version:
 #   databricks bundle run sdk_release -t <target>
+# Release checklist: docs/distribution/wheel_publish.md.
 # Projects pin releases/<version> through sdk_wheel_subpath (template default).
 # Serverless notebook task; same job in every target.
 resources:
@@ -21,6 +25,10 @@ resources:
           default: ""
         - name: allow_replace
           default: "false"
+        - name: skills_catalog
+          default: ""
+        - name: skills_schema
+          default: ""
       tasks:
         - task_key: sdk_release
           notebook_task:

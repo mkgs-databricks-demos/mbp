@@ -111,7 +111,8 @@ def _copy_skills(tmp_path: Path) -> Path:
 
 def test_first_publish_creates_uploads_finalizes(ws, mapping):
     changed = sp.publish(ws, SKILLS_DIR, mapping)
-    local_total = sum(len(sp.read_skill_files(SKILLS_DIR / t.folder)) for t in mapping)
+    # Every skill folder file plus one VERSION stamp per skill.
+    local_total = sum(len(sp.read_skill_files(SKILLS_DIR / t.folder)) + 1 for t in mapping)
     assert set(changed) == {t.skill_id for t in mapping}
     assert sum(len(v) for v in changed.values()) == local_total
     assert all(v for v in changed.values())
@@ -152,6 +153,45 @@ def test_existing_skill_is_updated_not_duplicated(ws, mapping):
     sp.publish(ws, SKILLS_DIR, mapping)
     assert not [c for c, _ in ws.ai_gateway.calls if c == "create"]
     assert [c for c, _ in ws.ai_gateway.calls].count("finalize") == 6
+
+
+def test_published_skill_carries_the_sdk_version(ws, mapping):
+    from genie_ontology_modeled_knowledge_sdk import __version__
+
+    sp.publish(ws, SKILLS_DIR, mapping)
+    for t in mapping:
+        assert ws.files.data[f"{t.files_root}/{sp.VERSION_FILE}"] == f"{__version__}\n".encode()
+    sp.publish(ws, SKILLS_DIR, mapping, sdk_version="9.9.9")
+    stamps = {ws.files.data[f"{t.files_root}/{sp.VERSION_FILE}"] for t in mapping}
+    assert stamps == {b"9.9.9\n"}
+
+
+def test_new_version_uploads_only_the_stamp(ws, mapping):
+    sp.publish(ws, SKILLS_DIR, mapping, sdk_version="1.0.0")
+    before = len(ws.files.uploads)
+    changed = sp.publish(ws, SKILLS_DIR, mapping, sdk_version="1.0.1")
+    assert all(v == [sp.VERSION_FILE] for v in changed.values())
+    assert len(ws.files.uploads) - before == len(mapping)
+    assert sp.publish(ws, SKILLS_DIR, mapping, sdk_version="1.0.1") == {t.skill_id: [] for t in mapping}
+
+
+def test_republish_replaces_a_remote_skill_file(ws, mapping):
+    # B15: published skill files are always replaced by the repo version.
+    sp.publish(ws, SKILLS_DIR, mapping)
+    path = "/Skills/cat/sch/ontology_tuning/SKILL.md"
+    ws.files.data[path] = b"edited in the workspace"
+    changed = sp.publish(ws, SKILLS_DIR, mapping)
+    assert changed["ontology_tuning"] == ["SKILL.md"]
+    assert ws.files.data[path] == (SKILLS_DIR / "ontology-tuning" / "SKILL.md").read_text(encoding="utf-8").encode()
+
+
+def test_local_version_file_is_reserved(tmp_path):
+    skill = tmp_path / "ontology-x"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: ontology-x\ndescription: d\n---\nbody\n", encoding="utf-8")
+    assert sp.skill_limit_errors(skill) == []
+    (skill / sp.VERSION_FILE).write_text("1\n", encoding="utf-8")
+    assert any("reserved" in e for e in sp.skill_limit_errors(skill))
 
 
 def test_dry_run_writes_nothing(ws, mapping):

@@ -12,16 +12,22 @@ Glossary term file contract (``docs/plans/INDEX.md``)::
     subdomain: sales
     related_terms: [Discount, Gross Revenue]
     sources: [https://www.tpc.org/tpch/]
+    values_from_eda: true   # optional, default false
+    sensitive: true         # optional, default false
     ---
     ## Definition
     ...
     ## Business context
     ...
     ## Data usage
+    Source tables: catalog.schema.table, ...
+    ...
+    ## Values from EDA
     ...
 
 Page body sections (L200-F Wave 5.5): Definition, Business context, Data
-usage, Related terms, Source.
+usage (plus a ``Metric views:`` line once ``link_metric_views`` ran), Values
+(from EDA) when ``values_from_eda`` is true, Related terms, Source.
 
 Public API:
 
@@ -30,6 +36,9 @@ Public API:
 * ``to_page_payload(term, domain_id=None) -> dict``
 * ``upsert_pages(terms, client, *, domain_id=None, dry_run=True, status="DRAFT", only_ids=None)
   -> list[PageResult]``
+* ``title_collisions(client, domain_id, terms, *, only_ids=None) -> list[str]`` (preflight)
+* ``source_tables(term) -> list[str]`` and
+  ``link_metric_views(terms, registered) -> list[Term]`` (Data usage links)
 * ``created_ids(results)`` and ``format_registration_table(results)``
 * ``PagesClient`` (protocol) and ``RestPagesClient(ws)``
 
@@ -45,7 +54,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -62,6 +71,9 @@ __all__ = [
     "write_terms",
     "to_page_payload",
     "upsert_pages",
+    "title_collisions",
+    "source_tables",
+    "link_metric_views",
     "created_ids",
     "format_registration_table",
     "PAGE_FIELDS",
@@ -93,6 +105,22 @@ _SECTION_ALIASES = {
     "data_usage": {"data usage", "usage in data", "in the data"},
 }
 
+# Headings of a term file's EDA values section (lower case). The section stays in
+# ``extra_sections``; the page renders it as ``## Values (from EDA)`` only when the
+# term has ``values_from_eda: true``.
+_VALUES_HEADINGS = {"values from eda", "values (from eda)"}
+VALUES_HEADING = "Values (from EDA)"
+_VALUES_MARKER = re.compile(r"^[ \t]*values_from_eda[ \t]*:[ \t]*true[ \t]*$", re.IGNORECASE | re.MULTILINE)
+_VALUES_SOURCE = "Profiling source: deep EDA table profiles (`docs/data_profiles/`)."
+_VALUES_WITHHELD = (
+    "_Values withheld: this term is marked sensitive, so its column values are not shown "
+    "(sensitive columns keep values withheld by default)._"
+)
+_VALUES_PENDING = "_Not yet profiled._"
+
+# ``Source tables: a.b.c, a.b.d`` line in a term's Data usage section.
+_SOURCE_TABLES = re.compile(r"^[ \t]*source[ \t]+tables?[ \t]*:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+
 
 @dataclass
 class Term:
@@ -109,6 +137,13 @@ class Term:
     data_usage: str = ""
     extra_sections: dict[str, str] = field(default_factory=dict)
     path: str | None = None
+    # Front matter flags (B41). ``values_from_eda``: the term's coded values come from
+    # profiling, so the page shows its ``## Values from EDA`` section under Data usage.
+    # ``sensitive``: never show the term's values on the page, whatever the flag says.
+    values_from_eda: bool = False
+    sensitive: bool = False
+    # Registered metric view full names, set by ``link_metric_views`` (not written to term files).
+    metric_views: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -124,7 +159,10 @@ class PageResult:
     the others; machine-readable values are ``collision_other_domain`` (a
     same-title page exists in another domain; it is never updated),
     ``exists_not_owned`` (a same-title page in the domain is not in
-    ``only_ids``) and ``no_domain_id``. ``collisions`` lists the ids of
+    ``only_ids``), ``exists_in_domain`` (dry runs without ``only_ids``: a
+    same-title page already exists in the domain and the run would update it;
+    confirm it is the project's own or rename the term) and ``no_domain_id``.
+    Several flags are joined with ``"; "``. ``collisions`` lists the ids of
     same-title pages in other domains (dry runs only; live runs never list
     outside the domain).
     """
@@ -229,6 +267,16 @@ def _as_list(value: Any, key: str, path: str) -> list[str]:
     raise ValueError(f"{path}: front matter '{key}' must be a list or string")
 
 
+def _as_bool(value: Any, key: str, path: str) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in {"true", "false"}:
+        return value.strip().lower() == "true"
+    raise ValueError(f"{path}: front matter '{key}' must be true or false")
+
+
 def _split_sections(body: str) -> dict[str, str]:
     """Split markdown on ``## `` headings -> {heading: text}."""
     sections: dict[str, str] = {}
@@ -279,6 +327,8 @@ def parse_term_file(path: str | Path) -> Term | None:
         data_usage=known.get("data_usage", ""),
         extra_sections=extra,
         path=str(p),
+        values_from_eda=_as_bool(meta.get("values_from_eda"), "values_from_eda", str(p)),
+        sensitive=_as_bool(meta.get("sensitive"), "sensitive", str(p)),
     )
 
 
@@ -312,7 +362,8 @@ def parse_glossary(directory: str | Path) -> list[Term]:
 # Writing term files
 # ---------------------------------------------------------------------------
 
-_TERM_KEYS = {f for f in Term.__dataclass_fields__ if f != "path"}
+# ``metric_views`` is derived at page time (``link_metric_views``), so term files never carry it.
+_TERM_KEYS = {f for f in Term.__dataclass_fields__ if f not in {"path", "metric_views"}}
 _RESERVED_HEADINGS = {"related terms", "source", "sources"} | {n for names in _SECTION_ALIASES.values() for n in names}
 
 
@@ -343,6 +394,9 @@ def _coerce_term(item: Term | Mapping[str, Any]) -> Term:
             kw[key] = str(kw[key] or "")
     if "extra_sections" in kw:
         kw["extra_sections"] = {str(h): str(c or "") for h, c in dict(kw["extra_sections"] or {}).items()}
+    for key in ("values_from_eda", "sensitive"):
+        if key in kw:
+            kw[key] = _as_bool(kw[key], key, name)
     return Term(term=name, **kw)
 
 
@@ -367,6 +421,10 @@ def render_term_file(term: Term) -> str:
         meta["related_terms"] = list(term.related_terms)
     if term.sources:
         meta["sources"] = list(term.sources)
+    if term.values_from_eda:
+        meta["values_from_eda"] = True
+    if term.sensitive:
+        meta["sensitive"] = True
     front = yaml.safe_dump(meta, sort_keys=False, allow_unicode=True, default_flow_style=None, width=10_000).strip()
 
     sections = [("Definition", term.definition)]
@@ -550,13 +608,40 @@ def _clean_synonyms(term: Term) -> list[str]:
     return out[:MAX_SYNONYMS]
 
 
+def _values_section(term: Term, extras: dict[str, str]) -> str | None:
+    """Pop the term's EDA values section from ``extras``; return the page text for it.
+
+    ``None`` means no ``## Values (from EDA)`` section on the page. A sensitive term's
+    values section is always removed and never shown.
+    """
+    found = [h for h in extras if h.strip().lower() in _VALUES_HEADINGS]
+    if not term.values_from_eda and not (term.sensitive and found):
+        return None  # unchanged: the section (if any) renders as an ordinary extra section
+    content = "\n\n".join(extras.pop(h) for h in found)
+    if not term.values_from_eda:
+        return None  # sensitive: the values section is dropped from the page
+    if term.sensitive:
+        return _VALUES_WITHHELD
+    text = _VALUES_MARKER.sub("", content).strip()
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return f"{text or _VALUES_PENDING}\n\n{_VALUES_SOURCE}"
+
+
 def _render_body(term: Term) -> str:
+    extras = dict(term.extra_sections)
+    values = _values_section(term, extras)
     parts = [f"## Definition\n\n{term.definition or '_Not yet defined._'}"]
     if term.business_context:
         parts.append(f"## Business context\n\n{term.business_context}")
-    if term.data_usage:
-        parts.append(f"## Data usage\n\n{term.data_usage}")
-    for heading, content in term.extra_sections.items():
+    data_usage = term.data_usage
+    if term.metric_views:
+        line = "Metric views: " + ", ".join(f"`{mv}`" for mv in term.metric_views)
+        data_usage = f"{data_usage.rstrip()}\n\n{line}" if data_usage.strip() else line
+    if data_usage:
+        parts.append(f"## Data usage\n\n{data_usage}")
+    if values is not None:
+        parts.append(f"## {VALUES_HEADING}\n\n{values}")
+    for heading, content in extras.items():
         parts.append(f"## {heading}\n\n{content}")
     if term.related_terms:
         parts.append("## Related terms\n\n" + "\n".join(f"* {r}" for r in term.related_terms))
@@ -707,7 +792,12 @@ def upsert_pages(
 
         key = payload["display_name"].casefold()
         collisions = sorted(elsewhere.get(key, set()))
-        flag = "collision_other_domain" if collisions else note
+        flags = ["collision_other_domain"] if collisions else ([note] if note else [])
+        if dry_run and owned is None and in_domain.get(key):
+            # B6 preflight: without only_ids the run cannot tell the project's own page from another
+            # project's same-title page, so the dry run names it before the build.
+            flags.append("exists_in_domain")
+        flag = "; ".join(flags)
         if domain is None:
             results.append(
                 PageResult(
@@ -825,6 +915,117 @@ def upsert_pages(
         except Exception as e:  # noqa: BLE001 - one failing term must not stop the batch; reported per term
             results.append(PageResult(term=term.term, action="error", dry_run=dry_run, reason=str(e)))
     return results
+
+
+def _term_title(term: Term | str) -> str:
+    return (term.term if isinstance(term, Term) else str(term)).strip()
+
+
+def title_collisions(
+    client: PagesClient,
+    domain_id: str,
+    terms: Iterable[Term | str],
+    *,
+    only_ids: Iterable[str] | None = None,
+) -> list[str]:
+    """Glossary titles that already exist in the domain on a page the project does not own (B6).
+
+    Read-only preflight for the Pages dry run and ``setup_project.check_prereqs``:
+    lists only ``domain_id`` (``client.list_pages(domains/<id>)``) and compares
+    titles case insensitively. A same-title page counts unless its id is in
+    ``only_ids`` (the ids the project created, e.g. from ``pages_registration.md``);
+    without ``only_ids`` every same-title page in the domain counts. Pages the
+    client returns from another domain are ignored (titles are unique per
+    domain). Returns the term titles as given, in input order, without
+    duplicates; an empty list means no collision. Raises ``ValueError`` when
+    ``domain_id`` is empty.
+    """
+    if not domain_id or not str(domain_id).strip():
+        raise ValueError("title_collisions needs domain_id")
+    domain = _domain_name(str(domain_id))
+    owned = {_page_id(str(i).strip()) for i in only_ids or [] if str(i).strip()}
+    taken: set[str] = set()
+    for page in client.list_pages(domain):
+        page_domain = _page_domain(page)
+        if page_domain is not None and page_domain != domain:
+            continue
+        if _page_id(str(page.get("name") or "")) in owned:
+            continue
+        taken.add(_title_key(page))
+    out: list[str] = []
+    seen: set[str] = set()
+    for term in terms:
+        title = _term_title(term)
+        key = title.casefold()
+        if title and key in taken and key not in seen:
+            seen.add(key)
+            out.append(title)
+    return out
+
+
+def _table_key(name: str) -> str:
+    return ".".join(part.strip().strip("`").strip() for part in str(name).split(".")).casefold()
+
+
+def source_tables(term: Term) -> list[str]:
+    """Tables named on the ``Source tables:`` line(s) of the term's Data usage section.
+
+    Comma-separated; each entry's first word is the table (a note after it, such as
+    ``(line items)``, is ignored); backticks and a trailing period are removed;
+    entries without a dot (``not yet mapped``) are ignored. Order kept, duplicates
+    dropped.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for m in _SOURCE_TABLES.finditer(term.data_usage or ""):
+        for raw in m.group(1).split(","):
+            words = raw.split()
+            name = words[0].rstrip(".;").strip("`") if words else ""
+            if not name or "." not in name.strip("."):
+                continue
+            key = _table_key(name)
+            if key not in seen:
+                seen.add(key)
+                out.append(name)
+    return out
+
+
+def link_metric_views(terms: Iterable[Term], registered: Mapping[str, Iterable[str]]) -> list[Term]:
+    """Copies of ``terms`` with ``metric_views`` set from their source tables (B40 item 3).
+
+    ``registered`` maps a source table full name to the full names of the registered
+    metric views built on it (from ``docs/registration/registration_results.md`` and the
+    metric view YAML ``source`` / ``joins``). Table names match case insensitively and
+    without backticks. Each term keeps any ``metric_views`` it already has, then gets the
+    views of every table on its ``Source tables:`` line, in order, without duplicates.
+    ``upsert_pages`` renders them on a ``Metric views:`` line in "Data usage". The input
+    terms are not changed; a term with no mapped table is returned unchanged (as a copy).
+    """
+    index: dict[str, list[str]] = {}
+    for table, views in registered.items():
+        bucket = index.setdefault(_table_key(table), [])
+        for view in [views] if isinstance(views, str) else views:
+            v = str(view).strip()
+            if v and v not in bucket:
+                bucket.append(v)
+    out: list[Term] = []
+    for term in terms:
+        views = list(term.metric_views)
+        for table in source_tables(term):
+            for v in index.get(_table_key(table), []):
+                if v not in views:
+                    views.append(v)
+        out.append(
+            replace(
+                term,
+                metric_views=views,
+                synonyms=list(term.synonyms),
+                related_terms=list(term.related_terms),
+                sources=list(term.sources),
+                extra_sections=dict(term.extra_sections),
+            )
+        )
+    return out
 
 
 def created_ids(results: Iterable[PageResult]) -> list[str]:

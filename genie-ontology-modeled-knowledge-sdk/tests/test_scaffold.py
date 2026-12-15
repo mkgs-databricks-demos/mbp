@@ -263,6 +263,91 @@ def test_placeholder_agent_not_copied(project):
     assert not list((target / "ontology-genie-agents" / "agents").glob("*.geniespace.json"))
 
 
+def test_fresh_agents_bundle_has_no_agent_entries(project):
+    """B34: the scaffolded resources/genie_agents.yml has an empty genie_spaces map (validates before curation)."""
+    import yaml
+
+    target, _ = project
+    doc = yaml.safe_load((target / "ontology-genie-agents" / "resources" / "genie_agents.yml").read_text())
+    assert doc["resources"]["genie_spaces"] == {}
+
+
+def test_force_merges_sdk_config(project):
+    """B40 item 1: a forced re-scaffold keeps sdk_config.json keys the inputs do not carry."""
+    target, first = project
+    assert first.kept_keys == []
+    path = target / "sdk_config.json"
+    existing = json.loads(path.read_text())
+    existing["pages_domain_id"] = "domain-123"
+    existing["skills"] = {"catalog": "main", "schema": "sdk_skills", "ids": ["ontology-tuning"]}
+    existing["owner_note"] = "keep me"  # a key no widget or input carries
+    existing["target_schema"] = "old_schema"  # given again below: the input wins
+    path.write_text(json.dumps(existing, indent=2) + "\n")
+
+    report = scaffold_project(CONFIG, target, SDK_ROOT, force=True)
+    merged = json.loads(path.read_text())
+    assert merged["pages_domain_id"] == "domain-123"
+    assert merged["skills"] == existing["skills"]
+    assert merged["owner_note"] == "keep me"
+    assert merged["target_schema"] == CONFIG["target_schema"]
+    assert merged["domain_name"] == CONFIG["domain_name"]
+    assert {"pages_domain_id", "skills", "owner_note"} <= set(report.kept_keys)
+    assert "target_schema" not in report.kept_keys
+    assert report.to_dict()["kept_keys"] == report.kept_keys
+    assert "sdk_config.json" in report.overwritten
+
+    again = scaffold_project(CONFIG, target, SDK_ROOT, force=True)
+    assert "sdk_config.json" in again.unchanged  # merge is stable
+    assert json.loads(path.read_text()) == merged
+
+
+def test_force_merge_keeps_existing_value_for_defaulted_key(project):
+    """A key the input does not give (only defaulted) keeps the existing file's value."""
+    target, _ = project
+    path = target / "sdk_config.json"
+    cfg = {k: v for k, v in CONFIG.items() if k != "max_metric_views_per_agent"}
+    existing = json.loads(path.read_text())
+    existing["max_metric_views_per_agent"] = 20
+    path.write_text(json.dumps(existing))
+    report = scaffold_project(cfg, target, SDK_ROOT, force=True)
+    assert json.loads(path.read_text())["max_metric_views_per_agent"] == 20
+    assert "max_metric_views_per_agent" in report.kept_keys
+
+
+def test_without_force_sdk_config_is_skipped(project):
+    target, _ = project
+    path = target / "sdk_config.json"
+    existing = json.loads(path.read_text())
+    existing["pages_domain_id"] = "domain-123"
+    path.write_text(json.dumps(existing))
+    before = path.read_bytes()
+    report = scaffold_project(CONFIG, target, SDK_ROOT)
+    assert "sdk_config.json" in report.skipped and report.kept_keys == []
+    assert path.read_bytes() == before
+
+
+def test_force_replaces_unparseable_sdk_config(project):
+    target, _ = project
+    path = target / "sdk_config.json"
+    path.write_text("not json")
+    report = scaffold_project(CONFIG, target, SDK_ROOT, force=True)
+    assert "sdk_config.json" in report.overwritten and report.kept_keys == []
+    assert validate_config(json.loads(path.read_text())) == []
+
+
+def test_sdk_version_recorded(project):
+    """B14: the scaffold report and PROJECT_MEMORY.md record the SDK version."""
+    from genie_ontology_modeled_knowledge_sdk import __version__
+
+    target, report = project
+    assert report.sdk_version == __version__
+    assert report.to_dict()["sdk_version"] == __version__
+    memory = (target / "PROJECT_MEMORY.md").read_text()
+    assert "\n## SDK\n" in memory
+    section = memory.split("\n## SDK\n", 1)[1]
+    assert f"`{__version__}`" in section and "`wheel`" in section
+
+
 def test_schema_name_rendered_from_target_schema(project):
     import yaml
 

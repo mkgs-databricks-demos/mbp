@@ -38,6 +38,26 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
 
+  version-bump:
+    # B14: src/, skills/ and templates/ are released content. A pull request that changes any of
+    # them must bump [project] version in pyproject.toml (release.needs_version_bump against the
+    # merge base with the target branch; release checklist: docs/distribution/wheel_publish.md).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - run: pip install -e .
+      - name: Version bump when src/, skills/ or templates/ changed
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          base="$(git merge-base "origin/${BASE_REF}" HEAD)"
+          python -m genie_ontology_modeled_knowledge_sdk.release needs-bump --base "$base" --head HEAD
+
   typecheck:
     runs-on: ubuntu-latest
     steps:

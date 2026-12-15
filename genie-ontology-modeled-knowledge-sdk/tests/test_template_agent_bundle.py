@@ -1,19 +1,26 @@
 """Static checks for the Genie Agent bundle template (templates/ontology-genie-agents, DAB 2).
 
-The live check (`bundle validate --strict --target dev` after the render step) is run by
-the build gate with the CLI; these tests cover what can be checked without a workspace.
+The live check (`bundle validate --strict --target dev` on a freshly scaffolded bundle) is
+run by the build gate with the CLI; these tests cover what can be checked without a
+workspace. ``test_fresh_scaffold_bundle_validates_with_cli`` runs the live check too when
+``GOS_BUNDLE_VALIDATE=1`` and the ``databricks`` CLI is on ``PATH`` (it needs workspace auth);
+``GOS_AGENTS_DEV_OVERRIDES`` may point at a real dev ``variable-overrides.json`` to use instead
+of the fixture below (its values are never printed).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
 
-from genie_ontology_modeled_knowledge_sdk import geniespace
+from genie_ontology_modeled_knowledge_sdk import geniespace, scaffold
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "templates" / "ontology-genie-agents"
@@ -21,6 +28,18 @@ RESOURCES = BUNDLE / "resources"
 AGENTS = BUNDLE / "agents"
 RENDERED_DIR = ".rendered"
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Template reference samples that scaffold never copies and no resource entry points at.
+PLACEHOLDER_NAMES = {p.name for p in scaffold.PLACEHOLDER_FILES if p.parts[0] == "ontology-genie-agents"}
+
+# Dev overrides fixture: the keys an owner writes in .databricks/bundle/dev/variable-overrides.json.
+DEV_OVERRIDES = {"warehouse_id": "0123456789abcdef", "catalog": "dev_catalog", "schema": "dev_user_ontology_fixture"}
+SCAFFOLD_CONFIG = {
+    "domain_name": "fixture_domain",
+    "domain_context": "Fixture domain used to check that a freshly scaffolded agents bundle validates.",
+    "source_tables": ["samples.tpch.orders"],
+    "target_catalog": "main",
+    "target_schema": "ontology_fixture",
+}
 
 
 def _load(path: Path) -> dict:
@@ -116,9 +135,18 @@ def test_no_hosts_or_user_names():
     walk(_bundle())
 
 
+def test_template_has_no_agent_entries():
+    """B34: the template starts with an empty genie_spaces map; agent curation writes the entries."""
+    for path in _resource_files():
+        resources = _load(path).get("resources") or {}
+        if "genie_spaces" in resources:
+            assert resources["genie_spaces"] == {}, f"{path.name}: template must not define agents"
+    assert _genie_spaces() == {}
+    assert "genie_spaces: {}" in (RESOURCES / "genie_agents.yml").read_text(encoding="utf-8")
+
+
 def test_genie_spaces_resource_shape():
     spaces = _genie_spaces()
-    assert "ontology_agent" in spaces
     allowed = {"title", "description", "warehouse_id", "file_path", "serialized_space", "parent_path", "permissions"}
     for key, (_, spec) in spaces.items():
         assert set(spec) <= allowed, f"{key}: unknown keys {set(spec) - allowed}"
@@ -137,9 +165,66 @@ def test_file_path_sources_exist():
 
 
 def test_one_resource_per_agent_file():
+    """Every non-placeholder agent file has exactly one resource entry, and vice versa."""
     sources = sorted(_source_for(yml, spec["file_path"]).name for yml, spec in _genie_spaces().values())
-    files = sorted(p.name for p in AGENTS.glob(f"*{geniespace.SPACE_FILE_SUFFIX}"))
-    assert files and sources == files
+    files = sorted(p.name for p in AGENTS.glob(f"*{geniespace.SPACE_FILE_SUFFIX}") if p.name not in PLACEHOLDER_NAMES)
+    assert sources == files
+    assert not set(sources) & PLACEHOLDER_NAMES, "no resource may point at the template placeholder"
+
+
+@pytest.fixture()
+def fresh_bundle(tmp_path: Path) -> Path:
+    """A freshly scaffolded agents bundle with the dev overrides fixture written, before any curation."""
+    target = tmp_path / "fresh"
+    scaffold.scaffold_project(SCAFFOLD_CONFIG, target, ROOT, project_name="fresh")
+    bundle = target / "ontology-genie-agents"
+    overrides = bundle / ".databricks" / "bundle" / "dev" / "variable-overrides.json"
+    overrides.parent.mkdir(parents=True)
+    real = os.environ.get("GOS_AGENTS_DEV_OVERRIDES")
+    if real:
+        shutil.copyfile(real, overrides)
+    else:
+        overrides.write_text(json.dumps(DEV_OVERRIDES), encoding="utf-8")
+    return bundle
+
+
+def test_fresh_scaffold_bundle_is_valid_before_curation(fresh_bundle: Path):
+    """B34: no placeholder agent, no genie_spaces entry, and every required variable is resolved for dev."""
+    assert not list((fresh_bundle / "agents").glob(f"*{geniespace.SPACE_FILE_SUFFIX}"))
+    assert (fresh_bundle / "agents" / ".gitkeep").is_file()
+    for path in sorted((fresh_bundle / "resources").glob("*.yml")):
+        spaces = ((_load(path).get("resources") or {}).get("genie_spaces")) or {}
+        assert spaces == {}, f"{path.name}: fresh scaffold defines agents {sorted(spaces)}"
+    bundle = _load(fresh_bundle / "databricks.yml")
+    assert bundle["bundle"]["name"] == "fresh-ontology-genie-agents"
+    overrides = json.loads(
+        (fresh_bundle / ".databricks" / "bundle" / "dev" / "variable-overrides.json").read_text(encoding="utf-8")
+    )
+    dev_vars = bundle["targets"]["dev"].get("variables") or {}
+    unresolved = [
+        name
+        for name, spec in bundle["variables"].items()
+        if "default" not in spec and name not in dev_vars and name not in overrides
+    ]
+    assert unresolved == [], f"dev variables without a value: {unresolved}"
+    assert set(overrides) <= set(bundle["variables"]), "overrides set an undeclared variable"
+
+
+@pytest.mark.skipif(
+    os.environ.get("GOS_BUNDLE_VALIDATE") != "1" or shutil.which("databricks") is None,
+    reason="live CLI check: set GOS_BUNDLE_VALIDATE=1 with an authenticated databricks CLI on PATH",
+)
+def test_fresh_scaffold_bundle_validates_with_cli(fresh_bundle: Path):
+    """B34 live check: `bundle validate --strict -t dev` passes on a fresh scaffold (fresh_scaffold_validates)."""
+    proc = subprocess.run(
+        ["databricks", "bundle", "validate", "--strict", "-t", "dev"],
+        cwd=fresh_bundle,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:] or proc.stdout[-2000:]
 
 
 @pytest.mark.parametrize("path", sorted(AGENTS.glob(f"*{geniespace.SPACE_FILE_SUFFIX}")), ids=lambda p: p.name)

@@ -11,7 +11,7 @@ Declarative Automation Bundle that deploys the Genie Agents of a Genie Ontology 
 | Path | Contents |
 |---|---|
 | `databricks.yml` | Bundle, variables, targets |
-| `resources/genie_agents.yml` | One `genie_spaces` entry per agent (`ontology_agent` to start) |
+| `resources/genie_agents.yml` | One `genie_spaces` entry per agent; an empty map until agent curation writes the entries |
 | `agents/*.geniespace.json` | Committed, **tokenized** space files (`${target_catalog}.${target_schema}.<metric_view>`) |
 | `.rendered/` | Rendered space files with real names. Gitignored; produced by the render step |
 | `.databricks/bundle/<target>/variable-overrides.json` | Your workspace-specific variable values. Gitignored |
@@ -80,14 +80,14 @@ databricks bundle validate --strict --target dev
 databricks bundle deploy --target dev
 ```
 
-Validate fails with `failed to read serialized genie space from file_path` until step 2 has run.
+A freshly scaffolded bundle has no agents (`genie_spaces: {}`), so it validates with only the overrides file from step 1. Once agents exist, validate fails with `failed to read serialized genie space from file_path` until step 2 has run.
 
 ## Adding an agent
 
 1. Generate `agents/<name>.geniespace.json` with `genie_ontology_modeled_knowledge_sdk.geniespace` (`plan_agents` -> `build_space` -> `space_to_json`). Keep identifiers tokenized and check it with `validate_space` (at most 30 data sources per agent).
-2. Add one entry under `resources.genie_spaces` in `resources/genie_agents.yml`, with `file_path: ../.rendered/<name>.geniespace.json`, the same `warehouse_id`, `parent_path` and `permissions` as `ontology_agent`, and its own `title` / `description`.
+2. Add one entry under `resources.genie_spaces` in `resources/genie_agents.yml` (replace the empty `{}` map for the first agent), with `file_path: ../.rendered/<name>.geniespace.json`, `warehouse_id: ${var.warehouse_id}`, `parent_path: ${var.genie_parent_path}`, `permissions: ${var.agent_permissions}` and its own `title` / `description` (the comment at the top of the file shows the shape).
 3. Render (step 2) and validate (step 3).
 
-The template's `ontology_agent` points at a placeholder metric view `mv_placeholder`. `scaffold_project` does not copy that placeholder file into a project (agent curation writes the real agents); replace the `ontology_agent` entry in `resources/genie_agents.yml` with your agents.
+After curation the file has exactly one entry per `agents/*.geniespace.json` file. The template's `agents/ontology_agent.geniespace.json` is a reference sample over a placeholder metric view `mv_placeholder`; it has no resource entry, and `scaffold_project` never copies it into a project.
 
 Note for Databricks workspace Git folders: the workspace file editor cannot create files ending in `.geniespace.json` ("Requested node type [UNKNOWN] is not supported"). Write them from a terminal, the render CLI, or the workspace import API with `format: RAW`.

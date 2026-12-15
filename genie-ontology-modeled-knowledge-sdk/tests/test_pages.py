@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import uuid
 from pathlib import Path
 
@@ -14,14 +15,20 @@ from genie_ontology_modeled_knowledge_sdk.pages import (
     Term,
     created_ids,
     format_registration_table,
+    link_metric_views,
     parse_glossary,
     parse_term_file,
+    render_term_file,
+    source_tables,
+    title_collisions,
     to_page_payload,
     upsert_pages,
     write_terms,
 )
 
 GLOSSARY = Path(__file__).parent / "fixtures" / "glossary"
+EDA_GLOSSARY = GLOSSARY / "eda"
+GOLDEN = GLOSSARY / "golden" / "pre_0_2_0.json"
 DOMAIN = "11111111-2222-3333-4444-555555555555"
 OTHER_DOMAIN = "99999999-8888-7777-6666-555555555555"
 
@@ -496,3 +503,198 @@ def test_write_terms_rejects_bad_input_before_writing(tmp_path):
     with pytest.raises(ValueError, match="heading"):
         write_terms([Term(term="A", definition="x\n\n## Sneaky\n\ny")], tmp_path)
     assert list(tmp_path.glob("*.md")) == []
+
+
+# ---------------------------------------------------------------------------
+# B41: values_from_eda and sensitive terms
+# ---------------------------------------------------------------------------
+
+
+def _headings(body: str) -> list[str]:
+    return [line for line in body.splitlines() if line.startswith("## ")]
+
+
+def _section(body: str, heading: str) -> str:
+    start = body.index(f"## {heading}\n")
+    nxt = body.find("\n## ", start + 1)
+    return body[start : nxt if nxt != -1 else len(body)]
+
+
+@pytest.fixture
+def eda_terms() -> dict[str, Term]:
+    return {t.term: t for t in parse_glossary(EDA_GLOSSARY)}
+
+
+def test_terms_without_new_keys_render_byte_identical_to_pre_0_2_0(terms):
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    assert sorted(golden) == [t.term for t in terms]
+    for t in terms:
+        assert not t.values_from_eda and not t.sensitive and t.metric_views == []
+        assert to_page_payload(t)["body"] == golden[t.term]["body"]
+        assert render_term_file(t) == golden[t.term]["term_file"]
+
+
+def test_values_from_eda_round_trips_and_renders_under_data_usage(eda_terms, tmp_path):
+    rf = eda_terms["Return Flag"]
+    assert rf.values_from_eda is True and rf.sensitive is False
+    assert "Values from EDA" in rf.extra_sections
+
+    paths = write_terms([rf], tmp_path)
+    text = Path(paths[0]).read_text(encoding="utf-8")
+    assert "\nvalues_from_eda: true\n---\n" in text and "sensitive" not in text
+    (back,) = parse_glossary(tmp_path)
+    assert {**back.__dict__, "path": None} == {**rf.__dict__, "path": None}
+
+    body = to_page_payload(back)["body"]
+    assert _headings(body) == [
+        "## Definition",
+        "## Data usage",
+        "## Values (from EDA)",
+        "## Related terms",
+        "## Source",
+    ]
+    values = _section(body, "Values (from EDA)")
+    assert "`A`, `N`, `R`" in values and "Profiling source: deep EDA" in values
+    assert "values_from_eda" not in body  # the hand-over marker line is not page content
+
+
+def test_values_from_eda_via_write_terms_mapping_and_without_section(tmp_path):
+    write_terms([{"term": "Line Status", "definition": "Code.", "values_from_eda": "true"}], tmp_path)
+    (t,) = parse_glossary(tmp_path)
+    assert t.values_from_eda is True
+    values = _section(to_page_payload(t)["body"], "Values (from EDA)")
+    assert "Not yet profiled" in values
+
+
+def test_sensitive_term_keeps_values_withheld(eda_terms, tmp_path):
+    phone = eda_terms["Customer Phone"]
+    assert phone.values_from_eda and phone.sensitive
+    body = to_page_payload(phone)["body"]
+    assert "## Values (from EDA)" in body and "Values withheld" in body
+    assert "11-111" not in body and "22-222" not in body
+    assert "## Values from EDA" not in body
+
+    # sensitive without the flag: the values section is still never shown
+    plain = copy.deepcopy(phone)
+    plain.values_from_eda = False
+    body = to_page_payload(plain)["body"]
+    assert "11-111" not in body and "Values" not in "".join(_headings(body))
+
+    # both flags survive a round trip
+    write_terms([phone], tmp_path)
+    (back,) = parse_glossary(tmp_path)
+    assert back.sensitive and back.values_from_eda
+
+
+def test_values_section_without_flag_renders_as_before():
+    t = Term(term="Status", definition="A code.", extra_sections={"Values from EDA": "A, B"})
+    assert _headings(to_page_payload(t)["body"]) == ["## Definition", "## Values from EDA"]
+
+
+def test_bad_flag_value_raises(tmp_path):
+    (tmp_path / "x.md").write_text("---\nterm: X\nvalues_from_eda: maybe\n---\n## Definition\n\nx\n")
+    with pytest.raises(ValueError, match="values_from_eda"):
+        parse_glossary(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# B6: title collisions
+# ---------------------------------------------------------------------------
+
+
+def test_title_collisions_reports_same_title_pages_in_the_domain(terms):
+    client = FakePagesClient([_page("theirs", "discount", DOMAIN), _page("far", "Net Revenue", OTHER_DOMAIN)])
+    assert title_collisions(client, DOMAIN, terms) == ["Discount"]
+    assert client.calls == [("list_pages", f"domains/{DOMAIN}")]  # domain only, read-only
+    assert title_collisions(client, DOMAIN, terms, only_ids=["pages/theirs"]) == []  # the project's own page
+    assert title_collisions(client, DOMAIN, ["Discount", "DISCOUNT", "Other"]) == ["Discount"]
+    assert title_collisions(FakePagesClient(), DOMAIN, terms) == []
+    assert client.writes == []
+    with pytest.raises(ValueError, match="domain_id"):
+        title_collisions(client, " ", terms)
+
+
+def test_title_collisions_ignore_pages_from_other_domains(terms):
+    class LeakyClient(FakePagesClient):
+        def list_pages(self, domain=None):
+            return super().list_pages(None)
+
+    client = LeakyClient([_page("far", "Discount", OTHER_DOMAIN)])
+    assert title_collisions(client, DOMAIN, terms) == []
+
+
+def test_dry_run_lists_in_domain_collisions(terms):
+    client = FakePagesClient([_page("theirs", "Discount", DOMAIN)])
+    dry = {r.term: r for r in upsert_pages(terms, client, domain_id=DOMAIN)}
+    assert "exists_in_domain" in dry["Discount"].reason and dry["Discount"].page_id == "theirs"
+    assert dry["Net Revenue"].reason == "" and dry["Order Priority"].reason == ""
+    with_ids = {r.term: r for r in upsert_pages(terms, client, domain_id=DOMAIN, only_ids=[])}
+    assert with_ids["Discount"].action == "skipped" and with_ids["Discount"].reason == "exists_not_owned"
+    assert client.writes == []
+
+    empty = upsert_pages(terms, FakePagesClient(), domain_id=DOMAIN)
+    assert all("exists_in_domain" not in r.reason for r in empty)
+
+
+# ---------------------------------------------------------------------------
+# B40 item 3: metric views in Data usage
+# ---------------------------------------------------------------------------
+
+REGISTERED = {
+    "SAMPLES.TPCH.LINEITEM": ["main.ontology.mv_returns", "main.ontology.mv_revenue"],
+    "`samples`.`tpch`.`customer`": "main.ontology.mv_orders",
+    "samples.tpch.part": ["main.ontology.mv_supply_cost"],
+}
+
+
+def test_source_tables_parsing():
+    t = Term(
+        term="T",
+        data_usage="Source tables: `samples.tpch.lineitem`, samples.tpch.orders (orders), not yet mapped.\n\n"
+        "Formula.\nsource table: samples.tpch.LINEITEM, samples.tpch.part.",
+    )
+    assert source_tables(t) == ["samples.tpch.lineitem", "samples.tpch.orders", "samples.tpch.part"]
+    assert source_tables(Term(term="U", data_usage="Source tables: not yet mapped")) == []
+
+
+def test_link_metric_views_renders_full_names_in_data_usage(eda_terms, terms, tmp_path):
+    inputs = [eda_terms["Return Flag"], eda_terms["Customer Phone"], *terms]
+    before = copy.deepcopy(inputs)
+    linked = {t.term: t for t in link_metric_views(inputs, REGISTERED)}
+    assert inputs == before  # inputs untouched
+
+    assert linked["Return Flag"].metric_views == ["main.ontology.mv_returns", "main.ontology.mv_revenue"]
+    assert linked["Customer Phone"].metric_views == ["main.ontology.mv_orders"]
+    body = to_page_payload(linked["Return Flag"])["body"]
+    usage = _section(body, "Data usage")
+    assert "Metric views: `main.ontology.mv_returns`, `main.ontology.mv_revenue`" in usage
+    assert body.index("Metric views:") < body.index("## Values (from EDA)")
+
+    # terms without a mapped source table render exactly as before
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    for t in terms:
+        assert linked[t.term].metric_views == []
+        assert to_page_payload(linked[t.term])["body"] == golden[t.term]["body"]
+
+    # idempotent, and the derived names are never written to term files
+    again = link_metric_views(list(linked.values()), REGISTERED)
+    assert [t.metric_views for t in again] == [t.metric_views for t in linked.values()]
+    assert "metric_views" not in render_term_file(linked["Return Flag"])
+    with pytest.raises(ValueError, match="unknown term keys"):
+        write_terms([{"term": "A", "metric_views": ["x"]}], tmp_path)
+
+
+def test_link_metric_views_without_data_usage_text():
+    t = Term(term="Bare", definition="x.", metric_views=["main.ontology.mv_a"])
+    assert _section(to_page_payload(t)["body"], "Data usage") == "## Data usage\n\nMetric views: `main.ontology.mv_a`\n"
+
+
+def test_upsert_writes_linked_metric_views_then_is_idempotent(eda_terms):
+    linked = link_metric_views([eda_terms["Return Flag"]], REGISTERED)
+    client = FakePagesClient()
+    (first,) = upsert_pages(linked, client, dry_run=False, domain_id=DOMAIN)
+    assert first.action == "created"
+    page = client.pages[first.page_id]
+    assert "`main.ontology.mv_returns`" in page["body"]
+    (second,) = upsert_pages(linked, client, dry_run=False, domain_id=DOMAIN)
+    assert second.action == "unchanged"

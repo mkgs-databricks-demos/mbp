@@ -4,7 +4,8 @@ Public API (cross-session contract, see ``docs/plans/INDEX.md``):
 
 * ``scaffold_project(cfg, target_dir, sdk_root, *, force=False, branch=None, vendor=False) -> ScaffoldReport``
 * ``vendored_modules(sdk_root) -> tuple[str, ...]`` - import closure vendored with ``vendor=True``
-* ``ScaffoldReport`` - what was written, left unchanged, skipped or overwritten
+* ``ScaffoldReport`` - what was written, left unchanged, skipped or overwritten, the
+  ``sdk_config.json`` keys kept on a forced re-scaffold, and the SDK version
 * CLI: ``python -m genie_ontology_modeled_knowledge_sdk.scaffold --config sdk_config.json --target <dir>``
 
 What it creates (``docs/plans/INDEX.md`` "Run project layout")::
@@ -32,9 +33,17 @@ Rules:
   default is not kept), so DAB 1 and the resolved target agree from the start.
 * The template's placeholder agent ``agents/ontology_agent.geniespace.json`` is
   not copied (agent curation writes the real agents); ``agents/.gitkeep`` keeps
-  the folder.
+  the folder. The agents bundle's ``resources/genie_agents.yml`` starts with an
+  empty ``genie_spaces`` map, so a fresh scaffold passes ``bundle validate``
+  before curation.
 * Existing files are never overwritten unless ``force=True``. A file whose
   content already matches is left alone (so a second run writes 0 files).
+* ``sdk_config.json`` with ``force=True`` is merged, not replaced: keys given in
+  ``cfg`` win, keys of the existing file that ``cfg`` does not carry (for example
+  ``pages_domain_id``, ``skills`` or a key with no widget) are kept and listed in
+  ``ScaffoldReport.kept_keys``. A key is never dropped silently.
+* The SDK version is recorded in ``ScaffoldReport.sdk_version`` and in an "SDK"
+  section of the scaffolded ``PROJECT_MEMORY.md``.
 * ``.databricks/`` (bundle state, ``variable-overrides.json``) and ``.rendered/``
   (rendered agent files) are never read from the templates nor written in the
   project, even with ``force``.
@@ -77,6 +86,8 @@ __all__ = [
     "render_schema_name",
     "render_tokens",
     "scaffold_project",
+    "sdk_memory_section",
+    "skills_memory_section",
     "main",
 ]
 
@@ -119,6 +130,7 @@ _RUN_TO_PLANS = ("waves.json", "INDEX.md", "README.md", "plans")
 # Template placeholders that are not copied into a project (project-relative paths).
 PLACEHOLDER_FILES = frozenset({Path("ontology-genie-agents/agents/ontology_agent.geniespace.json")})
 _AGENTS_KEEP = Path("ontology-genie-agents/agents/.gitkeep")
+_SDK_CONFIG = Path("sdk_config.json")
 
 _MV_BUNDLE_YML = Path("ontology-metric-views/databricks.yml")
 # The `default:` line inside the `schema_name:` variable block of DAB 1.
@@ -135,6 +147,9 @@ class ScaffoldReport:
     overwritten: list[str] = field(default_factory=list)  # differed, replaced because force=True
     unchanged: list[str] = field(default_factory=list)  # existed with identical content
     skipped: list[str] = field(default_factory=list)  # existed with different content, kept
+    # sdk_config.json keys kept from the existing file on a forced re-scaffold (not given in cfg)
+    kept_keys: list[str] = field(default_factory=list)
+    sdk_version: str = ""  # SDK version the project was scaffolded with
 
     @property
     def files_written(self) -> int:
@@ -149,6 +164,8 @@ class ScaffoldReport:
             "overwritten": list(self.overwritten),
             "unchanged": list(self.unchanged),
             "skipped": list(self.skipped),
+            "kept_keys": list(self.kept_keys),
+            "sdk_version": self.sdk_version,
         }
 
 
@@ -283,6 +300,33 @@ def skills_memory_section(skills: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def sdk_memory_section(sdk_version: str, distribution: str) -> str:
+    """``PROJECT_MEMORY.md`` section recording the SDK version the project was scaffolded with (B14)."""
+    return (
+        "## SDK\n"
+        "\n"
+        f"Scaffolded with Genie Ontology Modeled Knowledge SDK `{sdk_version}` "
+        f"(`sdk_config.json` `sdk_distribution`: `{distribution}`). Build sessions install or vendor "
+        "this version. After an SDK upgrade, re-run the scaffold with `force` (it merges "
+        "`sdk_config.json`) and update this line.\n"
+    )
+
+
+def _merge_config(existing: dict[str, Any], new: dict[str, Any], given: set[str]) -> tuple[dict[str, Any], list[str]]:
+    """Merge ``new`` into ``existing``: keys in ``given`` win, other existing keys are kept.
+
+    Keys of ``new`` that ``existing`` lacks are added (defaults included). Returns the
+    merged dict (existing key order first) and the existing keys kept because ``given``
+    does not carry them.
+    """
+    merged = dict(existing)
+    for key, value in new.items():
+        if key in given or key not in existing:
+            merged[key] = value
+    kept = [key for key in existing if key not in given]
+    return merged, kept
+
+
 def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool = False) -> list[tuple[Path, bytes]]:
     """Return ``(relative destination, content)`` for every file to scaffold."""
     templates = sdk_root / "templates"
@@ -326,6 +370,8 @@ def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool =
     if not memory.is_file():
         raise FileNotFoundError(f"run kit file missing: {memory}")
     memory_bytes = _render_bytes(memory.read_bytes(), values)
+    sdk_section = sdk_memory_section(values["sdk_version"], cfg.sdk_distribution or "wheel")
+    memory_bytes = memory_bytes.rstrip(b"\n") + b"\n\n" + sdk_section.encode("utf-8")
     if cfg.skills:
         memory_bytes = memory_bytes.rstrip(b"\n") + b"\n\n" + skills_memory_section(cfg.skills).encode("utf-8")
     out.append((Path("PROJECT_MEMORY.md"), memory_bytes))
@@ -336,7 +382,7 @@ def _plan(sdk_root: Path, cfg: SdkConfig, values: dict[str, str], vendor: bool =
         out.append((VENDORED_DIR / VENDORED_VERSION_FILE, (_sdk_version(sdk_root) + "\n").encode("utf-8")))
 
     config_text = json.dumps(cfg.to_dict(), indent=2) + "\n"
-    out.append((Path("sdk_config.json"), config_text.encode("utf-8")))
+    out.append((_SDK_CONFIG, config_text.encode("utf-8")))
 
     for d in DOCS_DIRS:
         out.append((Path("docs") / d / ".gitkeep", b""))
@@ -371,9 +417,14 @@ def scaffold_project(
     the build feature branch written to the run kit's top-level ``branch``
     (default ``genie-build-<project_name>``; ``main``/``master`` raise
     ``ValueError``).
+
+    With ``force``, an existing ``sdk_config.json`` is merged: the keys given in
+    ``cfg`` (every serialized key when ``cfg`` is an ``SdkConfig``, plus
+    ``sdk_distribution``) win, the others are kept and listed in ``kept_keys``.
     """
     c = cfg if isinstance(cfg, SdkConfig) else config_from_dict(cfg)
     c = replace(c, sdk_distribution="vendored" if vendor else "wheel")
+    given = set(c.to_dict()) if isinstance(cfg, SdkConfig) else set(cfg) | {"sdk_distribution"}
     target = Path(target_dir)
     sdk = Path(sdk_root)
     name = project_name or target.resolve().name
@@ -387,13 +438,18 @@ def scaffold_project(
         "branch": branch_name,
         "sdk_version": _sdk_version(sdk),
     }
-    report = ScaffoldReport(target_dir=str(target))
+    report = ScaffoldReport(target_dir=str(target), sdk_version=values["sdk_version"])
 
     for rel, content in _plan(sdk, c, values, vendor=vendor):
         if _is_protected(rel):  # defensive: the plan never yields these
             continue
         dst = target / rel
         key = rel.as_posix()
+        if rel == _SDK_CONFIG and force and dst.is_file():
+            existing = _read_json_object(dst)
+            if existing is not None:
+                merged, report.kept_keys = _merge_config(existing, json.loads(content), given)
+                content = (json.dumps(merged, indent=2) + "\n").encode("utf-8")
         if dst.exists():
             if dst.is_file() and dst.read_bytes() == content:
                 report.unchanged.append(key)
@@ -408,6 +464,15 @@ def scaffold_project(
         dst.write_bytes(content)
         report.written.append(key)
     return report
+
+
+def _read_json_object(path: Path) -> dict[str, Any] | None:
+    """``path`` parsed as a JSON object, or ``None`` if it is not one (then it is replaced as before)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _default_sdk_root() -> Path:
@@ -427,7 +492,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-name", default=None)
     parser.add_argument("--bundle-target", default="dev")
     parser.add_argument("--branch", default=None, help="build feature branch (default genie-build-<project>)")
-    parser.add_argument("--force", action="store_true", help="overwrite files that differ")
+    parser.add_argument(
+        "--force", action="store_true", help="overwrite files that differ (sdk_config.json is merged, not replaced)"
+    )
     parser.add_argument(
         "--vendor",
         action="store_true",
