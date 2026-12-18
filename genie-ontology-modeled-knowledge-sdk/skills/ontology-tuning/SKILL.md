@@ -24,7 +24,9 @@ Never hard-code these; read them from `genie_ontology_modeled_knowledge_sdk.benc
 | `ASYMPTOTE_DELTA_PP` / `ASYMPTOTE_WINDOW` | 1.0 / 2 | stop when each of the last `ASYMPTOTE_WINDOW` iterations gained less than this (percentage points) |
 | `HOLDOUT_TOLERANCE_PP` | 2.0 | latest holdout accuracy within this of its best |
 | `MAX_FIX_ITERATIONS` | 6 | `asymptote` reports `exhausted` after this many plans |
-| `QUESTION_TYPES` | `simple`, `breakdown`, `time`, `filter`, `ratio`, `synonym`, `edge`, `cross_view` | every type is used |
+| `QUESTION_TYPES` | `simple`, `breakdown`, `time`, `filter`, `ratio`, `synonym`, `edge`, `cross_view`, `followup` | every single-turn type (`SINGLE_TURN_TYPES`) is used; `followup` marks a chain |
+| `MIN_CHAIN_TURNS` / `MAX_CHAIN_TURNS` | 2 / 4 | turns per follow-up chain |
+| `DEFECT_REVIEW_SHARE` | 0.05 | tagged defects above this share of the tuning split make a version review due |
 | `EVAL_TIMEOUT_MIN_S` / `EVAL_TIMEOUT_PER_QUESTION_S` | 1800 / 60 | `eval_timeout_s(n)` = max of the two (30 minutes, 60 s per question) |
 | `RERUN_ROW_CAP` | 10000 | rows per statement when a result without rows is re-run |
 
@@ -34,7 +36,7 @@ If the module values differ from this table, the module wins: update this table 
 
 * **MV-first.** Fix Unity Catalog semantics (metric views, glossary, UC Pages) first, the agent last. An agent text instruction or example SQL is allowed only after an exhaustion record shows every applicable metric view and glossary step was tried for that failure (fix ladder below). Never add an instruction that restates metric view metadata; never add example SQL for a single-view, single-measure question.
 * **Holdout is blind.** Tuning reads holdout results as numbers only (`Summary.holdout`, `accuracy_history.json`). Never open holdout question text, expected SQL or failures, and never triage them. `benchmark.write_iteration_md` already lists only tuning-split failures; do not work around it.
-* **The benchmark is frozen after the baseline.** Do not edit `docs/tuning/benchmark/**` during tuning: a changed benchmark invalidates the accuracy curve. A wrong expectation is reported as `benchmark_defect` in the iteration file for the owner.
+* **The benchmark is frozen after the baseline.** Do not edit a question's text, expectations, split or turns, and do not add or remove questions, during tuning: a changed benchmark invalidates the accuracy curve. `benchmark.frozen_changes(before, after)` must return `[]` at the end of a tuning session. A question you believe is wrong gets only the tag `benchmark_defect: <reason>` (tagging is not an edit) and is **never tuned against**: `write_iteration_md(..., questions=qs)` lists it under "Suspected benchmark defects", not under tuning failures. Corrections go into a new benchmark version (section 2b), never into the current one.
 * **Stop at the asymptote, not at a count.** No fixed iteration limit and no accuracy gate ends tuning; `benchmark.asymptote` does.
 * **Unattended sessions:** no Git commands, no file deletion; write only the paths your session owns; re-register or redeploy only when your session is approved to, otherwise record the redeploy as a request. Committed questions and SQL use the `${target_catalog}.${target_schema}` tokens, never workspace identifiers.
 
@@ -65,6 +67,30 @@ Each question: `{id, question, expected_sql, expected_answer?, tags, split?}`. T
 * **Expected SQL:** tokenized `MEASURE()` over the metric views. Render the tokens and run each statement read-only; it must reach `SUCCEEDED` before the question is committed. Record the date checked in the file header.
 * **Wording:** different from the agent's `sample_questions` and from the measure `display_name`s for `synonym` questions; ask like a business user would.
 * `split:` only to pin a question; otherwise `benchmark.assign_splits` decides from the id.
+
+### 2a. Follow-up chains (`followups.yml`)
+
+Report builders ask in conversations, so the benchmark also holds **follow-up chains**: one file `docs/tuning/benchmark/followups.yml` with **at least one chain per persona report theme** (`docs/evaluation/personas.md`, or the research personas before the first report simulation). A chain is a question tagged `type:followup` (plus `theme:<persona_theme>`, `view:` tags) whose `question` is a short title and whose `turns` (2-4) each carry `question` and tokenized `expected_sql` (no expectation on the chain itself):
+
+```yaml
+- id: f_regional_01
+  question: Nation filter must not carry into a region-wide turn
+  tags: [type:followup, theme:regional_sales_europe, view:mv_revenue]
+  turns:
+    - question: What was revenue from customers in France in 1996?
+      expected_sql: SELECT ... WHERE `Customer Nation` = 'FRANCE' ...
+    - question: And for all European customers?
+      expected_sql: SELECT ... WHERE `Customer Region` = 'EUROPE' ...
+```
+
+* Write turns the way a person continues ("and by quarter?", "now all European customers"), so a turn depends on the earlier ones. Reproduce known failure themes: filter carry-over into a wider scope, basis drift between turns, a slice asked after a total.
+* Every turn's rendered `expected_sql` runs read-only with state `SUCCEEDED`, recorded in `followups_notes.md`.
+* Chains are their **own category, outside the gate**: `coverage` counts them apart (not in the question total, per-view minimum or type mix; every turn needs `expected_sql`), `to_space_benchmarks`, `run_eval` and `run_benchmark` skip them, and `score` never includes them.
+* Triage chain failures **MV-first** with the ladder like any other failure (filter carry-over: step 1 dimension comment, then 8; basis drift: steps 1 and 3, then 8). An agent instruction for a chain needs the exhaustion record.
+
+### 2b. Benchmark versions
+
+A question records the version it last changed in: `benchmark_version: <n>` with `version_reason: <why>` (required above 1). `benchmark.benchmark_version(qs)` is the set's version. A new version is made only by the **owner** (or a session whose authorizations carry an explicit owner request naming the questions): correct the accepted questions, set their `benchmark_version` to the new number with a reason, and run coverage and every changed `expected_sql` again. Raise the request when `benchmark.defect_review_due(qs)` is true (tagged defects above `DEFECT_REVIEW_SHARE` of the tuning split): write it in the iteration file and the session's `requests`, with the tagged ids and reasons. Never correct a question without that request.
 
 ## 3. Coverage check (before any evaluation)
 
@@ -101,6 +127,7 @@ benchmark.write_iteration_md(
 )
 ```
 
+* **Follow-up chains** are not space benchmarks; ask them with `chains = benchmark.run_chains(space_id, qs, ws, warehouse_id=warehouse_id)` (turn 1 starts a conversation, later turns are messages in it) and pass `followup=benchmark.score_chains(chains)` and `benchmark_version=benchmark.benchmark_version(qs)` to `history_entry`, `questions=qs, chains=chains` to `write_iteration_md`. The follow-up block is reported per chain and per turn, never in the tuning or holdout accuracy.
 * All questions, holdout included, are loaded into the agent's benchmarks (benchmarks do not feed answers), so one evaluation run scores both splits.
 * **Fallback:** if the eval-runs API is refused or unavailable, use `benchmark.run_benchmark(space_id, qs, ws, warehouse_id=...)` (bounded concurrency, 429/5xx backoff) and say so in the iteration file. Pass `warehouse_id` so `expected_sql` is evaluated.
 * **Timeout:** leave `timeout_s` unset (`benchmark.eval_timeout_s` of the question count) or pass `benchmark.eval_timeout_s(n)`. A literal below 1800 is never allowed in a plan, notebook or skill (a test checks this).
@@ -119,7 +146,7 @@ Only failures in the tuning split. Classify each with exactly one category:
 | Ambiguity | the term has two valid business meanings; the agent picks the other | 1, then 6 (split into two measures), 8 |
 | Filter / edge | a business-rule `FILTER` is missing, or nulls / zero denominators are mishandled | 5 |
 | Unit / format | failure class `unit_mismatch` (ratio vs percentage) or wrong number format | 4 |
-| Benchmark defect | the expectation itself is wrong | none: report `benchmark_defect`, do not tune for it |
+| Benchmark defect | the expectation itself is wrong | none: tag the question `benchmark_defect: <reason>`, never tune for it; corrections only in a new version (2b) |
 
 ## 6. The fix ladder
 
@@ -157,7 +184,7 @@ Every step 1-8 that applies is tried in an earlier iteration; a step that does n
 
 ## 8. Stop rule
 
-`benchmark.asymptote(history)` returns `{reached, reason, fix_iterations, last_deltas_pp, holdout_gap_pp, exhausted}`. It is reached when at least `MIN_FIX_ITERATIONS` plans were applied, the tuning-split accuracy gained less than `ASYMPTOTE_DELTA_PP` in each of the last `ASYMPTOTE_WINDOW` iterations (or is 100%), and the latest holdout accuracy is within `HOLDOUT_TOLERANCE_PP` of its best.
+`benchmark.asymptote(history)` returns `{reached, reason, fix_iterations, last_deltas_pp, holdout_gap_pp, exhausted, benchmark_version, window_restarted}`. Only entries of the latest `benchmark_version` enter the window and the holdout best, so a new benchmark version **restarts the window** (it needs `ASYMPTOTE_WINDOW + 1` evaluations on the new version); plans applied count over all versions. The summary names the score on the original and on the corrected version; the final evaluation is always on the latest version. It is reached when at least `MIN_FIX_ITERATIONS` plans were applied, the tuning-split accuracy gained less than `ASYMPTOTE_DELTA_PP` in each of the last `ASYMPTOTE_WINDOW` iterations (or is 100%), and the latest holdout accuracy is within `HOLDOUT_TOLERANCE_PP` of its best.
 
 * **Conditional iterations** (after the required plans): first run `asymptote`. If `reached`, write `iterations/<kk>.md` with `converged at iteration <j>` and the `asymptote` output, change nothing else, and finish.
 * If `exhausted` (not reached after `MAX_FIX_ITERATIONS` plans), say so plainly in `tuning_summary.md`; the owner decides whether to add iterations or to accept the curve by committing `docs/tuning/owner_acceptance.md` (date, the accepted `asymptote` output, why). Never write that file yourself.
@@ -191,6 +218,8 @@ Record one row per failing turn in the tuning plan (`report turn`, theme, catego
 - [ ] `docs/tuning/benchmark/`: one file per view group plus `cross_view.yml`, tagged per the schema, every `expected_sql` ran `SUCCEEDED`; `gos-benchmark coverage` exits 0.
 - [ ] Questions loaded into the agent's benchmarks; evaluation via `benchmark.run_eval` (or the recorded `run_benchmark` fallback); both splits scored.
 - [ ] `accuracy_history.json` has the baseline and one entry per applied plan; `iterations/<kk>.md` per run.
+- [ ] `followups.yml`: at least one chain per persona report theme, every turn's `expected_sql` ran `SUCCEEDED`; follow-up results reported apart from the gate.
+- [ ] `benchmark.frozen_changes` is `[]` for every tuning session; suspected defects tagged `benchmark_defect`, not edited; a version review requested when `defect_review_due`.
 - [ ] Only tuning-split failures triaged; holdout read as numbers only.
 - [ ] Every agent change (steps 9-10) has an exhaustion record.
 - [ ] At least `MIN_FIX_ITERATIONS` plans applied; tuning stopped by `benchmark.asymptote` (or `exhausted` stated).

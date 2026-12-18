@@ -1,0 +1,133 @@
+# Benchmark version 2 coverage questions (build-2 session 69, B39). Ids prefixed "v".
+# Session 66 added time-label and slice dimensions (and session 58/66 measures) that no version-1
+# question asked about, so version 1 fails benchmark.coverage on the current metric views. These
+# questions close those gaps; each carries benchmark_version 2 and its version_reason.
+# expected_sql is tokenized (${target_catalog}.${target_schema}); render with
+# examples/tpch/docs/registration/resolved_target.json. Statement states: version2_notes.md.
+questions:
+  - id: v001
+    question: "How many orders are counted in the market share view for each customer region?"
+    expected_sql: |-
+      SELECT `Customer Region` AS customer_region, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share GROUP BY ALL ORDER BY customer_region
+    benchmark_version: 2
+    version_reason: "Added in version 2: measure Order Count of mv_tpch_supply_chain_market_share was never asked about."
+    tags: ["type:breakdown", "view:mv_tpch_supply_chain_market_share", "measure:mv_tpch_supply_chain_market_share.Order Count", "dimension:mv_tpch_supply_chain_market_share.Customer Region"]
+  - id: v002
+    question: "What fraction of gross sales was given away as discounts on orders placed in 1997?"
+    expected_sql: |-
+      SELECT MEASURE(`Discount Share`) AS discount_share FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1997
+    benchmark_version: 2
+    version_reason: "Added in version 2: measure Discount Share of mv_tpch_supply_chain_revenue was never asked about."
+    tags: ["type:ratio", "view:mv_tpch_supply_chain_revenue", "measure:mv_tpch_supply_chain_revenue.Discount Share", "dimension:mv_tpch_supply_chain_revenue.Order Year"]
+  - id: v003
+    question: "For orders placed in 1995, what was the on-time shipping rate in each quarter?"
+    expected_sql: |-
+      SELECT `Order Quarter Label` AS order_quarter, MEASURE(`On-Time Shipping Rate`) AS on_time_shipping_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Year` = 1995 GROUP BY ALL ORDER BY order_quarter
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimensions Order Year and Order Quarter Label of mv_tpch_supply_chain_fulfillment (session 66) were never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_fulfillment.On-Time Shipping Rate", "dimension:mv_tpch_supply_chain_fulfillment.Order Year", "dimension:mv_tpch_supply_chain_fulfillment.Order Quarter Label"]
+  - id: v004
+    question: "How many order lines were ordered in each month of the first half of 1996?"
+    expected_sql: |-
+      SELECT `Order Month Label` AS order_month, MEASURE(`Line Item Count`) AS line_items FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Month` >= DATE'1996-01-01' AND `Order Month` < DATE'1996-07-01' GROUP BY ALL ORDER BY order_month
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimensions Order Month and Order Month Label of mv_tpch_supply_chain_fulfillment (session 66) were never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_fulfillment.Line Item Count", "dimension:mv_tpch_supply_chain_fulfillment.Order Month", "dimension:mv_tpch_supply_chain_fulfillment.Order Month Label"]
+  - id: v005
+    question: "How many order lines were on orders placed on March 15, 1995?"
+    expected_sql: |-
+      SELECT MEASURE(`Line Item Count`) AS line_items FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Date` = DATE'1995-03-15'
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Order Date of mv_tpch_supply_chain_fulfillment (session 66) was never asked about."
+    tags: ["type:filter", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_fulfillment.Line Item Count", "dimension:mv_tpch_supply_chain_fulfillment.Order Date"]
+  - id: v006
+    question: "What was the average fulfillment cycle in days for each order quarter starting in 1997?"
+    expected_sql: |-
+      SELECT `Order Quarter` AS order_quarter, MEASURE(`Average Fulfillment Cycle Days`) AS avg_cycle_days FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Quarter` >= DATE'1997-01-01' AND `Order Quarter` < DATE'1998-01-01' GROUP BY ALL ORDER BY order_quarter
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Order Quarter of mv_tpch_supply_chain_fulfillment (session 66) was never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_fulfillment.Average Fulfillment Cycle Days", "dimension:mv_tpch_supply_chain_fulfillment.Order Quarter"]
+  - id: v007
+    question: "How many lines were received late, by month they shipped, in 1998?"
+    expected_sql: |-
+      SELECT `Ship Month Label` AS ship_month, MEASURE(`Late Receipt Count`) AS late_receipts FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Ship Month Label` LIKE '1998-%' GROUP BY ALL ORDER BY ship_month
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Ship Month Label of mv_tpch_supply_chain_fulfillment (session 66) was never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_fulfillment.Late Receipt Count", "dimension:mv_tpch_supply_chain_fulfillment.Ship Month Label"]
+  - id: v008
+    question: "What was the on-time delivery rate for each month goods were received in 1994?"
+    expected_sql: |-
+      SELECT `Receipt Month Label` AS receipt_month, MEASURE(`On-Time Delivery Rate`) AS on_time_delivery_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Receipt Month Label` LIKE '1994-%' GROUP BY ALL ORDER BY receipt_month
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Receipt Month Label of mv_tpch_supply_chain_fulfillment (session 66) was never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_fulfillment.On-Time Delivery Rate", "dimension:mv_tpch_supply_chain_fulfillment.Receipt Month Label"]
+  - id: v009
+    question: "How many orders were placed each month in 1993?"
+    expected_sql: |-
+      SELECT `Order Month Label` AS order_month, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders WHERE `Order Year` = 1993 GROUP BY ALL ORDER BY order_month
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Order Month Label of mv_tpch_supply_chain_orders (session 66) was never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_orders", "measure:mv_tpch_supply_chain_orders.Order Count", "dimension:mv_tpch_supply_chain_orders.Order Year", "dimension:mv_tpch_supply_chain_orders.Order Month Label"]
+  - id: v010
+    question: "What was the average order value by quarter in 1996? Show the quarter as year and quarter."
+    expected_sql: |-
+      SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Average Order Total`) AS avg_order_total FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders WHERE `Order Quarter` >= DATE'1996-01-01' AND `Order Quarter` < DATE'1997-01-01' GROUP BY ALL ORDER BY order_quarter
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimensions Order Quarter and Order Quarter Label of mv_tpch_supply_chain_orders (session 66) were never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_orders", "measure:mv_tpch_supply_chain_orders.Average Order Total", "dimension:mv_tpch_supply_chain_orders.Order Quarter", "dimension:mv_tpch_supply_chain_orders.Order Quarter Label"]
+  - id: v011
+    question: "Which supplier region makes the most profit?"
+    expected_sql: |-
+      SELECT `Supplier Region` AS supplier_region, MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit GROUP BY ALL ORDER BY profit DESC LIMIT 1
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Supplier Region of mv_tpch_supply_chain_profit (session 66) was never asked about."
+    tags: ["type:breakdown", "view:mv_tpch_supply_chain_profit", "measure:mv_tpch_supply_chain_profit.Profit", "dimension:mv_tpch_supply_chain_profit.Supplier Region"]
+  - id: v012
+    question: "What was the quantity return rate in each quarter of 1994?"
+    expected_sql: |-
+      SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Order Year` = 1994 GROUP BY ALL ORDER BY order_quarter
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimensions Order Year and Order Quarter Label of mv_tpch_supply_chain_returns (session 66) were never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_returns", "measure:mv_tpch_supply_chain_returns.Return Rate", "dimension:mv_tpch_supply_chain_returns.Order Year", "dimension:mv_tpch_supply_chain_returns.Order Quarter Label"]
+  - id: v013
+    question: "How many units came back each month for orders placed in the first quarter of 1993?"
+    expected_sql: |-
+      SELECT `Order Month Label` AS order_month, MEASURE(`Returned Quantity`) AS returned_quantity FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Order Month Label` IN ('1993-01', '1993-02', '1993-03') GROUP BY ALL ORDER BY order_month
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Order Month Label of mv_tpch_supply_chain_returns (session 66) was never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_returns", "measure:mv_tpch_supply_chain_returns.Returned Quantity", "dimension:mv_tpch_supply_chain_returns.Order Month Label"]
+  - id: v014
+    question: "For European customers, what is the quantity return rate by order priority?"
+    expected_sql: |-
+      SELECT `Order Priority` AS order_priority, MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Customer Region` = 'EUROPE' GROUP BY ALL ORDER BY order_priority
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimensions Order Priority and Customer Region of mv_tpch_supply_chain_returns (session 66) were never asked about."
+    tags: ["type:filter", "view:mv_tpch_supply_chain_returns", "measure:mv_tpch_supply_chain_returns.Return Rate", "dimension:mv_tpch_supply_chain_returns.Order Priority", "dimension:mv_tpch_supply_chain_returns.Customer Region"]
+  - id: v015
+    question: "Show net revenue for each quarter of 1996, labelled by year and quarter."
+    expected_sql: |-
+      SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Quarter` >= DATE'1996-01-01' AND `Order Quarter` < DATE'1997-01-01' GROUP BY ALL ORDER BY order_quarter
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimensions Order Quarter and Order Quarter Label of mv_tpch_supply_chain_revenue (session 66) were never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_revenue", "measure:mv_tpch_supply_chain_revenue.Revenue", "dimension:mv_tpch_supply_chain_revenue.Order Quarter", "dimension:mv_tpch_supply_chain_revenue.Order Quarter Label"]
+  - id: v016
+    question: "What was monthly net revenue in 1995 by order month?"
+    expected_sql: |-
+      SELECT `Order Month Label` AS order_month, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1995 GROUP BY ALL ORDER BY order_month
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Order Month Label of mv_tpch_supply_chain_revenue (session 66) was never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_revenue", "measure:mv_tpch_supply_chain_revenue.Revenue", "dimension:mv_tpch_supply_chain_revenue.Order Year", "dimension:mv_tpch_supply_chain_revenue.Order Month Label"]
+  - id: v017
+    question: "How much net revenue shipped in each month of 1998?"
+    expected_sql: |-
+      SELECT `Ship Month Label` AS ship_month, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Ship Month Label` LIKE '1998-%' GROUP BY ALL ORDER BY ship_month
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimension Ship Month Label of mv_tpch_supply_chain_revenue (session 66) was never asked about."
+    tags: ["type:time", "view:mv_tpch_supply_chain_revenue", "measure:mv_tpch_supply_chain_revenue.Revenue", "dimension:mv_tpch_supply_chain_revenue.Ship Month Label"]
+  - id: v018
+    question: "Who were the top 5 customers by net revenue in 1995? Give each customer's key and name."
+    expected_sql: |-
+      SELECT `Customer Key` AS customer_key, `Customer Name` AS customer_name, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1995 GROUP BY ALL ORDER BY revenue DESC LIMIT 5
+    benchmark_version: 2
+    version_reason: "Added in version 2: dimensions Customer Key and Customer Name of mv_tpch_supply_chain_revenue (session 66) were never asked about."
+    tags: ["type:breakdown", "view:mv_tpch_supply_chain_revenue", "measure:mv_tpch_supply_chain_revenue.Revenue", "dimension:mv_tpch_supply_chain_revenue.Customer Key", "dimension:mv_tpch_supply_chain_revenue.Customer Name", "dimension:mv_tpch_supply_chain_revenue.Order Year"]

@@ -73,6 +73,15 @@ class FakeGenie:
         with self._lock:
             self.calls.append(("start", space_id, content, timeout))
             n = next(self._ids)
+        return self._message(content, n, f"c{n}")
+
+    def create_message_and_wait(self, space_id, conversation_id, content, *, timeout=None, **_):
+        with self._lock:
+            self.calls.append(("message", space_id, conversation_id, content, timeout))
+            n = next(self._ids)
+        return self._message(content, n, conversation_id)
+
+    def _message(self, content, n, conversation_id):
         a = self.answers[content]
         if "raise" in a:
             raise a["raise"]
@@ -83,7 +92,7 @@ class FakeGenie:
             atts.append(NS(attachment_id=f"a{n}", text=None, query=NS(query=a["sql"])))
             self._results[f"a{n}"] = _stmt(a.get("rows", []), state=a.get("state", "SUCCEEDED"), error=a.get("error"))
         return NS(
-            conversation_id=f"c{n}",
+            conversation_id=conversation_id,
             message_id=f"m{n}",
             id=f"m{n}",
             status=NS(value="COMPLETED"),
@@ -305,7 +314,7 @@ def test_load_question_set_rejects_cross_file_duplicates_and_bad_input(tmp_path)
 
 ORDERS_MEASURES = ["Order Count", "Net Revenue", "Return Rate"]
 ORDERS_DIMS = ["Order Year", "Region"]
-SINGLE_TYPES = [t for t in bm.QUESTION_TYPES if t != "cross_view"]
+SINGLE_TYPES = [t for t in bm.SINGLE_TURN_TYPES if t != "cross_view"]
 
 
 def _q(qid, qtype, views, measures=(), dims=(), sql="SELECT 1"):
@@ -346,7 +355,7 @@ def test_coverage_ok_for_a_complete_set():
     assert rep.total == 100 and rep.cross_view == 25 and rep.cross_view_share == pytest.approx(0.25)
     assert rep.per_view == {"mv_orders": 80, "mv_parts": 20, "mv_suppliers": 25}
     assert rep.per_measure["mv_orders.Net Revenue"] >= 25 and rep.per_dimension["mv_suppliers.Nation"] == 25
-    assert set(rep.type_mix) == set(bm.QUESTION_TYPES)
+    assert set(rep.type_mix) == set(bm.SINGLE_TURN_TYPES)
     assert rep.to_dict()["ok"] is True and "coverage: ok" in rep.to_text()
 
 
@@ -958,3 +967,227 @@ def test_write_iteration_md_lists_unit_mismatches_as_their_own_class(tmp_path):
     assert "| u1 | ratio as pct | unit_mismatch | rerun |" in text
     section = text.split("## Unit mismatches", 1)[1]
     assert "* u1: ratio as pct (basis rerun)" in section and "w1" not in section
+
+
+# ---------------------------------------------------------------------------
+# Follow-up chains (B38)
+# ---------------------------------------------------------------------------
+
+FOLLOWUPS = FIXTURES / "followups.yml"
+CHAIN_ANSWERS = {
+    "What was net revenue for France?": {"sql": "SELECT 10", "rows": [["10"]]},
+    "Now the same for all European customers.": {"sql": "SELECT 50", "rows": [["50"]]},
+    "Split that by order year.": {"sql": "SELECT y, r", "rows": [["1995", "20"], ["1996", "30"]]},
+    "How many orders are there?": {"sql": "SELECT 7", "rows": [["7"]]},
+    "Only the urgent ones?": {"sql": "SELECT 3", "rows": [["3"]]},
+}
+
+
+def test_load_followup_chains():
+    c01, c02 = load_questions(FOLLOWUPS)
+    assert c01.is_chain and c01.type == bm.FOLLOWUP_TYPE and len(c01.turns) == 3
+    assert c01.expected_sql is None and c01.has_expectation and c01.turns[2].expected_answer == [[1995, 20], [1996, 30]]
+    tq = bm.turn_questions(c01)
+    assert [t.id for t in tq] == ["c01.t1", "c01.t2", "c01.t3"] and all(t.split == "tuning" for t in tq)
+    assert c02.turns[1].expected_sql == "SELECT 3" and not load_questions(QUESTIONS)[0].is_chain
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: a}]\n", "1 turns; expected 2-4"),
+        (
+            "- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: a}, {question: b}, {question: c},"
+            " {question: d}, {question: e}]\n",
+            "5 turns",
+        ),
+        (
+            "- id: c\n  question: x\n  expected_sql: SELECT 1\n  tags: [type:followup]\n"
+            "  turns: [{question: a}, {question: b}]\n",
+            "put expectations on its turns",
+        ),
+        ("- id: c\n  question: x\n  tags: [type:simple]\n  turns: [{question: a}, {question: b}]\n", "has turns"),
+        (
+            "- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: a, sql: b}, {question: b}]\n",
+            "turn 1",
+        ),
+        ("- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: ''}, {question: b}]\n", "empty"),
+        ("- id: q\n  question: x\n  benchmark_version: 2\n", "no version_reason"),
+        ("- id: q\n  question: x\n  version_reason: fixed\n", "no benchmark_version"),
+        ("- id: q\n  question: x\n  benchmark_version: 0\n", "integer >= 1"),
+        ("- id: q\n  question: x\n  benchmark_version: two\n", "integer >= 1"),
+    ],
+)
+def test_load_questions_rejects_bad_chains_and_versions(tmp_path, text, message):
+    p = tmp_path / "q.yml"
+    p.write_text(text)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        load_questions(p)
+
+
+def test_run_chain_asks_every_turn_in_one_conversation():
+    c01 = load_questions(FOLLOWUPS)[0]
+    ws = _ws(CHAIN_ANSWERS)
+    c = bm.run_chain(SPACE, c01, ws, timeout_s=30)
+    sends = [call for call in ws.genie.calls if call[0] in ("start", "message")]
+    assert [s[0] for s in sends] == ["start", "message", "message"]
+    assert all(s[2] == "c1" for s in sends[1:]) and c.conversation_id == "c1"
+    assert [r.question_id for r in c.turns] == ["c01.t1", "c01.t2", "c01.t3"]
+    assert [r.matches_expected for r in c.turns] == [True, True, True] and c.matches_expected is True
+    assert all(r.conversation_id == "c1" for r in c.turns) and c.turns_correct == 3
+
+
+def test_run_chain_scores_per_turn_and_per_chain():
+    c01 = load_questions(FOLLOWUPS)[0]
+    answers = dict(CHAIN_ANSWERS)
+    # Theme 4: the France filter carried into the European turn.
+    answers["Now the same for all European customers."] = {"sql": "SELECT 10", "rows": [["10"]]}
+    c = bm.run_chain(SPACE, c01, _ws(answers))
+    assert [r.matches_expected for r in c.turns] == [True, False, True] and c.matches_expected is False
+    fu = bm.score_chains([c])
+    assert fu["chains"] == {"n": 1, "correct": 0, "accuracy": 0.0}
+    assert fu["turns"]["n"] == 3 and fu["turns"]["correct"] == 2
+
+
+def test_run_chain_stops_when_a_turn_cannot_be_sent():
+    c01 = load_questions(FOLLOWUPS)[0]
+    answers = dict(CHAIN_ANSWERS)
+    answers["Now the same for all European customers."] = {"raise": RuntimeError("boom")}
+    ws = _ws(answers)
+    c = bm.run_chain(SPACE, c01, ws)
+    assert [r.matches_expected for r in c.turns] == [True, False, False]
+    assert "boom" in c.turns[1].error and c.turns[2].error.startswith("not asked:") and "c01.t2" in c.error
+    assert not any(call[0] in ("start", "message") and "order year" in str(call) for call in ws.genie.calls)
+    with pytest.raises(ValueError, match="no turns"):
+        bm.run_chain(SPACE, Question("q", "x"), ws)
+
+
+def test_run_chains_with_expected_sql_and_skips_single_questions(questions):
+    chains = load_questions(FOLLOWUPS)
+    ws = NS(genie=FakeGenie({**CHAIN_ANSWERS, **GOOD_ANSWERS}), statement_execution=FakeStatements([["7"]]))
+    out = bm.run_chains(SPACE, questions + chains, ws, warehouse_id="wh", max_workers=2)
+    assert [c.question_id for c in out] == ["c01", "c02"]
+    c02 = out[1]
+    assert [r.matches_expected for r in c02.turns] == [True, False] and c02.split == "holdout"
+    assert len(ws.statement_execution.calls) == 2
+    assert bm.score_chains(out)["chains"] == {"n": 2, "correct": 1, "accuracy": 0.5}
+
+
+def test_chains_stay_outside_the_gate(questions):
+    chains = load_questions(FOLLOWUPS)
+    ws = _ws({**GOOD_ANSWERS, **CHAIN_ANSWERS})
+    alone = score(run_benchmark(SPACE, questions, _ws(GOOD_ANSWERS), max_workers=1))
+    results = run_benchmark(SPACE, questions + chains, ws, max_workers=1)
+    assert [r.question_id for r in results] == [q.id for q in questions]
+    assert score(results).accuracy == alone.accuracy
+    assert not any(call[0] == "message" for call in ws.genie.calls)
+    assert to_space_benchmarks([questions[2], *chains]) == to_space_benchmarks([questions[2]])
+
+
+def test_coverage_counts_chains_apart():
+    base = coverage(_set(), MV_DIR)
+    chains = load_questions(FOLLOWUPS)
+    rep = coverage(_set() + chains, MV_DIR)
+    assert rep.ok, rep.problems
+    assert rep.total == base.total and rep.per_view == base.per_view and rep.type_mix == base.type_mix
+    assert rep.followup_chains == 2 and rep.followup_turns == 5 and "follow-up chains: 2 (5 turns" in rep.to_text()
+    bad = Question(
+        "c9",
+        "x",
+        tags=["type:followup", "view:mv_nope"],
+        turns=[bm.Turn("a", expected_sql="SELECT 1"), bm.Turn("b")],
+    )
+    problems = coverage(_set() + [bad], MV_DIR).problems
+    assert any("follow-up turn(s) without expected_sql: c9.t2" in p for p in problems)
+    assert any("unknown views: c9:mv_nope" in p for p in problems)
+
+
+def test_write_iteration_md_reports_followups_and_defects_apart(tmp_path):
+    hist = _hist([60.0])
+    qs = [Question("t1", "a", split="tuning"), Question("t2", "b", split="tuning", benchmark_defect="empty answer")]
+    results = [
+        Result("t1", "real miss", matches_expected=False, split="tuning"),
+        Result("t2", "suspect miss", matches_expected=False, split="tuning"),
+    ]
+    c01 = load_questions(FOLLOWUPS)[0]
+    answers = dict(CHAIN_ANSWERS)
+    answers["Split that by order year."] = {"sql": "SELECT 1", "rows": [["1"]]}
+    chains = [bm.run_chain(SPACE, c01, _ws(answers))]
+    text = write_iteration_md(tmp_path / "1.md", hist[-1], results=results, questions=qs, chains=chains).read_text()
+    failures = text.split("## Tuning failures", 1)[1].split("## Unit mismatches", 1)[0]
+    assert "| t1 | real miss |" in failures and "t2" not in failures and "| no_sql | 1 |" in failures
+    defects = text.split("## Suspected benchmark defects", 1)[1]
+    assert "* t2: suspect miss (reason: empty answer)" in defects
+    fu = text.split("## Follow-up chains", 1)[1].split("## Tuning failures", 1)[0]
+    assert "outside the tuning gate" in fu and "| Chains correct | 0.0% (0/1) |" in fu
+    assert "| Turns correct | 66.7% (2/3) |" in fu and "| c01 | c01.t3 |" in fu
+    assert "| Tuning accuracy | 60.0% (600/1000) |" in text
+
+
+# ---------------------------------------------------------------------------
+# Benchmark versions and suspected defects (B39)
+# ---------------------------------------------------------------------------
+
+
+def _vhist(versions, tuning):
+    hist = _hist(tuning)
+    for h, v in zip(hist, versions, strict=True):
+        h["benchmark_version"] = v
+    return hist
+
+
+def test_asymptote_restarts_its_window_on_a_new_benchmark_version():
+    v1 = asymptote(_vhist([1, 1, 1, 1], [60.0, 69.2, 70.0, 70.4]))
+    assert v1["reached"] and v1["benchmark_version"] == 1 and not v1["window_restarted"]
+    state = asymptote(_vhist([1, 1, 1, 1, 2], [60.0, 69.2, 70.0, 70.4, 66.0]))
+    assert not state["reached"] and state["window_restarted"] and state["benchmark_version"] == 2
+    assert "benchmark version 2 restarted the window" in state["reason"] and state["fix_iterations"] == 4
+    assert state["last_deltas_pp"] == [] and state["holdout_gap_pp"] == 0.0
+    state = asymptote(_vhist([1, 1, 1, 1, 2, 2, 2], [60.0, 69.2, 70.0, 70.4, 66.0, 66.5, 66.9]))
+    assert state["reached"] and state["last_deltas_pp"] == [0.5, 0.4]
+    # Missing benchmark_version is version 1: old histories behave as before.
+    assert asymptote(_hist([60.0, 69.2, 70.0, 70.4]))["window_restarted"] is False
+
+
+def test_history_entry_records_version_and_followup_apart():
+    s = score([Result("a", "a", matches_expected=True, split="tuning")])
+    fu = {"chains": {"n": 2, "correct": 1, "accuracy": 0.5}, "turns": {"n": 5, "correct": 4, "accuracy": 0.8}}
+    entry = history_entry(3, "v2 baseline", s, benchmark_version=2, followup=fu)
+    assert entry["benchmark_version"] == 2 and entry["followup"] == fu and entry["tuning"]["accuracy"] == 1.0
+    assert history_entry(0, "b", s)["benchmark_version"] == 1 and "followup" not in history_entry(0, "b", s)
+
+
+def test_benchmark_version_and_frozen_changes(tmp_path):
+    v1 = tmp_path / "v1.yml"
+    v1.write_text("- id: a\n  question: one\n  expected_sql: SELECT 1\n- id: b\n  question: two\n")
+    before = load_questions(v1)
+    assert bm.benchmark_version(before) == 1 and bm.benchmark_version([]) == 1
+    assert bm.frozen_changes(before, load_questions(v1)) == []
+    edited = tmp_path / "edited.yml"
+    edited.write_text("- id: a\n  question: one, reworded\n  expected_sql: SELECT 1\n- id: b\n  question: two\n")
+    assert bm.frozen_changes(before, load_questions(edited)) == ["a"]
+    versioned = tmp_path / "versioned.yml"
+    versioned.write_text(
+        "- id: a\n  question: one, reworded\n  expected_sql: SELECT 1\n  benchmark_version: 2\n"
+        "  version_reason: ambiguous wording\n"
+        "- id: b\n  question: two\n  benchmark_defect: suspect\n  tags: [extra]\n"
+        "- id: c\n  question: new\n  benchmark_version: 2\n  version_reason: coverage\n"
+    )
+    after = load_questions(versioned)
+    assert bm.benchmark_version(after) == 2 and bm.frozen_changes(before, after) == []
+    assert after[0].version_reason == "ambiguous wording"
+    added = tmp_path / "added.yml"
+    added.write_text("- id: a\n  question: one\n  expected_sql: SELECT 1\n- id: z\n  question: new\n")
+    assert bm.frozen_changes(before, load_questions(added)) == ["b", "z"]  # b removed, z added at version 1
+
+
+def test_benchmark_defects_and_review_point():
+    qs = [Question(f"q{i:02d}", "x", split="tuning") for i in range(40)] + [Question("h", "x", split="holdout")]
+    assert bm.benchmark_defects(qs) == {} and not bm.defect_review_due(qs)
+    qs[0].benchmark_defect = "empty expected answer"
+    qs[1].benchmark_defect = "ambiguous"
+    assert bm.benchmark_defects(qs) == {"q00": "empty expected answer", "q01": "ambiguous"}
+    assert not bm.defect_review_due(qs)  # 2/40 = 5%, not above
+    qs[2].benchmark_defect = "wrong join"
+    assert bm.defect_review_due(qs) and not bm.defect_review_due(qs, share=0.1)
+    assert not bm.defect_review_due([Question("h", "x", split="holdout", benchmark_defect="x")])

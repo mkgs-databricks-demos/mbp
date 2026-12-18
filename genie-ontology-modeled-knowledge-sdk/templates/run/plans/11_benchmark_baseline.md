@@ -5,7 +5,7 @@ Assign tuning and holdout splits, add the benchmarks to the agent files, render 
 
 ## Context
 * Skill: `ontology-tuning` by its Unity Catalog id from `sdk_config.json` `skills`; fallback `skills/ontology-tuning/SKILL.md` in the SDK checkout.
-* SDK (installed wheel `{{sdk_version}}`): `benchmark.load_question_set`, `assign_splits`, `to_space_benchmarks`, `run_eval` (fallback `run_benchmark`), `score`, `write_iteration_md`; `geniespace render <src> <dst> --params docs/registration/resolved_target.json --check` and `validate_space`.
+* SDK (installed wheel `{{sdk_version}}`): `benchmark.load_question_set`, `assign_splits`, `to_space_benchmarks`, `run_eval` (fallback `run_benchmark`), `run_chains`, `score`, `score_chains`, `benchmark_version`, `history_entry`, `write_iteration_md`; `geniespace render <src> <dst> --params docs/registration/resolved_target.json --check` and `validate_space`.
 * Evaluation timeout: leave `run_eval`'s `timeout_s` unset or pass `benchmark.eval_timeout_s(len(questions))` (at least 30 minutes, 60 s per question). Never pass a smaller literal. Pass `warehouse_id` (from `resolved_target.json`) so results without rows are re-scored from the warehouse.
 * Approvals: `bundle.deploy` of `ontology-genie-agents` (`{{bundle_target}}`) is in the session's `authorizations`. Deploy nothing else.
 * Never cite a holdout question in a tuning plan.
@@ -14,13 +14,13 @@ Assign tuning and holdout splits, add the benchmarks to the agent files, render 
 1. Load `docs/tuning/benchmark/*.yml`, assign splits, write the split map to `docs/tuning/splits.json`.
 2. Add the tuning-split benchmarks to each agent file; render with `--check`; `validate_space` every file.
 3. `bundle validate --strict` and `bundle deploy --target {{bundle_target}}` from `ontology-genie-agents/`.
-4. Run the baseline over both splits; append a `baseline` entry (tuning and holdout accuracy, start time) to `accuracy_history.json`. Write `iterations/00_baseline.md` with `write_iteration_md` and the `Row basis` counts (`Summary.rows_basis`: `eval`, `rerun`, `none`).
-5. Write `tuning_plan_01.md`: every failed tuning-split question with one category and a ladder step (metric view first, UC semantics next, agent instructions last). Unit mismatches (`failure_class` `unit_mismatch`) are their own group: category Unit / format, ladder step 4.
+4. Run the baseline over both splits, and the follow-up chains with `run_chains` (one conversation per chain); append a `baseline` entry (tuning and holdout accuracy, start time, `benchmark_version`, `followup` from `score_chains`) to `accuracy_history.json`. The follow-up category is reported apart and never changes the tuning or holdout accuracy. Write `iterations/00_baseline.md` with `write_iteration_md` and the `Row basis` counts (`Summary.rows_basis`: `eval`, `rerun`, `none`).
+5. Write `tuning_plan_01.md`: every failed tuning-split question with one category and a ladder step (metric view first, UC semantics next, agent instructions last). Unit mismatches (`failure_class` `unit_mismatch`) are their own group: category Unit / format, ladder step 4. Failing tuning-split follow-up turns are triaged MV-first like any other failure. A question whose expectation looks wrong is tagged `benchmark_defect: <reason>` (never edited, never tuned against).
 
 ## Acceptance Criteria
 - [ ] Baseline entry from an evaluation that started after this build run started.
 - [ ] `tuning_plan_01.md` classifies every failed tuning-split question and cites no holdout question.
-- [ ] `iterations/00_baseline.md` shows the row basis counts and the unit mismatches separately.
+- [ ] `iterations/00_baseline.md` shows the row basis counts, the unit mismatches and the follow-up chains (per chain and per turn) separately.
 
 ## Owned Paths
 - `docs/tuning/**`, `ontology-genie-agents/agents/**`

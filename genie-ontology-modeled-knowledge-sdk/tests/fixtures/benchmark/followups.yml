@@ -1,0 +1,25 @@
+# Follow-up chain fixture (B38): one chain asked in one conversation, scored per turn and per chain.
+questions:
+  - id: c01
+    question: Regional review; the nation filter must not carry into the region turn
+    tags: [type:followup, theme:regional_sales, view:mv_orders, measure:Net Revenue, dimension:Region]
+    split: tuning
+    turns:
+      - question: What was net revenue for France?
+        expected_sql: SELECT 10
+        expected_answer: 10
+      - question: Now the same for all European customers.
+        expected_sql: SELECT 50
+        expected_answer: 50
+      - question: Split that by order year.
+        expected_sql: SELECT 1995, 20 UNION ALL SELECT 1996, 30
+        expected_answer: [[1995, 20], [1996, 30]]
+  - id: c02
+    question: Order count drill-down
+    tags: [type:followup, view:mv_orders, measure:Order Count]
+    split: holdout
+    turns:
+      - question: How many orders are there?
+        expected_sql: SELECT 7
+      - question: Only the urgent ones?
+        expected_sql: SELECT 3

@@ -187,6 +187,51 @@ plans were applied, **and** the tuning-split accuracy gained less than
 ``ASYMPTOTE_WINDOW`` (2) iterations or is 100%, **and** the latest holdout
 accuracy is within ``HOLDOUT_TOLERANCE_PP`` (2.0) points of its best. When it
 is not reached after ``MAX_FIX_ITERATIONS`` (6), ``exhausted`` is true.
+
+Benchmark versions (B39). Each history entry carries ``benchmark_version``
+(1 when missing). Only the entries of the latest version enter the window and
+the holdout best, so the window restarts on a version change; plans applied
+are counted over all versions (``MAX_FIX_ITERATIONS`` still caps the loop). A
+question records the version it last changed in (``benchmark_version``, with a
+``version_reason`` above 1); ``benchmark_version(questions)`` is the set's
+version. ``frozen_changes(before, after)`` lists questions edited, removed or
+added without a higher version (a tuning session must leave it empty).
+
+Suspected defects (B39). A tuning session tags a question it believes is wrong
+with ``benchmark_defect: <reason>`` and never edits it; tagging is not an edit.
+``benchmark_defects(questions)`` maps ids to reasons, ``write_iteration_md``
+lists tagged failures in their own section (not as tuning failures), and
+``defect_review_due(questions)`` is true once tagged questions exceed
+``DEFECT_REVIEW_SHARE`` (5%) of the tuning split: the point where the owner
+(or a session with an explicit owner request) may accept corrections into a
+new version.
+
+Follow-up chains (B38)
+----------------------
+
+A question whose first type tag is ``type:followup`` is a chain of
+``MIN_CHAIN_TURNS``-``MAX_CHAIN_TURNS`` (2-4) turns asked in one conversation::
+
+    - id: c001
+      question: Regional review, nation filter must not carry into a region turn
+      tags: [type:followup, theme:regional_sales, view:mv_sales]
+      turns:
+        - question: Revenue for France in 1995?
+          expected_sql: SELECT ...
+        - question: Now the same for all European customers.
+          expected_sql: SELECT ...
+
+The chain keeps its expectations on its turns (``Turn``); ``question`` is the
+chain's title. ``run_chain`` asks turn 1 with ``start_conversation_and_wait``
+and later turns with ``create_message_and_wait`` in the same conversation;
+each turn is judged like a single question (``Result`` id ``<chain id>.t<n>``).
+A turn that cannot be sent stops the chain (later turns are misses, "not
+asked"). ``score_chains`` reports the follow-up category per chain (every
+turn right) and per turn. It is its own category, outside the tuning gate:
+``score`` and the history's tuning accuracy never include chains. Coverage
+counts chains separately (not in the question total, per-view or type
+minimums) and needs ``expected_sql`` on every turn; ``to_space_benchmarks``,
+``run_benchmark`` and ``run_eval`` skip chains.
 """
 
 from __future__ import annotations
@@ -217,42 +262,57 @@ __all__ = [
     "ASYMPTOTE_WINDOW",
     "BASES",
     "DEFAULT_EVAL_TIMEOUT_S",
+    "DEFECT_REVIEW_SHARE",
     "EVAL_TIMEOUT_MIN_S",
     "EVAL_TIMEOUT_PER_QUESTION_S",
     "FAILURE_CLASSES",
+    "FOLLOWUP_TYPE",
     "HOLDOUT_SHARE",
     "HOLDOUT_TOLERANCE_PP",
+    "MAX_CHAIN_TURNS",
     "MAX_FIX_ITERATIONS",
     "MAX_QUESTIONS",
     "MAX_SPACE_BENCHMARKS",
+    "MIN_CHAIN_TURNS",
     "MIN_CROSS_VIEW_SHARE",
     "MIN_FIX_ITERATIONS",
     "MIN_PER_VIEW",
     "MIN_QUESTIONS",
     "QUESTION_TYPES",
     "RERUN_ROW_CAP",
+    "SINGLE_TURN_TYPES",
     "SPLITS",
+    "ChainResult",
     "CoverageReport",
     "EvalRun",
     "Question",
     "Result",
     "Summary",
+    "Turn",
     "append_history",
     "assign_splits",
     "asymptote",
+    "benchmark_defects",
     "benchmark_id",
+    "benchmark_version",
     "coverage",
+    "defect_review_due",
     "eval_timeout_s",
     "failure_class",
+    "frozen_changes",
     "history_entry",
     "load_question_set",
     "load_questions",
     "main",
     "run_benchmark",
+    "run_chain",
+    "run_chains",
     "run_eval",
     "score",
+    "score_chains",
     "score_from_rows",
     "to_space_benchmarks",
+    "turn_questions",
     "write_iteration_md",
     "write_results_md",
 ]
@@ -275,7 +335,15 @@ MAX_FIX_ITERATIONS = 6
 #: Genie allows up to 500 benchmark questions per agent.
 MAX_SPACE_BENCHMARKS = 500
 
-QUESTION_TYPES = ("simple", "breakdown", "time", "filter", "ratio", "synonym", "edge", "cross_view")
+QUESTION_TYPES = ("simple", "breakdown", "time", "filter", "ratio", "synonym", "edge", "cross_view", "followup")
+#: The multi-turn chain type (B38): one conversation, scored per turn and per chain, outside the gate.
+FOLLOWUP_TYPE = "followup"
+#: Single-question types; coverage needs each at least once.
+SINGLE_TURN_TYPES = tuple(t for t in QUESTION_TYPES if t != FOLLOWUP_TYPE)
+MIN_CHAIN_TURNS = 2
+MAX_CHAIN_TURNS = 4
+#: Suspected-defect share of the tuning split above which a benchmark version review is due (B39).
+DEFECT_REVIEW_SHARE = 0.05
 SPLITS = ("tuning", "holdout")
 UNIT_FACTORS = (100.0, 0.01)
 
@@ -302,12 +370,40 @@ FAILURE_CLASSES = ("unit_mismatch", "needs_review", "no_sql", "sql_failed", "wro
 
 _BENCHMARK_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "genie-ontology-modeled-knowledge-sdk/benchmark")
 _TAG_KEYS = ("type", "view", "measure", "dimension")
+_QUESTION_KEYS = frozenset(
+    {
+        "id",
+        "question",
+        "expected_sql",
+        "expected_answer",
+        "tags",
+        "split",
+        "turns",
+        "benchmark_defect",
+        "benchmark_version",
+        "version_reason",
+    }
+)
+_TURN_KEYS = frozenset({"question", "expected_sql", "expected_answer"})
 
 # Indirection so tests can run without real sleeps or jitter.
 _sleep = time.sleep
 _jitter = random.random
 
 T = TypeVar("T")
+
+
+@dataclass
+class Turn:
+    """One turn of a follow-up chain."""
+
+    question: str
+    expected_sql: str | None = None
+    expected_answer: Any = None
+
+    @property
+    def has_expectation(self) -> bool:
+        return self.expected_answer is not None or bool(self.expected_sql)
 
 
 @dataclass
@@ -318,10 +414,21 @@ class Question:
     expected_answer: Any = None
     tags: list[str] = field(default_factory=list)
     split: str | None = None
+    turns: list[Turn] = field(default_factory=list)
+    benchmark_defect: str | None = None
+    benchmark_version: int | None = None
+    version_reason: str | None = None
 
     @property
     def has_expectation(self) -> bool:
+        if self.turns:
+            return any(t.has_expectation for t in self.turns)
         return self.expected_answer is not None or bool(self.expected_sql)
+
+    @property
+    def is_chain(self) -> bool:
+        """True for a follow-up chain (first type tag ``followup``)."""
+        return self.type == FOLLOWUP_TYPE
 
     def _tag_values(self, key: str) -> list[str]:
         out: list[str] = []
@@ -406,9 +513,13 @@ class Summary:
 def load_questions(path: str | Path) -> list[Question]:
     """Load a YAML list of ``{id, question, expected_sql?, expected_answer?, tags, split?}``.
 
-    A top-level mapping with a ``questions`` list is also accepted. Raises
+    A top-level mapping with a ``questions`` list is also accepted. Optional
+    keys: ``turns`` (follow-up chains), ``benchmark_defect`` (reason),
+    ``benchmark_version`` (int >= 1) and ``version_reason``. Raises
     ``ValueError`` for a missing/duplicate ``id``, an empty ``question``,
-    unknown keys, or a ``split`` other than ``tuning``/``holdout``.
+    unknown keys, a ``split`` other than ``tuning``/``holdout``, a
+    ``type:followup`` question without 2-4 turns or with its own expectation,
+    turns on another type, or a version above 1 without a reason.
     """
     p = Path(path)
     data = yaml.safe_load(p.read_text(encoding="utf-8"))
@@ -416,7 +527,7 @@ def load_questions(path: str | Path) -> list[Question]:
         data = data["questions"]
     if not isinstance(data, list):
         raise ValueError(f"{p}: expected a YAML list of questions")
-    allowed = {"id", "question", "expected_sql", "expected_answer", "tags", "split"}
+    allowed = _QUESTION_KEYS
     out: list[Question] = []
     seen: set[str] = set()
     for i, item in enumerate(data):
@@ -442,17 +553,141 @@ def load_questions(path: str | Path) -> list[Question]:
             if split not in SPLITS:
                 raise ValueError(f"{p}: '{qid}' has split {item.get('split')!r}; expected one of {list(SPLITS)}")
         seen.add(qid)
+        q = Question(
+            id=qid,
+            question=text,
+            expected_sql=(str(item["expected_sql"]).strip() or None) if item.get("expected_sql") else None,
+            expected_answer=item.get("expected_answer"),
+            tags=[str(t) for t in tags],
+            split=split,
+            turns=_parse_turns(p, qid, item.get("turns")),
+            benchmark_defect=_opt_str(item.get("benchmark_defect")),
+            benchmark_version=_parse_version(p, qid, item.get("benchmark_version")),
+            version_reason=_opt_str(item.get("version_reason")),
+        )
+        _check_question(p, q)
+        out.append(q)
+    return out
+
+
+def _opt_str(value: Any) -> str | None:
+    return (str(value).strip() or None) if value is not None else None
+
+
+def _parse_version(p: Path, qid: str, value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{p}: '{qid}' benchmark_version must be an integer >= 1, got {value!r}")
+    return value
+
+
+def _parse_turns(p: Path, qid: str, raw: Any) -> list[Turn]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError(f"{p}: '{qid}' turns must be a list")
+    out: list[Turn] = []
+    for j, t in enumerate(raw, 1):
+        if not isinstance(t, dict):
+            raise ValueError(f"{p}: '{qid}' turn {j} must be a mapping")
+        unknown = set(t) - _TURN_KEYS
+        if unknown:
+            raise ValueError(f"{p}: '{qid}' turn {j} has unknown keys {sorted(unknown)}")
+        text = str(t.get("question") or "").strip()
+        if not text:
+            raise ValueError(f"{p}: '{qid}' turn {j} has an empty question")
         out.append(
-            Question(
-                id=qid,
+            Turn(
                 question=text,
-                expected_sql=(str(item["expected_sql"]).strip() or None) if item.get("expected_sql") else None,
-                expected_answer=item.get("expected_answer"),
-                tags=[str(t) for t in tags],
-                split=split,
+                expected_sql=(str(t["expected_sql"]).strip() or None) if t.get("expected_sql") else None,
+                expected_answer=t.get("expected_answer"),
             )
         )
     return out
+
+
+def _check_question(p: Path, q: Question) -> None:
+    if q.is_chain:
+        if not MIN_CHAIN_TURNS <= len(q.turns) <= MAX_CHAIN_TURNS:
+            raise ValueError(
+                f"{p}: '{q.id}' is a followup chain with {len(q.turns)} turns; "
+                f"expected {MIN_CHAIN_TURNS}-{MAX_CHAIN_TURNS}"
+            )
+        if q.expected_sql or q.expected_answer is not None:
+            raise ValueError(f"{p}: '{q.id}' is a followup chain; put expectations on its turns")
+    elif q.turns:
+        raise ValueError(f"{p}: '{q.id}' has turns but its first type tag is not type:{FOLLOWUP_TYPE}")
+    if (q.benchmark_version or 1) > 1 and not q.version_reason:
+        raise ValueError(f"{p}: '{q.id}' has benchmark_version {q.benchmark_version} but no version_reason")
+    if q.version_reason and q.benchmark_version is None:
+        raise ValueError(f"{p}: '{q.id}' has a version_reason but no benchmark_version")
+
+
+def turn_questions(q: Question) -> list[Question]:
+    """The turns of a follow-up chain as questions with ids ``<chain id>.t<n>`` (1-based)."""
+    return [
+        Question(
+            id=f"{q.id}.t{i}",
+            question=t.question,
+            expected_sql=t.expected_sql,
+            expected_answer=t.expected_answer,
+            tags=list(q.tags),
+            split=q.split,
+        )
+        for i, t in enumerate(q.turns, 1)
+    ]
+
+
+def benchmark_version(questions: Iterable[Question]) -> int:
+    """The version of a question set: the highest ``benchmark_version`` (1 when none is set)."""
+    return max((q.benchmark_version or 1 for q in questions), default=1)
+
+
+def benchmark_defects(questions: Iterable[Question]) -> dict[str, str]:
+    """``{id: reason}`` for questions tagged ``benchmark_defect`` (suspected defects, never tuned against)."""
+    return {q.id: q.benchmark_defect for q in questions if q.benchmark_defect}
+
+
+def defect_review_due(questions: Iterable[Question], *, share: float = DEFECT_REVIEW_SHARE) -> bool:
+    """True when tagged defects exceed ``share`` of the tuning split (chains excluded): a version review is due."""
+    tuning = [q for q in questions if q.split == "tuning" and not q.is_chain]
+    if not tuning:
+        return False
+    return sum(1 for q in tuning if q.benchmark_defect) / len(tuning) > share
+
+
+def _fingerprint(q: Question) -> str:
+    body = {
+        "question": q.question,
+        "expected_sql": q.expected_sql,
+        "expected_answer": q.expected_answer,
+        "split": q.split,
+        "turns": [asdict(t) for t in q.turns],
+    }
+    return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def frozen_changes(before: Iterable[Question], after: Iterable[Question]) -> list[str]:
+    """Ids changed without a version bump between two loads of a benchmark (sorted).
+
+    A question counts when it was removed, when its text, expectations, split or
+    turns changed while its ``benchmark_version`` did not rise, or when it is new
+    without a version above the old set's. Tags, ``benchmark_defect`` and
+    ``version_reason`` are not edits. A tuning session must return ``[]``.
+    """
+    old = {q.id: q for q in before}
+    new = {q.id: q for q in after}
+    base = benchmark_version(old.values())
+    out: list[str] = []
+    for qid, q in old.items():
+        n = new.get(qid)
+        if n is None:
+            out.append(qid)
+        elif _fingerprint(n) != _fingerprint(q) and (n.benchmark_version or 1) <= (q.benchmark_version or 1):
+            out.append(qid)
+    out += [qid for qid, n in new.items() if qid not in old and (n.benchmark_version or 1) <= base]
+    return sorted(out)
 
 
 def load_question_set(folder: str | Path) -> list[Question]:
@@ -494,6 +729,8 @@ class CoverageReport:
     cross_view: int = 0
     cross_view_share: float = 0.0
     type_mix: dict[str, int] = field(default_factory=dict)
+    followup_chains: int = 0
+    followup_turns: int = 0
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -510,6 +747,7 @@ class CoverageReport:
             f"questions: {self.total}",
             f"cross-view: {self.cross_view} ({self.cross_view_share:.1%})",
             "types: " + ", ".join(f"{k}={v}" for k, v in sorted(self.type_mix.items())),
+            f"follow-up chains: {self.followup_chains} ({self.followup_turns} turns; outside the totals)",
             "per view:",
         ]
         lines += [f"  {v}: {n}" for v, n in sorted(self.per_view.items())]
@@ -552,14 +790,19 @@ def coverage(questions: Iterable[Question], mv_yaml_paths: str | Path | Iterable
     """Count questions per metric view, measure, dimension and type; list problems.
 
     ``mv_yaml_paths`` is a metric view YAML file or folder, or a list of them.
+    Follow-up chains are counted apart (``followup_chains``/``followup_turns``),
+    not in the totals or minimums; their view tags must exist and every turn
+    needs ``expected_sql``.
     """
-    qs = list(questions)
+    every = list(questions)
+    chains = [q for q in every if q.is_chain]
+    qs = [q for q in every if not q.is_chain]
     views = _load_views(mv_yaml_paths)
     by_fold = {v.casefold(): v for v in views}
     cols: dict[str, dict[str, dict[str, str]]] = {
         kind: {v: {c.casefold(): c for c in views[v][kind]} for v in views} for kind in ("measures", "dimensions")
     }
-    rep = CoverageReport(total=len(qs))
+    rep = CoverageReport(total=len(qs), followup_chains=len(chains), followup_turns=sum(len(c.turns) for c in chains))
     rep.per_view = {v: 0 for v in sorted(views)}
     rep.per_measure = {f"{v}.{m}": 0 for v in sorted(views) for m in views[v]["measures"]}
     rep.per_dimension = {f"{v}.{d}": 0 for v in sorted(views) for d in views[v]["dimensions"]}
@@ -568,6 +811,8 @@ def coverage(questions: Iterable[Question], mv_yaml_paths: str | Path | Iterable
     no_type: list[str] = []
     no_sql: list[str] = []
     unknown: dict[str, list[str]] = {"type": [], "view": [], "measures": [], "dimensions": []}
+    chain_no_sql = [f"{t.id}" for c in chains for t in turn_questions(c) if not t.expected_sql]
+    unknown["view"] += [f"{c.id}:{v}" for c in chains for v in c.views if v.casefold() not in by_fold]
 
     for q in qs:
         qviews: list[str] = []
@@ -629,13 +874,15 @@ def coverage(questions: Iterable[Question], mv_yaml_paths: str | Path | Iterable
             f"cross-view share {rep.cross_view_share:.1%} ({rep.cross_view}/{rep.total}); "
             f"need at least {MIN_CROSS_VIEW_SHARE:.0%} of questions tagged with two or more views"
         )
-    unused = [t for t in QUESTION_TYPES if types[t] == 0]
+    unused = [t for t in SINGLE_TURN_TYPES if types[t] == 0]
     if unused:
         problems.append(f"question types not used: {', '.join(unused)}")
     if no_type:
         problems.append(f"{len(no_type)} question(s) without a type: tag: {_ids(no_type)}")
     if no_sql:
         problems.append(f"{len(no_sql)} question(s) without expected_sql: {_ids(no_sql)}")
+    if chain_no_sql:
+        problems.append(f"{len(chain_no_sql)} follow-up turn(s) without expected_sql: {_ids(chain_no_sql)}")
     for key, label in (
         ("type", "unknown types"),
         ("view", "unknown views"),
@@ -681,10 +928,11 @@ def _sql_lines(sql: str) -> list[str]:
 def to_space_benchmarks(questions: Iterable[Question]) -> dict[str, Any]:
     """The serialized-space ``benchmarks`` section for ``geniespace.build_space``.
 
-    Raises ``ValueError`` above ``MAX_SPACE_BENCHMARKS`` questions, on a
-    duplicate id, or on a question without ``expected_sql``.
+    Follow-up chains are skipped (a space benchmark is one question; use
+    ``run_chains``). Raises ``ValueError`` above ``MAX_SPACE_BENCHMARKS``
+    questions, on a duplicate id, or on a question without ``expected_sql``.
     """
-    qs = list(questions)
+    qs = [q for q in questions if not q.is_chain]
     if len(qs) > MAX_SPACE_BENCHMARKS:
         raise ValueError(f"{len(qs)} benchmark questions; Genie allows at most {MAX_SPACE_BENCHMARKS}")
     items: list[dict[str, Any]] = []
@@ -908,67 +1156,196 @@ def _run_sql(
     return _rows_and_columns(resp)
 
 
+def _send(space_id: str, ws: Any, conversation_id: str | None, content: str, timeout_s: int) -> Any:
+    """Start a conversation (``conversation_id`` None) or add a message to one, and wait."""
+    timeout = timedelta(seconds=timeout_s)
+    if conversation_id is None:
+        return _with_backoff(lambda: ws.genie.start_conversation_and_wait(space_id, content, timeout=timeout))
+    return _with_backoff(lambda: ws.genie.create_message_and_wait(space_id, conversation_id, content, timeout=timeout))
+
+
+def _expects(q: Question, warehouse_id: str | None) -> bool:
+    return q.expected_answer is not None or bool(q.expected_sql and warehouse_id)
+
+
+def _read_message(space_id: str, ws: Any, msg: Any, r: Result) -> None:
+    """Fill ``r`` from a Genie message: ids, status, text and the first query attachment's rows."""
+    r.conversation_id = getattr(msg, "conversation_id", None)
+    r.message_id = getattr(msg, "message_id", None) or getattr(msg, "id", None)
+    status = getattr(msg, "status", None)
+    r.status = getattr(status, "value", status)
+    msg_error = getattr(msg, "error", None)
+    if msg_error:
+        r.error = getattr(msg_error, "error", None) or str(msg_error)
+
+    texts = []
+    for att in getattr(msg, "attachments", None) or []:
+        text = getattr(att, "text", None)
+        if text is not None and getattr(text, "content", None):
+            texts.append(text.content)
+        query = getattr(att, "query", None)
+        if query is None or r.sql_generated:
+            continue
+        sql = (getattr(query, "query", None) or "").strip()
+        if not sql:
+            continue
+        r.sql, r.sql_generated = sql, True
+        attachment_id = att.attachment_id
+
+        def _query_result(aid: str = attachment_id) -> Any:
+            return ws.genie.get_message_attachment_query_result(space_id, r.conversation_id, r.message_id, aid)
+
+        qr = _with_backoff(_query_result)
+        stmt = getattr(qr, "statement_response", None)
+        if _state(stmt) == "SUCCEEDED":
+            r.sql_succeeded = True
+            r.columns, r.rows = _rows_and_columns(stmt)
+        else:
+            r.error = r.error or f"query state {_state(stmt)}: {_statement_error(stmt)}"
+    r.text = "\n\n".join(texts) or None
+
+
+def _judge(q: Question, r: Result, ws: Any, warehouse_id: str | None, timeout_s: int) -> None:
+    """Set ``matches_expected``, ``unit_mismatch`` and ``basis`` on ``r`` from ``q``'s expectation."""
+    if q.expected_answer is not None:
+        r.matches_expected = r.sql_succeeded and _match_answer(r.rows, q.expected_answer)
+        if r.sql_succeeded:
+            r.basis = "eval"
+        if r.sql_succeeded and not r.matches_expected:
+            r.unit_mismatch = _unit_mismatch(r.rows, q.expected_answer, ratio=q.type == "ratio")
+    elif q.expected_sql and warehouse_id:
+        r.matches_expected = False
+        if r.sql_succeeded:
+            expected_rows = _run_expected_sql(ws, warehouse_id, q.expected_sql, timeout_s)
+            r.matches_expected = _rows_equal(r.rows, expected_rows)
+            r.basis = "eval"
+            if not r.matches_expected:
+                r.unit_mismatch = _unit_mismatch(r.rows, expected_rows)
+
+
 def _ask(space_id: str, q: Question, ws: Any, timeout_s: int, warehouse_id: str | None) -> Result:
     r = Result(question_id=q.id, question=q.question, tags=list(q.tags), split=q.split)
     start = time.monotonic()
     try:
-        msg = _with_backoff(
-            lambda: ws.genie.start_conversation_and_wait(space_id, q.question, timeout=timedelta(seconds=timeout_s))
-        )
-        r.conversation_id = getattr(msg, "conversation_id", None)
-        r.message_id = getattr(msg, "message_id", None) or getattr(msg, "id", None)
-        status = getattr(msg, "status", None)
-        r.status = getattr(status, "value", status)
-        msg_error = getattr(msg, "error", None)
-        if msg_error:
-            r.error = getattr(msg_error, "error", None) or str(msg_error)
-
-        texts = []
-        for att in getattr(msg, "attachments", None) or []:
-            text = getattr(att, "text", None)
-            if text is not None and getattr(text, "content", None):
-                texts.append(text.content)
-            query = getattr(att, "query", None)
-            if query is None or r.sql_generated:
-                continue
-            sql = (getattr(query, "query", None) or "").strip()
-            if not sql:
-                continue
-            r.sql, r.sql_generated = sql, True
-            attachment_id = att.attachment_id
-
-            def _query_result(aid: str = attachment_id) -> Any:
-                return ws.genie.get_message_attachment_query_result(space_id, r.conversation_id, r.message_id, aid)
-
-            qr = _with_backoff(_query_result)
-            stmt = getattr(qr, "statement_response", None)
-            if _state(stmt) == "SUCCEEDED":
-                r.sql_succeeded = True
-                r.columns, r.rows = _rows_and_columns(stmt)
-            else:
-                r.error = r.error or f"query state {_state(stmt)}: {_statement_error(stmt)}"
-        r.text = "\n\n".join(texts) or None
-
-        if q.expected_answer is not None:
-            r.matches_expected = r.sql_succeeded and _match_answer(r.rows, q.expected_answer)
-            if r.sql_succeeded:
-                r.basis = "eval"
-            if r.sql_succeeded and not r.matches_expected:
-                r.unit_mismatch = _unit_mismatch(r.rows, q.expected_answer, ratio=q.type == "ratio")
-        elif q.expected_sql and warehouse_id:
-            r.matches_expected = False
-            if r.sql_succeeded:
-                expected_rows = _run_expected_sql(ws, warehouse_id, q.expected_sql, timeout_s)
-                r.matches_expected = _rows_equal(r.rows, expected_rows)
-                r.basis = "eval"
-                if not r.matches_expected:
-                    r.unit_mismatch = _unit_mismatch(r.rows, expected_rows)
+        _read_message(space_id, ws, _send(space_id, ws, None, q.question, timeout_s), r)
+        _judge(q, r, ws, warehouse_id, timeout_s)
     except Exception as e:  # noqa: BLE001 - recorded on the result; one failing question must not stop the run
         r.error = f"{type(e).__name__}: {e}"
-        if q.expected_answer is not None or (q.expected_sql and warehouse_id):
+        if _expects(q, warehouse_id):
             r.matches_expected = bool(r.matches_expected)
     r.elapsed_s = round(time.monotonic() - start, 3)
     return r
+
+
+@dataclass
+class ChainResult:
+    """A follow-up chain asked in one conversation; ``turns`` holds the per-turn results."""
+
+    question_id: str
+    question: str
+    conversation_id: str | None = None
+    turns: list[Result] = field(default_factory=list)
+    error: str | None = None
+    elapsed_s: float = 0.0
+    tags: list[str] = field(default_factory=list)
+    split: str | None = None
+
+    @property
+    def turns_correct(self) -> int:
+        return sum(r.matches_expected is True for r in self.turns)
+
+    @property
+    def matches_expected(self) -> bool | None:
+        """True when every judged turn matched; ``None`` when no turn was judged."""
+        judged = [r.matches_expected for r in self.turns if r.matches_expected is not None]
+        return all(judged) if judged else None
+
+
+def run_chain(
+    space_id: str, q: Question, ws: Any, *, timeout_s: int = 120, warehouse_id: str | None = None
+) -> ChainResult:
+    """Ask a follow-up chain's turns in one conversation and judge each turn.
+
+    Turn 1 uses ``ws.genie.start_conversation_and_wait``, later turns
+    ``ws.genie.create_message_and_wait`` on the same conversation. A turn that
+    cannot be sent stops the chain: later turns are recorded "not asked" (a
+    miss when they have an expectation). A failure while judging a turn is
+    that turn's miss only.
+    """
+    if not q.turns:
+        raise ValueError(f"'{q.id}' has no turns")
+    c = ChainResult(question_id=q.id, question=q.question, tags=list(q.tags), split=q.split)
+    start = time.monotonic()
+    for tq in turn_questions(q):
+        r = Result(question_id=tq.id, question=tq.question, tags=list(tq.tags), split=tq.split)
+        t0 = time.monotonic()
+        if c.error is not None:
+            r.error = f"not asked: {c.error}"
+            if _expects(tq, warehouse_id):
+                r.matches_expected = False
+            c.turns.append(r)
+            continue
+        try:
+            _read_message(space_id, ws, _send(space_id, ws, c.conversation_id, tq.question, timeout_s), r)
+            if c.conversation_id is None:
+                if not r.conversation_id:
+                    raise RuntimeError("Genie returned no conversation id")
+                c.conversation_id = r.conversation_id
+        except Exception as e:  # noqa: BLE001 - recorded; the chain stops, the run continues
+            r.error = f"{type(e).__name__}: {e}"
+            c.error = f"turn {tq.id} failed: {r.error}"
+            if _expects(tq, warehouse_id):
+                r.matches_expected = False
+        else:
+            try:
+                _judge(tq, r, ws, warehouse_id, timeout_s)
+            except Exception as e:  # noqa: BLE001 - a judging failure is this turn's miss only
+                r.error = r.error or f"{type(e).__name__}: {e}"
+                if _expects(tq, warehouse_id):
+                    r.matches_expected = bool(r.matches_expected)
+        r.elapsed_s = round(time.monotonic() - t0, 3)
+        c.turns.append(r)
+    c.elapsed_s = round(time.monotonic() - start, 3)
+    return c
+
+
+def run_chains(
+    space_id: str,
+    questions: Iterable[Question],
+    ws: Any,
+    *,
+    timeout_s: int = 120,
+    warehouse_id: str | None = None,
+    max_workers: int = 4,
+) -> list[ChainResult]:
+    """``run_chain`` for every follow-up chain in ``questions`` (other questions are skipped), in order.
+
+    Chains run in parallel (at most ``max_workers``); the turns of a chain run in order.
+    """
+    chains = [q for q in questions if q.is_chain]
+
+    def one(q: Question) -> ChainResult:
+        return run_chain(space_id, q, ws, timeout_s=timeout_s, warehouse_id=warehouse_id)
+
+    if max_workers <= 1 or len(chains) <= 1:
+        return [one(q) for q in chains]
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        return list(pool.map(one, chains))
+
+
+def score_chains(chains: Iterable[ChainResult]) -> dict[str, Any]:
+    """The follow-up category: ``{"chains": {n, correct, accuracy}, "turns": {...}}``.
+
+    Only judged chains and turns count. A chain is correct when every judged
+    turn is. Outside the tuning gate: never merged into ``score``.
+    """
+    cs = list(chains)
+    judged = [c for c in cs if c.matches_expected is not None]
+    turns = [r for c in cs for r in c.turns if r.matches_expected is not None]
+    return {
+        "chains": _split_block(len(judged), sum(c.matches_expected is True for c in judged)),
+        "turns": _split_block(len(turns), sum(r.matches_expected is True for r in turns)),
+    }
 
 
 def run_benchmark(
@@ -988,9 +1365,10 @@ def run_benchmark(
     per workspace); HTTP 429/5xx are retried with exponential backoff and
     ``timeout_s`` bounds each question. Errors and timeouts are recorded on the
     ``Result`` (``error``) and the run continues. Results keep the question
-    order. Only the first chunk of each query result is read.
+    order. Only the first chunk of each query result is read. Follow-up
+    chains are skipped (``run_chains``).
     """
-    qs = list(questions)
+    qs = [q for q in questions if not q.is_chain]
     if max_workers <= 1 or len(qs) <= 1:
         return [_ask(space_id, q, ws, timeout_s, warehouse_id) for q in qs]
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
@@ -1361,17 +1739,27 @@ def history_entry(
     eval_run_id: str | None = None,
     started_at: str | None = None,
     changes: Sequence[Any] | None = None,
+    benchmark_version: int = 1,
+    followup: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """An ``accuracy_history.json`` entry from a scored run."""
-    return {
+    """An ``accuracy_history.json`` entry from a scored run.
+
+    ``benchmark_version`` is the question set's version (``benchmark_version(questions)``);
+    ``followup`` is ``score_chains`` output, recorded apart from the gated tuning/holdout accuracy.
+    """
+    entry: dict[str, Any] = {
         "iteration": int(iteration),
         "label": label,
         "eval_run_id": eval_run_id,
         "started_at": started_at or datetime.now(UTC).isoformat(timespec="seconds"),
+        "benchmark_version": int(benchmark_version),
         "tuning": dict(summary.tuning),
         "holdout": dict(summary.holdout),
         "changes": list(changes or []),
     }
+    if followup is not None:
+        entry["followup"] = {k: dict(v) for k, v in followup.items()}
+    return entry
 
 
 def append_history(path: str | Path, entry: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -1409,10 +1797,16 @@ def asymptote(history: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """Apply the stop rule (module docstring) to an accuracy history.
 
     Returns ``{reached, reason, fix_iterations, last_deltas_pp,
-    holdout_gap_pp, exhausted}``.
+    holdout_gap_pp, exhausted, benchmark_version, window_restarted}``. Only
+    entries of the latest ``benchmark_version`` (1 when missing) enter the
+    window and the holdout best; ``window_restarted`` is true when older
+    versions were left out. ``fix_iterations`` counts every version.
     """
-    entries = sorted(history, key=lambda h: int(h.get("iteration", 0)))
-    fix_iterations = sum(int(h.get("iteration", 0)) >= 1 for h in entries)
+    every = sorted(history, key=lambda h: int(h.get("iteration", 0)))
+    fix_iterations = sum(int(h.get("iteration", 0)) >= 1 for h in every)
+    version = max((int(h.get("benchmark_version") or 1) for h in every), default=1)
+    entries = [h for h in every if int(h.get("benchmark_version") or 1) == version]
+    restarted = len(entries) < len(every)
     tuning = [_pct(h.get("tuning")) for h in entries]
     deltas: list[float] = []
     if len(tuning) > ASYMPTOTE_WINDOW and all(t is not None for t in tuning[-ASYMPTOTE_WINDOW - 1 :]):
@@ -1427,10 +1821,17 @@ def asymptote(history: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
         "last_deltas_pp": deltas,
         "holdout_gap_pp": gap,
         "exhausted": False,
+        "benchmark_version": version,
+        "window_restarted": restarted,
     }
     latest = tuning[-1] if tuning else None
     if fix_iterations < MIN_FIX_ITERATIONS:
         out["reason"] = f"{fix_iterations} tuning plan(s) applied; the stop rule needs at least {MIN_FIX_ITERATIONS}"
+    elif restarted and len(deltas) < ASYMPTOTE_WINDOW and not (latest is not None and latest >= 100.0 - 1e-9):
+        out["reason"] = (
+            f"benchmark version {version} restarted the window: {len(entries)} iteration(s) on it; "
+            f"the stop rule needs {ASYMPTOTE_WINDOW + 1}"
+        )
     elif latest is None or gap is None:
         out["reason"] = "the latest iteration has no tuning or holdout accuracy"
     else:
@@ -1466,13 +1867,21 @@ def write_iteration_md(
     results: Iterable[Result] | None = None,
     plan_applied: str | None = None,
     next_plan: str | None = None,
+    questions: Iterable[Question] | None = None,
+    chains: Iterable[ChainResult] | None = None,
 ) -> Path:
     """Write ``iterations/<k>.md``: accuracy, changes, stop-rule state and tuning failures.
 
     Only ``tuning``-split failures are listed; holdout failures are counted,
     never shown (tuning sessions must not read them). Failures are counted per
-    ``failure_class`` and unit mismatches get their own section.
+    ``failure_class`` and unit mismatches get their own section. With
+    ``questions``, failures of questions tagged ``benchmark_defect`` move to a
+    "Suspected benchmark defects" section (never tuned against). With
+    ``chains`` (``run_chains`` results), a "Follow-up chains" section reports
+    the follow-up category apart from the gated accuracy (tuning-split turn
+    failures listed).
     """
+    defects = benchmark_defects(questions or [])
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     tuning, holdout = entry.get("tuning") or {}, entry.get("holdout") or {}
@@ -1505,8 +1914,35 @@ def write_iteration_md(
     lines += ["", "## Changes", ""]
     changes = list(entry.get("changes") or [])
     lines += [f"* {_cell(c, limit=400)}" for c in changes] or ["_None._"]
+    if chains is not None:
+        cs = list(chains)
+        fu = score_chains(cs)
+        lines += [
+            "",
+            "## Follow-up chains",
+            "",
+            "Own category, outside the tuning gate: not in the tuning or holdout accuracy above.",
+            "",
+            "| Metric | Value |",
+            "|---|---|",
+            f"| Chains correct | {block(fu['chains'])} |",
+            f"| Turns correct | {block(fu['turns'])} |",
+            "",
+            "| Chain | Turn | Question | Matches expected | Error |",
+            "|---|---|---|---|---|",
+        ]
+        lines += [
+            f"| {_cell(c.question_id)} | {_cell(r.question_id)} | {_cell(r.question)} "
+            f"| {_yn(r.matches_expected)} | {_cell(r.error)} |"
+            for c in cs
+            if c.split != "holdout"
+            for r in c.turns
+            if r.matches_expected is False
+        ]
     if results is not None:
-        failures = [r for r in results if r.split == "tuning" and r.matches_expected is False]
+        missed = [r for r in results if r.split == "tuning" and r.matches_expected is False]
+        failures = [r for r in missed if r.question_id not in defects]
+        tagged = [r for r in missed if r.question_id in defects]
         classes = Counter(failure_class(r) for r in failures)
         lines += [
             "",
@@ -1536,6 +1972,18 @@ def write_iteration_md(
             "",
         ]
         lines += [f"* {_cell(r.question_id)}: {_cell(r.question)} (basis {r.basis})" for r in units] or ["_None._"]
+        if questions is not None:
+            lines += [
+                "",
+                "## Suspected benchmark defects",
+                "",
+                "Tagged `benchmark_defect`: never tuned against; corrections need a new benchmark version.",
+                "",
+            ]
+            lines += [
+                f"* {_cell(r.question_id)}: {_cell(r.question)} (reason: {_cell(defects[r.question_id], limit=300)})"
+                for r in tagged
+            ] or ["_None._"]
     p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     return p
 
