@@ -1,0 +1,21 @@
+# Dashboard fixture relationship file (B19 format).
+version: 1
+domain: shop
+relationships:
+  - name: shipments_to_orders_by_order_year
+    from: mv_shop_shipments
+    to: mv_shop_orders
+    from_subdomain: fulfillment
+    to_subdomain: sales
+    cardinality: many_to_many
+    on: mv_shop_shipments.`Order Year` = mv_shop_orders.`Order Year`
+    source: eda
+  - name: shipments_to_orders_by_mode_and_year
+    from: mv_shop_shipments
+    to: mv_shop_orders
+    from_subdomain: fulfillment
+    to_subdomain: sales
+    cardinality: many_to_many
+    on: mv_shop_shipments.`Order Year` = mv_shop_orders.`Order Year` AND mv_shop_shipments.`Ship Mode` = mv_shop_orders.`Region`
+    source: owner
+    query_time_join: false

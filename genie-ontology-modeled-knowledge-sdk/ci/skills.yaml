@@ -21,3 +21,5 @@ skills:
     target: ${SKILLS_CATALOG}.${SKILLS_SCHEMA}.ontology_agent_curation
   - source: genie-ontology-modeled-knowledge-sdk/skills/ontology-tuning
     target: ${SKILLS_CATALOG}.${SKILLS_SCHEMA}.ontology_tuning
+  - source: genie-ontology-modeled-knowledge-sdk/skills/ontology-dashboard
+    target: ${SKILLS_CATALOG}.${SKILLS_SCHEMA}.ontology_dashboard

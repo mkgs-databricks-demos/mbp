@@ -1,0 +1,20 @@
+# subdomain: procurement (dashboard fixture; parameterized)
+version: 1.1
+comment: "Supplier cost metrics"
+source: ${source_catalog}.${source_schema}.costs
+parameters:
+  - name: min_cost
+    type: double
+    default: 0
+dimensions:
+  - name: Part Type
+    expr: source.part_type
+  - name: Supplier Nation
+    expr: source.nation
+measures:
+  - name: Total Cost
+    expr: SUM(source.cost)
+    comment: "Supply cost in USD"
+  - name: Supplier Count
+    expr: COUNT(DISTINCT source.supplier_id)
+    comment: "Distinct suppliers"

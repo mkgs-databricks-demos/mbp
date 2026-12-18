@@ -1,0 +1,20 @@
+[
+  {
+    "name": "mv_shop_costs",
+    "yaml_path": "metric_views/shop/mv_shop_costs.yml",
+    "domain": "shop",
+    "subdomain": "procurement"
+  },
+  {
+    "name": "mv_shop_orders",
+    "yaml_path": "metric_views/shop/mv_shop_orders.yml",
+    "domain": "shop",
+    "subdomain": "sales"
+  },
+  {
+    "name": "mv_shop_shipments",
+    "yaml_path": "metric_views/shop/mv_shop_shipments.yml",
+    "domain": "shop",
+    "subdomain": "fulfillment"
+  }
+]

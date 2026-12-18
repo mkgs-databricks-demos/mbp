@@ -6,6 +6,8 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-18 | [W2-7 / 64 UC Wikis (B25)](2026-12-15_w2-7-64-uc-wikis.md) | Wave 2-7, session 64, mode edit, status pass (repair, run 605072441871957) |
+| 2026-12-18 | [W2-7 / 62 Companion AI/BI Dashboard Generation (B20)](2026-12-15_w2-7-62-companion-dashboard.md) | Wave 2-7, session 62, mode edit, status pass (repair, run 605072441871957) |
 | 2026-12-15 | [W2-7 / 66 Report-Driven Dimension Coverage and Measure Naming (B37, B41 skill text)](2026-12-15_w2-7-66-dimension-coverage.md) | Wave 2-7, session 66, mode edit, status pass (run 605072441871957) |
 | 2026-12-15 | [W2-7 / 65 Pages Publish Flag (B26)](2026-12-15_w2-7-65-pages-publish-flag.md) | Wave 2-7, session 65, mode edit, status pass (run 605072441871957) |
 | 2026-12-15 | [W2-7 / 64 UC Wikis (B25)](2026-12-15_w2-7-64-uc-wikis.md) | Wave 2-7, session 64, mode edit, status blocked (run 605072441871957) |
