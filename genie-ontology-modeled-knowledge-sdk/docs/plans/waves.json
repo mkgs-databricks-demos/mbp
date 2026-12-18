@@ -2112,12 +2112,12 @@
           "mode": "edit",
           "allow_execute": true,
           "allow_deploy": true,
-          "scope": "All tasks in plan build-2/74: regenerate and validate the dashboard, render the agent with --check, deploy_guard, one deploy of the TPC-H agents bundle (agent and draft dashboard), dashboard_probe, router plan result. Deploy only this bundle.",
+          "scope": "All tasks in plan build-2/74: regenerate and validate the dashboard, render the agent with --check, deploy_guard, one deploy of the TPC-H agents bundle (agent and dashboard; the deploy publishes it with viewer credentials, D5), dashboard_probe, router plan result. Deploy only this bundle.",
           "owned_paths": ["examples/tpch/ontology-genie-agents/**", "examples/tpch/docs/deployment/**", "examples/tpch/docs/dashboards/**", "examples/tpch/docs/previews/subagents.md"],
           "exclude_paths": ["examples/tpch/**/.databricks/**"],
           "owned_assets": ["bundle:examples/tpch/ontology-genie-agents (target dev)"],
           "authorizations": [
-            {"action": "bundle.deploy", "target": "bundle:examples/tpch/ontology-genie-agents (target dev)", "reason": "plan 74: deploy the agent and the draft companion dashboard together"}
+            {"action": "bundle.deploy", "target": "bundle:examples/tpch/ontology-genie-agents (target dev)", "reason": "plan 74: deploy the agent and the companion dashboard together (published with viewer credentials, D5)"}
           ],
           "depends_on": ["73"]
         }
