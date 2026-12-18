@@ -7,7 +7,8 @@ Public API (cross-session contract, see ``docs/plans/INDEX.md``):
 * ``config_from_dict(d) -> SdkConfig``  - validate a dict and apply defaults
 * ``validate_config(d) -> list[str]``   - schema + name-shape problems (empty = valid); emits a
   ``UserWarning`` for each ``config_warnings(d)`` item
-* ``config_warnings(d) -> list[str]``   - non-fatal advice (``max_metric_views_per_agent`` above 30,
+* ``config_warnings(d) -> list[str]``   - non-fatal advice (``max_metric_views_per_agent`` above
+  ``AGENT_DATA_SOURCE_LIMIT``,
   ``pages_status`` disagreeing with ``pages_publish``, ``subagents_mode`` in a regulated domain)
 * ``check_access(cfg, ws) -> list[str]`` - L200-A Unity Catalog / volume checks; never raises
 * ``expand_tables(cfg, ws) -> list[str]`` - catalogs/schemas/tables -> sorted unique 3-part names
@@ -37,6 +38,8 @@ from typing import Any
 import jsonschema
 import yaml
 
+from genie_ontology_modeled_knowledge_sdk.geniespace import MAX_DATA_SOURCES
+
 __all__ = [
     "DEFAULT_MAX_METRIC_VIEWS_PER_AGENT",
     "AGENT_DATA_SOURCE_LIMIT",
@@ -61,9 +64,9 @@ __all__ = [
 ]
 
 DEFAULT_MAX_METRIC_VIEWS_PER_AGENT = 50
-# Most data sources one Genie Agent holds (= geniespace.MAX_DATA_SOURCES; kept here so
-# config does not import geniespace). plan_agents never splits above it.
-AGENT_DATA_SOURCE_LIMIT = 30
+# Most data sources one Genie Agent holds: geniespace.MAX_DATA_SOURCES, the single source of
+# this limit (D14, B32). plan_agents never splits above it.
+AGENT_DATA_SOURCE_LIMIT = MAX_DATA_SOURCES
 SOURCE_KEYS = ("source_catalogs", "source_schemas", "source_tables")
 _SYSTEM_SCHEMAS = {"information_schema"}
 
@@ -219,8 +222,9 @@ def _renamed_key_errors(d: dict[str, Any]) -> list[str]:
 def config_warnings(d: Any) -> list[str]:
     """Non-fatal advice for a raw config dict (empty list = nothing to report).
 
-    ``max_metric_views_per_agent`` above ``AGENT_DATA_SOURCE_LIMIT`` (30): a Genie
-    Agent holds at most 30 data sources, so agents are split at 30 anyway.
+    ``max_metric_views_per_agent`` above ``AGENT_DATA_SOURCE_LIMIT``
+    (``geniespace.MAX_DATA_SOURCES``): a Genie Agent holds no more data sources, so
+    agents are split at that limit anyway.
     """
     if not isinstance(d, dict):
         return []

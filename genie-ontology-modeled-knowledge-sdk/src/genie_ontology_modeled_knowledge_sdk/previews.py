@@ -10,6 +10,9 @@ Public API:
   from an earlier ``check_previews`` result (the guided notebook probes before
   scaffolding and writes after).
 * ``render_inputs_report_section(result) -> str`` - the markdown section.
+* ``preflight_subagents(ws, parent_id, subagent_ids, ...) -> dict`` - B32 manual-attach
+  preflight: the ``subagents_mode`` probe, CAN EDIT on the router for the caller and CAN VIEW
+  (or more) on every subagent, read through ``ws.permissions.get("genie", id)``. Never raises.
 
 Probe semantics come from the B17 go / no-go table
 (``docs/research/platform-pattern-checks.md``): a feature is ``enabled`` only on
@@ -73,6 +76,7 @@ __all__ = [
     "probe_wikis",
     "probe_manage_pages",
     "probe_pages",
+    "preflight_subagents",
     "render_inputs_report_section",
     "write_previews",
 ]
@@ -338,6 +342,74 @@ def check_previews(
         except OSError as e:
             result["warnings"].append(f"previews: could not write {CAPABILITIES_FILE} ({_err(e)})")
     return result
+
+
+_EDIT_LEVELS = ("CAN_EDIT", "CAN_MANAGE")
+_VIEW_LEVELS = ("CAN_VIEW", "CAN_RUN", "CAN_EDIT", "CAN_MANAGE")
+
+
+def _levels_for(acl: Any, principals: set[str]) -> set[str]:
+    """Permission levels the given principals hold in a permissions response (dict or SDK object)."""
+    entries = acl.get("access_control_list") if isinstance(acl, dict) else getattr(acl, "access_control_list", None)
+    out: set[str] = set()
+    for e in entries or []:
+        get = e.get if isinstance(e, dict) else (lambda k, _e=e: getattr(_e, k, None))
+        names = {str(get(k)) for k in ("user_name", "group_name", "service_principal_name") if get(k)}
+        if not names & principals:
+            continue
+        for p in get("all_permissions") or []:
+            level = p.get("permission_level") if isinstance(p, dict) else getattr(p, "permission_level", None)
+            level = getattr(level, "value", level)
+            if level:
+                out.add(str(level))
+    return out
+
+
+def preflight_subagents(
+    ws: Any,
+    parent_id: str,
+    subagent_ids: dict[str, str],
+    *,
+    principals: list[str] | tuple[str, ...] = (),
+    capabilities: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Checks before a person attaches subagents to a router by hand (B32). Never raises.
+
+    ``subagent_ids`` maps a subagent key to its Genie Agent id; ``principals`` are the user
+    names / groups / service principals of the person attaching (CAN EDIT on the parent,
+    CAN VIEW on each subagent). Returns ``{"ok", "checks": [{name, status, detail}],
+    "warnings"}``; ``status`` is ``enabled`` (pass), ``disabled`` (fail) or ``unknown``.
+    """
+    who = {str(p) for p in principals if p}
+    checks: list[dict[str, str]] = []
+    cap = (capabilities or {}).get("subagents_mode")
+    status = cap.get("status") if isinstance(cap, dict) else cap
+    checks.append(
+        {
+            "name": "subagents preview",
+            "status": status if status in (ENABLED, DISABLED, UNKNOWN) else DISABLED,
+            "detail": "sub-agents attach in the Genie UI only (B17 C21); a workspace admin turns the preview on",
+        }
+    )
+
+    def level_check(name: str, space_id: str, need: tuple[str, ...]) -> None:
+        if not who:
+            checks.append({"name": name, "status": UNKNOWN, "detail": "no principals given"})
+            return
+        try:
+            held = _levels_for(ws.permissions.get("genie", space_id), who)
+        except Exception as e:  # noqa: BLE001 - preflight reports, never raises
+            checks.append({"name": name, "status": UNKNOWN, "detail": f"permissions read failed ({_err(e)})"})
+            return
+        ok = bool(held & set(need))
+        detail = f"needs {need[0]} or more; holds {', '.join(sorted(held)) or 'nothing'}"
+        checks.append({"name": name, "status": ENABLED if ok else DISABLED, "detail": detail})
+
+    level_check("CAN EDIT on router", parent_id, _EDIT_LEVELS)
+    for key in sorted(subagent_ids):
+        level_check(f"CAN VIEW on {key}", subagent_ids[key], _VIEW_LEVELS)
+    warnings = [f"subagents preflight: {c['name']}: {c['detail']}" for c in checks if c["status"] != ENABLED]
+    return {"ok": not warnings, "checks": checks, "warnings": warnings}
 
 
 def _result(stamp: str, probes: dict[str, dict[str, str]], resolved: dict[str, Any]) -> dict[str, Any]:

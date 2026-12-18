@@ -274,3 +274,61 @@ def test_write_previews_creates_report_when_missing(tmp_path):
     paths = previews.write_previews(result, tmp_path)
     assert (tmp_path / previews.INPUTS_REPORT_FILE).read_text().startswith("# Inputs report")
     assert paths[0].endswith("capabilities.json")
+
+
+# ----------------------------------------------------------------------------- B32 subagents preflight
+
+
+def _acl(*pairs):
+    return {
+        "access_control_list": [
+            {"user_name": who, "all_permissions": [{"permission_level": level}]} for who, level in pairs
+        ]
+    }
+
+
+class _Perms:
+    def __init__(self, acls, fail=()):
+        self.acls, self.fail, self.calls = acls, set(fail), []
+
+    def get(self, object_type, object_id):
+        self.calls.append((object_type, object_id))
+        if object_id in self.fail:
+            raise ApiError("PERMISSION_DENIED: no rights")
+        return self.acls.get(object_id, {"access_control_list": []})
+
+
+def test_preflight_subagents_passes_with_edit_on_router_and_view_on_subagents():
+    perms = _Perms(
+        {
+            "router": _acl(("me@x.com", "CAN_EDIT")),
+            "s1": _acl(("me@x.com", "CAN_VIEW")),
+            "s2": _acl(("me@x.com", "CAN_MANAGE")),
+        }
+    )
+    ws = SimpleNamespace(permissions=perms)
+    subs = {"sales": "s1", "supply": "s2"}
+    caps = {"subagents_mode": "enabled"}
+    out = previews.preflight_subagents(ws, "router", subs, principals=["me@x.com"], capabilities=caps)
+    assert out["ok"] and out["warnings"] == []
+    names = [c["name"] for c in out["checks"]]
+    assert names == ["subagents preview", "CAN EDIT on router", "CAN VIEW on sales", "CAN VIEW on supply"]
+    assert all(t == "genie" for t, _ in perms.calls)
+
+
+def test_preflight_subagents_reports_missing_grants_and_never_raises():
+    perms = _Perms({"router": _acl(("me@x.com", "CAN_VIEW")), "s1": _acl(("other@x.com", "CAN_VIEW"))}, fail={"s2"})
+    out = previews.preflight_subagents(
+        SimpleNamespace(permissions=perms), "router", {"sales": "s1", "supply": "s2"}, principals=["me@x.com"]
+    )
+    status = {c["name"]: c["status"] for c in out["checks"]}
+    assert not out["ok"]
+    assert status == {
+        "subagents preview": previews.DISABLED,
+        "CAN EDIT on router": previews.DISABLED,
+        "CAN VIEW on sales": previews.DISABLED,
+        "CAN VIEW on supply": previews.UNKNOWN,
+    }
+    assert len(out["warnings"]) == 4
+    none = previews.preflight_subagents(SimpleNamespace(permissions=perms), "router", {"sales": "s1"})
+    assert {c["status"] for c in none["checks"][1:]} == {previews.UNKNOWN}

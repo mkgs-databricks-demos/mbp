@@ -8,6 +8,8 @@ Public API (cross-session contract, see ``docs/plans/INDEX.md``):
 * ``build_space(plan, ..., benchmarks=None) -> dict`` - deterministic ``.geniespace.json`` (serialized space v2)
 * ``space_to_json(doc) -> str``             - canonical JSON text (sorted keys, 2-space indent)
 * ``validate_space(doc) -> list[str]``      - structural problems (empty = valid)
+* ``router_agent_name(domain)`` / ``build_router_space(...)`` - Genie sub-agent router file
+  (``<domain>_router_agent.geniespace.json``, B32); planning lives in ``subagents``
 * ``write_domain_manifest(plans, path)``    - ``docs/domain_manifest.yml`` (L200-G shape)
 * ``render_text(text, params)``             - token substitution for any string (one SQL statement, ...)
 * ``render_space_file(src, dst, params)``   - resolve ``${target_catalog}`` / ``${target_schema}`` /
@@ -68,6 +70,9 @@ __all__ = [
     "build_space",
     "space_to_json",
     "validate_space",
+    "ROUTER_AGENT_SUFFIX",
+    "router_agent_name",
+    "build_router_space",
     "domain_manifest",
     "write_domain_manifest",
     "normalize_params",
@@ -83,11 +88,17 @@ __all__ = [
 
 DEFAULT_MAX_PER_AGENT = 50
 SPACE_VERSION = 2
-MAX_DATA_SOURCES = 30
+# Most tables / views / metric views one Genie Agent holds. Source: the current Genie Agent
+# docs (50); verified for API- and bundle-created agents by the build-2 B17 platform-checks
+# spike (docs/research/platform-pattern-checks.md, C18). The ONLY literal for this limit:
+# config.AGENT_DATA_SOURCE_LIMIT and every split / validation rule read it (D14). If the
+# platform limit changes, change only this line.
+MAX_DATA_SOURCES = 50
 MAX_BENCHMARK_QUESTIONS = 500
 TOKEN_IDENTIFIER_PREFIX = "${target_catalog}.${target_schema}"
 SPACE_FILE_SUFFIX = ".geniespace.json"
 DEFAULT_SUBDOMAIN = "general"
+ROUTER_AGENT_SUFFIX = "_router_agent"
 
 # Fixed namespace so ids are stable across machines and runs.
 _ID_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "genie-ontology-modeled-knowledge-sdk/geniespace")
@@ -180,7 +191,7 @@ def _chunks(items: list[MvRef], size: int) -> list[list[MvRef]]:
 def effective_max_per_agent(max_per_agent: int = DEFAULT_MAX_PER_AGENT) -> int:
     """The split size ``plan_agents`` uses: ``min(max_per_agent, MAX_DATA_SOURCES)``.
 
-    A Genie Agent holds at most ``MAX_DATA_SOURCES`` (30) tables / metric views, so a
+    A Genie Agent holds at most ``MAX_DATA_SOURCES`` tables / metric views, so a
     larger ``max_per_agent`` would produce agents that fail ``validate_space``.
     Raises ``ValueError`` for ``max_per_agent < 1``.
     """
@@ -193,7 +204,7 @@ def plan_agents(mvs: Iterable[MvRef], max_per_agent: int = DEFAULT_MAX_PER_AGENT
     """Organize metric views into Genie Agents (L200-G organization logic).
 
     The limit is ``effective_max_per_agent(max_per_agent)``, i.e. never above
-    ``MAX_DATA_SOURCES`` (30), so every agent passes ``validate_space``.
+    ``MAX_DATA_SOURCES``, so every agent passes ``validate_space``.
 
     * ``<= limit`` metric views: one agent for the domain.
     * More: one agent per subdomain (MVs without a subdomain go to ``general``).
@@ -424,7 +435,7 @@ def _check_ids(items: Any, where: str, errors: list[str]) -> list[str]:
 def validate_space(doc: Any) -> list[str]:
     """Structural checks for a serialized space. Returns problems; empty = valid.
 
-    Rules: ``version`` is 2; 1-30 data sources (``data_sources.tables`` plus
+    Rules: ``version`` is 2; 1 to ``MAX_DATA_SOURCES`` data sources (``data_sources.tables`` plus
     ``data_sources.metric_views`` if present); every identifier is 3-part and
     unique; sample-question ids are unique 32-hex strings with a non-empty
     question; instruction ids are 32-hex; no duplicate text-instruction lines
@@ -533,6 +544,43 @@ def _validate_benchmarks(section: Any, sample_ids: Sequence[str]) -> list[str]:
         if not isinstance(content, list) or not any(str(c).strip() for c in content):
             errors.append(f"{where}.answer[0].content: SQL answer text must not be empty")
     return errors
+
+
+# --------------------------------------------------------------------------- router agents (B32)
+
+
+def router_agent_name(domain: str) -> str:
+    """Resource key and file stem of a domain's sub-agent router: ``<domain_slug>_router_agent``."""
+    return f"{_slug(domain)}{ROUTER_AGENT_SUFFIX}"
+
+
+def build_router_space(
+    name: str,
+    *,
+    anchor: MvRef,
+    routing_instructions: Sequence[str],
+    description: str | None = None,
+    sample_questions: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Serialized space (v2) for a sub-agent router (parent) agent.
+
+    A router routes; it does not answer from its own data. The platform still refuses an
+    agent with no data sources at create time (B17 C19), so the router carries exactly one
+    ``anchor`` metric view (normally the first metric view of its first subagent), described
+    as routing context only. ``routing_instructions`` become the single text-instruction
+    entry. Sub-agents are not part of the serialized space (no attach key, B17 C21): they
+    are attached in the UI from ``docs/previews/subagents.md``.
+    """
+    anchor_desc = "Routing context only: answer data questions through the attached subagents."
+    if description:
+        anchor_desc = f"{anchor_desc} {description}"
+    plan = AgentPlan(
+        name=name,
+        domain=anchor.domain,
+        subdomain=None,
+        metric_views=[MvRef(name=anchor.name, fq_name=anchor.fq_name, domain=anchor.domain, description=anchor_desc)],
+    )
+    return build_space(plan, sample_questions=sample_questions, text_instructions=routing_instructions)
 
 
 # --------------------------------------------------------------------------- domain manifest

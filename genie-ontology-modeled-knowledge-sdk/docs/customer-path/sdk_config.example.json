@@ -10,7 +10,7 @@
     "samples.bakehouse.sales_suppliers"
   ],
   "warehouse_id": "<warehouse_id>",
-  "max_metric_views_per_agent": 30,
+  "max_metric_views_per_agent": 50,
   "skills": {
     "catalog": "<sdk_catalog>",
     "schema": "<sdk_schema>"
