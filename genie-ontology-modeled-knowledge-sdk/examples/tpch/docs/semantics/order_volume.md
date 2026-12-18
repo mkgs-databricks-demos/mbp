@@ -16,3 +16,5 @@ A demand measure for sales, and the denominator of Average Order Value. Usually 
 
 ## Data usage
 `count(distinct o_orderkey)` over `samples.tpch.orders`, by `o_orderdate`. When it is computed from `lineitem`, use `count(distinct l_orderkey)`. A plain row count on `lineitem` gives line items, not orders.
+
+Source tables: `samples.tpch.orders`.

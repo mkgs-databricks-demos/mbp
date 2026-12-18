@@ -16,3 +16,5 @@ Q8 tracks how one nation's share changed across 1995-1996 for a given region and
 
 ## Data usage
 Join `lineitem` to `orders` (order year), `customer` -> `nation` -> `region` (customer region filter), `supplier` -> `nation` (supplier nation that is the numerator), and `part` (`p_type` filter). Ratio of `sum(volume)` for the supplier nation over total `sum(volume)`, by `year(o_orderdate)`. In the metric views: `MEASURE(Market Volume) FILTER (WHERE Supplier Nation = '<nation>') / MEASURE(Market Volume)` on `mv_tpch_supply_chain_market_share`, kept as a 0-1 fraction. "Across all years" means one ratio over every year (no year grouping).
+
+Source tables: `samples.tpch.lineitem`, `samples.tpch.orders`.

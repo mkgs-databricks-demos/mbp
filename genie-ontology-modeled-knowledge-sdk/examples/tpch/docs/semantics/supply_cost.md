@@ -17,3 +17,5 @@ The cost side of profit: TPC-H Q9 subtracts `ps_supplycost * l_quantity` from re
 
 ## Data usage
 `samples.tpch.partsupp.ps_supplycost`, keyed by `(ps_partkey, ps_suppkey)`. Cost of goods for line items: `sum(ps_supplycost * l_quantity)`, joining `lineitem` on `(l_partkey, l_suppkey)`. Average unit cost: `avg(ps_supplycost)`.
+
+Source tables: `samples.tpch.partsupp`.

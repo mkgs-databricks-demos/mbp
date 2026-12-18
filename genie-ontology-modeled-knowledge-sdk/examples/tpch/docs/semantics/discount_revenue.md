@@ -16,3 +16,5 @@ Pricing teams use it to judge what a discount program costs and to decide whethe
 
 ## Data usage
 `sum(l_extendedprice * l_discount)` over `samples.tpch.lineitem`. Grain: line item. Q6 filters to one ship year (`l_shipdate`), a discount range (`l_discount`) and a quantity limit (`l_quantity`).
+
+Source tables: `samples.tpch.lineitem`.

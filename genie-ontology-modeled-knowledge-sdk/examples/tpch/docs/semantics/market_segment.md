@@ -16,3 +16,5 @@ The main way to segment customers for sales analysis. TPC-H queries use it as a 
 
 ## Data usage
 Dimension `samples.tpch.customer.c_mktsegment`. Join to orders on `o_custkey = c_custkey`. Session 10b's EDA should confirm the distinct values in `samples.tpch`.
+
+Source tables: `samples.tpch.customer`.

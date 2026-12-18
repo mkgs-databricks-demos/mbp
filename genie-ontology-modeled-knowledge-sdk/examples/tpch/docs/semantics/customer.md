@@ -16,3 +16,5 @@ The unit for customer analysis: revenue by customer, segment and nation. TPC-H Q
 
 ## Data usage
 `samples.tpch.customer`, key `c_custkey`. Join orders on `o_custkey = c_custkey` and nation on `c_nationkey = n_nationkey`. Attributes: `c_mktsegment`, `c_acctbal`. Name, address and phone are synthetic (see `docs/research/03_regulatory_context.md`).
+
+Source tables: `samples.tpch.customer`.

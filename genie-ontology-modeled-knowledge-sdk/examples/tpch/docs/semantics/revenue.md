@@ -16,3 +16,5 @@ The main sales measure. Q5 (local supplier volume) and Q8 (national market share
 
 ## Data usage
 `sum(l_extendedprice * (1 - l_discount))` over `samples.tpch.lineitem`. Grain: line item. Join `orders` on `l_orderkey = o_orderkey` for order date, customer and priority. Excludes tax; see Gross Charge for the taxed amount. Do not multiply by `l_quantity`, because `l_extendedprice` already includes it.
+
+Source tables: `samples.tpch.lineitem`.

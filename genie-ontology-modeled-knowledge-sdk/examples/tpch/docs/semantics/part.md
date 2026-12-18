@@ -17,3 +17,5 @@ The product dimension for revenue, profit and market share. TPC-H Q8 and Q9 filt
 
 ## Data usage
 `samples.tpch.part`, key `p_partkey`. Attributes: `p_type`, `p_brand`, `p_mfgr`, `p_size`, `p_container`, `p_retailprice`. Join `lineitem` on `l_partkey` and `partsupp` on `ps_partkey`.
+
+Source tables: `samples.tpch.part`.

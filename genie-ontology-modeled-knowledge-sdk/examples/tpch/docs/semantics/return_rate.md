@@ -18,3 +18,5 @@ APQC reports a median average annual product return rate of 7.0% ([Average annua
 
 ## Data usage
 TPC-H has no weight column. Proxy on `samples.tpch.lineitem`, where returned items have `l_returnflag = 'R'` (Q10): by quantity `sum(case when l_returnflag = 'R' then l_quantity else 0 end) / sum(l_quantity)`, or by line count. The owner picks the basis.
+
+Source tables: `samples.tpch.lineitem`.

@@ -16,3 +16,5 @@ Supplier nation drives TPC-H market share (Q8) and profit (Q9), and Q11 values e
 
 ## Data usage
 `samples.tpch.supplier`, key `s_suppkey`. Join `partsupp` on `ps_suppkey`, `lineitem` on `l_suppkey` and nation on `s_nationkey = n_nationkey`. Attribute: `s_acctbal`.
+
+Source tables: `samples.tpch.supplier`.

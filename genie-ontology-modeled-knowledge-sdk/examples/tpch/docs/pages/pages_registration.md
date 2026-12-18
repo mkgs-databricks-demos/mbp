@@ -14,6 +14,20 @@ Build-1 session 31 (wave 1-6, runs `1020175336236697` and `629243800379582`), 20
 | 3. Second upsert (run `1020175336236697`) | `dry_run=False, only_ids=<the 23 ids>` | 11 `unchanged`, 12 `updated` (field `synonyms` only): the API stores synonyms sorted and `pages._normalize` compared them in order. |
 | 4. Rerun after the SDK fix (run `629243800379582`, commit `ea5d5eb`: synonyms compared order-insensitively) | dry run, then two live upserts, all with `only_ids=<the 23 ids>` | dry run 23 `unchanged`; live upsert 23 `unchanged`; second live upsert 23 `unchanged` (**0 changes**). All 23 pages `DRAFT` in the development domain (`GET` per page); the domain still has 41 pages, all byte-identical before and after (sha256 of the full `GET` response). |
 
+## Build 2 refresh (session 75, run `766096338990328`, 2026-12-18): metric views in Data usage
+
+Each term file now has a `Source tables:` line at the end of Data usage (22 mapped to `samples.tpch` tables; Perfect Order Rate is `not yet mapped`). `link_metric_views` mapped them to the 7 registered metric views in the resolved target schema ([../registration/resolved_target.json](../registration/resolved_target.json)). The table -> view map came from the registered view text (`DESCRIBE TABLE EXTENDED ... AS JSON`, `source` plus every `joins[].source`), so a term lists every registered view built on or joined to its table. 22 pages now carry a `Metric views:` line.
+
+| Pass | Call | Result |
+| --- | --- | --- |
+| 1. Preflight | `title_collisions(client, domain_id, terms, only_ids=<the 23 ids>)` | `[]` (no same-title page the project does not own) |
+| 2. Dry run | `upsert_pages(link_metric_views(terms, registered), dry_run=True, only_ids=<the 23 ids>)` | 23 `updated` (field `body` only), every result on a recorded id |
+| 3. Live upsert | `dry_run=False`, same `only_ids` | 23 `updated` (`body`) |
+| 4. Second upsert | same call | 23 `unchanged` (**0 changes**) |
+| 5. Read-back | `GET` per page | 23 `DRAFT`, all in the development domain, titles unchanged; every expected metric view full name is in the body of its page |
+
+No page was published, no page was created and no domain was created. Publish suggestions (`pages_publish: suggest`): [../previews/pages_publish.md](../previews/pages_publish.md).
+
 ## Created pages
 
 Domain: development domain

@@ -17,3 +17,5 @@ Measures how fast the supplier responds to demand. It complements on-time rate, 
 
 ## Data usage
 Proxy: `datediff(l_receiptdate, o_orderdate)` in days, per line item, joining `samples.tpch.lineitem` to `samples.tpch.orders` on `l_orderkey = o_orderkey`. Order level: `max` over the order's lines. Ship lead time (`datediff(l_shipdate, o_orderdate)`) is a narrower variant.
+
+Source tables: `samples.tpch.lineitem`, `samples.tpch.orders`.

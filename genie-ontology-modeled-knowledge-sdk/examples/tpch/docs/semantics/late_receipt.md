@@ -16,3 +16,5 @@ Q12 uses late receipts by ship mode and order priority to judge whether cheaper 
 
 ## Data usage
 Flag: `l_receiptdate > l_commitdate` on `samples.tpch.lineitem`. Q12 version adds `l_shipdate < l_commitdate` and filters one receipt year and two ship modes. Count: `sum(case when l_receiptdate > l_commitdate then 1 else 0 end)`.
+
+Source tables: `samples.tpch.lineitem`.

@@ -16,3 +16,5 @@ Q11 finds the parts that make up a large share of stock value for suppliers in a
 
 ## Data usage
 `sum(ps_supplycost * ps_availqty)` over `samples.tpch.partsupp`, grouped by `ps_partkey`. Join `supplier` on `ps_suppkey` and `nation` on `s_nationkey` for the nation filter. Snapshot measure: no date column.
+
+Source tables: `samples.tpch.partsupp`.

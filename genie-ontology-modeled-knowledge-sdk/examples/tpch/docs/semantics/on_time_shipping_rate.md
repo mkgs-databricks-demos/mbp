@@ -18,3 +18,5 @@ The headline reliability KPI for distributors. NAW / MDM reports an average of 8
 
 ## Data usage
 Ship-based proxy (seed definition): `avg(case when l_shipdate <= l_commitdate then 1 else 0 end)` over `samples.tpch.lineitem`. Delivery-based alternative: `l_receiptdate <= l_commitdate`. Grain: line item. An order-level rate needs every line of the order on time. The owner picks the basis (see `docs/research/02_kpi_definitions.md`).
+
+Source tables: `samples.tpch.lineitem`.
