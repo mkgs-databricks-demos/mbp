@@ -69,6 +69,15 @@ variables:
       whole list per target in variable-overrides.json.
     type: complex
     default: []
+  cross_domain_agent_ids:
+    description: >-
+      Optional Genie Agent ids for the cross-domain router (D16), keyed
+      <domain>.<agent_key> or {domain: {agent_key: id}}. They win over the ids
+      read from each listed project's bundle summary for the target
+      (subagents.resolve_cross_domain). Set per target in
+      variable-overrides.json only; never commit ids.
+    type: complex
+    default: {}
 
 targets:
   dev:

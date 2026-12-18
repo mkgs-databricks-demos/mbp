@@ -38,6 +38,7 @@ Test (Databricks CLI v1.27.0, 2026-11-24): a scratch bundle with `variables.cata
 | `dashboard_data_access` | no | `{mode: viewer, embed_credentials: false}` in every target | Companion dashboard data access. `viewer`: each viewer queries with their own permissions. `owner` (`{mode: owner, embed_credentials: true}`): viewers query with the deploying identity's credentials. A per-target override is the only way to embed credentials; keep both keys consistent |
 | `dashboard_run_as` | no | empty (the deploying user; the developer in `dev`) | Identity a promoted target deploys the dashboard as, for example a service principal application id applied through CI/CD. A bundle deploy owns the dashboard as the deploying identity, so this records who that must be |
 | `dashboard_permissions` | no | none beyond the deployer (`CAN_MANAGE`) and `admins` | List of `{level, user_name | group_name | service_principal_name}` on the dashboard, for example `CAN_READ` for a reader group |
+| `cross_domain_agent_ids` | no | `{}` | Genie Agent ids for the cross-domain router, keyed `<domain>.<agent_key>`. They win over the ids read from each listed project's `bundle summary`. Set per target in `variable-overrides.json` only |
 
 There is no publish variable: a bundle deploy always publishes the dashboard (D5).
 
@@ -113,9 +114,16 @@ One deploy deploys the agents and the companion dashboard. The dashboard is publ
 * The `dashboards` entry is `dashboard.bundle_resource("<domain>")`: `display_name`, `file_path: ../.rendered/<domain>.lvdash.json`, `warehouse_id`, `dataset_catalog` / `dataset_schema` (`${var.catalog}` / `${var.schema}`, used by unqualified dataset names), `embed_credentials: ${var.dashboard_data_access.embed_credentials}` and `permissions: ${var.dashboard_permissions}`.
 * The dashboard's semantic model (`relationshipGraphs`) comes only from the domain relationship file (`relationships.render_dashboard_model`). Only many-to-one and one-to-many single equality joins are rendered (a many-to-many one when one side's dataset is grouped exactly by its join field); every other relationship is skipped and reported by `gos-render-dashboards build`. Relationships survive a bundle deploy (B17 C16). The fallback `--relationship-mode suggest --project-dir ..` leaves them out of the file and writes `docs/dashboards/<domain>_semantic_model.md` with the Genie Code import step.
 
+## Sub-agent routers (B32)
+
+* When agent curation splits a domain into more than one agent, run-kit session 08c writes `agents/<domain>_router_agent.geniespace.json` and its `genie_spaces` entry. When `sdk_config.json` lists `cross_domain_agents`, session 20 writes `agents/cross_domain_router_agent.geniespace.json` over other projects' agents. Both write files only; session 09 deploys them with the other agents.
+* Sub-agents are attached by hand in the Genie UI: no API, `serialized_space` field or bundle path attaches them yet (B17 C21). `subagents_mode` `apply` therefore runs as `suggest`, and `regulated_domain: true` turns routers off.
+* After the deploy and before attaching, run `previews.preflight_subagents(ws, router_id, {key: agent_id}, principals=[...])` with the ids from `bundle summary`. It checks the sub-agents preview, `CAN EDIT` on the router and `CAN VIEW` on each sub-agent for the person attaching, and never raises.
+* Cross-domain ids come from `bundle summary -t <target> -o json` of each listed project; `cross_domain_agent_ids` overrides them. The resolved ids go to the gitignored `.rendered/cross_domain_agents.<target>.json`.
+
 ## Adding an agent
 
-1. Generate `agents/<name>.geniespace.json` with `genie_ontology_modeled_knowledge_sdk.geniespace` (`plan_agents` -> `build_space` -> `space_to_json`). Keep identifiers tokenized and check it with `validate_space` (at most 30 data sources per agent).
+1. Generate `agents/<name>.geniespace.json` with `genie_ontology_modeled_knowledge_sdk.geniespace` (`plan_agents` -> `build_space` -> `space_to_json`). Keep identifiers tokenized and check it with `validate_space` (at most 50 data sources per agent).
 2. Add one entry under `resources.genie_spaces` in `resources/genie_agents.yml` (replace the empty `{}` map for the first agent), with `file_path: ../.rendered/<name>.geniespace.json`, `warehouse_id: ${var.warehouse_id}`, `parent_path: ${var.genie_parent_path}`, `permissions: ${var.agent_permissions}` and its own `title` / `description` (the comment at the top of the file shows the shape).
 3. Render (step 2) and validate (step 3).
 
