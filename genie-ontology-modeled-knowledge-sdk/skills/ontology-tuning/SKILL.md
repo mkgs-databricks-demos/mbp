@@ -134,6 +134,43 @@ benchmark.write_iteration_md(
 * **Row basis:** every result has `basis` = `eval` (rows from the evaluation result), `rerun` (the result had no rows, so the generated and expected SQL were re-run on `warehouse_id`, capped at `RERUN_ROW_CAP`) or `none` (nothing compared). Show `Summary.rows_basis` (the `Row basis` line of `write_results_md`) in `iterations/<kk>.md`; a high `none` count means `unit_mismatch` could not be detected, so pass `warehouse_id`.
 * Accuracy is `benchmark.score`'s definition; quote the "Scoring definition" section of the `benchmark.py` docstring in `iterations/00_baseline.md` instead of restating it. `unit_mismatch` and `needs_review` are misses; `write_iteration_md` counts every miss by `benchmark.failure_class` (`unit_mismatch`, `needs_review`, `no_sql`, `sql_failed`, `wrong_answer`) and lists unit mismatches in their own section: they point to `format` or grading problems rather than semantics.
 
+## 4b. Cross-view, KPI agreement and routing categories (B24, B28, B32)
+
+**Cross-view (B24).** Questions tagged `type:cross_view` or with two or more `view:` tags are scored inside the gate and **also separately**: `Summary.cross_view` (`all`, `tuning`, `holdout`), the "Cross-view accuracy" row of `write_results_md`, `history_entry(...)["cross_view"]` and two rows of `iterations/<kk>.md`. Report it in every iteration; a cross-view failure is triaged like any other (join issue first: ladder step 7), and the query-time join examples in `docs/previews/query_time_joins.md` are the agent-layer fix only after the exhaustion record.
+
+**KPI agreement (B28).** When the run has a dashboard (plan 62), compare every KPI tile with the SDK's own agent, against the **draft dev dashboard** (D5):
+
+```python
+mismatches = benchmark.kpi_agreement(
+    "ontology-dashboards/<name>.lvdash.json",
+    space_id,
+    ws,
+    warehouse_id=warehouse_id,
+    questions=qs,
+    params=resolved_target,
+    dashboard_genie_space_id=dashboard_genie_id,  # refused if passed as the agent (D6)
+    backlog_path="docs/recommendations/local_mv_backlog.md",
+)
+rate = benchmark.kpi_agreement_rate(len(benchmark.kpi_tiles(path, resolved_target)), mismatches)
+```
+
+* A KPI tile is a `counter` widget; its question is the benchmark question tagged `tile:<widget name>`. The tile's dataset query runs read-only on the warehouse; the question is asked of the SDK's agent, **never** the dashboard's auto-created Genie space (D6).
+* Each `Mismatch` carries both values (`dashboard_value`, `agent_value`), or an `error`. Local `dash_` measures are checked too; their mismatch links to its `local_mv_backlog.md` row (`backlog_row`).
+* Target: `rate >= KPI_AGREEMENT_TARGET` (0.95). Every mismatch is a **tuning input**: triage it MV-first like a tuning-split failure (usually a measure definition, `FILTER` or `format`, steps 4-6); a mismatch on a local `dash_` measure is fixed by promoting it per its backlog row, not by an agent instruction. List the mismatches and the rate in `iterations/<kk>.md`.
+
+**Routing (B32 item 9).** Only for a domain with a sub-agent router (`docs/previews/subagents.md`). Routing questions carry `expected_subagents` (`[one]` single, `[two or more]` multi, `[]` negative: no subagent should answer) and live in their own file (`docs/tuning/benchmark/routing.yml`), outside the gated question set, `coverage` and `to_space_benchmarks`.
+
+```python
+rs = benchmark.run_routing(router_space_id, routing_qs, ws, subagents={name: space_id, ...}, warehouse_id=warehouse_id)
+routing = benchmark.score_routing(rs)
+entry = benchmark.history_entry(k, label, summary, routing=routing)
+benchmark.write_iteration_md(path, entry, results=run.results, routing=rs)
+```
+
+* Routing runs on the **parent in Agent mode** (`ROUTING_MODE`); Chat mode ignores subagents, so `run_routing(mode="chat")` is refused.
+* **Routing failures are tracked apart from SQL failures**: `routing_failures` (`ROUTING_FAILURES`: `not_observed`, `missed_subagent`, `extra_subagent`, `routed_negative`) versus `sql_failures` (`FAILURE_CLASSES`, only for correctly routed questions). `not_observed` means the response did not show which subagent answered; it is not a miss, but report its count.
+* **Routing tuning order** (`ROUTING_TUNING_ORDER`): metric views first (subdomain comments, synonyms), then subagent titles, descriptions and guidance (router file), then the parent's instructions last.
+
 ## 5. Triage tuning-split failures
 
 Only failures in the tuning split. Classify each with exactly one category:

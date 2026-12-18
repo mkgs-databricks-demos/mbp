@@ -60,6 +60,25 @@ Do not restate measure comments, synonyms, formatting or table descriptions. Zer
 
 **Join specs.** Only between metric views in the same agent whose relationship has a `verified_cardinality` row in `data_model_summary.md`. Joins inside one metric view are already in its YAML.
 
+**Query-time join examples (B24, plan 08).** Relationships between metric views (`docs/relationships/<domain>.yml`, SDK `relationships`) become example SQL for cross-view questions:
+
+```python
+from genie_ontology_modeled_knowledge_sdk import benchmark, relationships
+
+rs = relationships.load("docs/relationships/<domain>.yml")
+mvs = relationships.load_metric_views("ontology-metric-views/metric_views")
+examples = benchmark.query_time_join_examples(rs, mvs)
+benchmark.write_query_time_joins_md(".", examples, domain)  # docs/previews/query_time_joins.md, always
+if cfg.features.previews.query_time_joins == "apply":  # the relationships mode of plan 66
+    example_sqls += benchmark.to_space_example_sqls(examples, mvs)  # into build_space(example_sqls=...)
+```
+
+* Write `docs/previews/query_time_joins.md` in every mode, including when it lists no relationship: it is the record of what was proposed and skipped.
+* Only `apply` adds the examples to the `.geniespace.json`; `suggest` stops at the preview file.
+* Each example joins two metric views on the relationship's equality keys, aggregates each with `MEASURE()` in its own subquery, and keeps the `${target_catalog}.${target_schema}` tokens. Query-time joins of metric views are **Beta and need DBR 19+**; `MEASURE()` is required.
+* A relationship touching a metric view with a `one_to_many` join is skipped, and `to_space_example_sqls` raises if any example reads one (`benchmark.check_query_time_join_sql`); never hand-write such an example. A relationship with `query_time_join: false`, a non-equality `on`, or a view without measures is skipped with its reason in the preview.
+* These examples are the one allowed kind of agent example SQL for cross-view questions; the benchmark scores those questions separately (`Summary.cross_view`, see `ontology-tuning`).
+
 ## 4. Build, validate and write
 
 ```python
@@ -148,6 +167,7 @@ subagents.write_subagents_preview(routers, info, ".")  # docs/previews/subagents
 - [ ] 5-10 sample questions per agent, each traceable to a research KPI.
 - [ ] Text instructions only for ambiguous terms or unencoded rules (list each with its reason in the summary); no restated metric view metadata.
 - [ ] Example SQL only for multi-step questions, using `MEASURE()`.
+- [ ] `docs/previews/query_time_joins.md` written (every mode); in `apply`, its examples are in the `.geniespace.json` and none reads a `one_to_many` metric view.
 - [ ] `validate_space` returns no errors for every file; `gos-render-agents render ... --params docs/registration/resolved_target.json --check` exits 0.
 - [ ] `docs/domain_manifest.yml` written by `write_domain_manifest`, marked as a proposal in the summary.
 - [ ] More than one agent and `subagents_mode` not `off`: one router file and entry, `docs/previews/subagents.md` with the attach checklist and owner request; `regulated_domain: true`: no router.

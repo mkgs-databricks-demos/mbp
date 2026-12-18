@@ -6,6 +6,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-18 | [W2-10 / 70 Query-time Joins, KPI Agreement and Routing Benchmarks (B24, B28, B32)](2026-12-18_w2-10-70-benchmark-joins-agreement-routing.md) | Wave 2-10, session 70, mode edit, status pass (run 605072441871957) |
 | 2026-12-18 | [W2-9 / 69 Multi-turn Benchmarks and Benchmark Versions (B38, B39)](2026-12-18_w2-9-69-benchmark-chains-and-versions.md) | Wave 2-9, session 69, mode edit, status pass (run 605072441871957) |
 | 2026-12-18 | [W2-8 / 68 Dashboard Deploy Wiring and Relationships in DAB 2 (B21, B22)](2026-12-18_w2-8-68-dashboard-deploy-wiring.md) | Wave 2-8, session 68, mode edit, status pass (run 605072441871957) |
 | 2026-12-18 | [W2-8 / 67 Genie Sub-agent Routers and the 50-Source Limit (B32)](2026-12-18_w2-8-67-subagent-routers.md) | Wave 2-8, session 67, mode edit, status pass (repair, run 605072441871957) |

@@ -1,0 +1,19 @@
+version: 1
+domain: shop
+relationships:
+  - name: orders_to_supply_by_region
+    from: mv_orders
+    to: mv_supply
+    cardinality: many_to_many
+    using: [Region]
+  - name: orders_to_lines_by_order
+    from: mv_orders
+    to: mv_lines
+    cardinality: many_to_one
+    on: mv_orders.`Order Key` = mv_lines.`Order Key`
+  - name: supply_to_orders_no_qtj
+    from: mv_supply
+    to: mv_orders
+    cardinality: many_to_many
+    using: [Region]
+    query_time_join: false

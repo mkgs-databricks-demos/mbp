@@ -1191,3 +1191,288 @@ def test_benchmark_defects_and_review_point():
     qs[2].benchmark_defect = "wrong join"
     assert bm.defect_review_due(qs) and not bm.defect_review_due(qs, share=0.1)
     assert not bm.defect_review_due([Question("h", "x", split="holdout", benchmark_defect="x")])
+
+
+# --------------------------------------------------------------------------- cross_view category (B24)
+
+from genie_ontology_modeled_knowledge_sdk import relationships as rel_mod  # noqa: E402
+
+ROUTING = FIXTURES / "routing.yml"
+KPI_DASHBOARD = FIXTURES / "kpi_dashboard.json"
+BACKLOG = FIXTURES / "local_mv_backlog.md"
+RELATIONSHIPS = FIXTURES / "relationships.yml"
+
+
+def test_is_cross_view_by_type_or_two_views():
+    assert bm.is_cross_view(["type:cross_view", "view:a"])
+    assert bm.is_cross_view(["type:simple", "view:a", "view:B"])
+    assert not bm.is_cross_view(["type:simple", "view:a", "view:A"])
+    assert not bm.is_cross_view([])
+
+
+def test_cross_view_is_scored_separately_in_the_tuning_report(tmp_path):
+    results = [
+        Result("s1", "s", matches_expected=True, split="tuning", tags=["type:simple", "view:a"]),
+        Result("x1", "x", matches_expected=True, split="tuning", tags=["type:cross_view", "view:a", "view:b"]),
+        Result("x2", "x", matches_expected=False, split="tuning", tags=["type:breakdown", "view:a", "view:b"]),
+        Result("x3", "x", matches_expected=True, split="holdout", tags=["type:cross_view"]),
+    ]
+    s = score(results)
+    assert s.tuning == {"n": 3, "correct": 2, "accuracy": 2 / 3}  # still inside the gated accuracy
+    assert s.cross_view["all"] == {"n": 3, "correct": 2, "accuracy": 2 / 3}
+    assert s.cross_view["tuning"] == {"n": 2, "correct": 1, "accuracy": 0.5}
+    assert s.cross_view["holdout"]["n"] == 1
+    entry = history_entry(1, "plan 1", s)
+    assert entry["cross_view"]["tuning"]["correct"] == 1
+    assert "cross_view" not in history_entry(0, "b", score([results[0]]))
+    md = write_iteration_md(tmp_path / "1.md", entry, results=results).read_text()
+    assert "| Cross-view accuracy, tuning (scored separately) | 50.0% (1/2) |" in md
+    assert "Cross-view accuracy" in write_results_md(s, results, tmp_path / "r.md").read_text()
+
+
+# --------------------------------------------------------------------------- query-time joins (B24)
+
+
+def _infos():
+    mk = rel_mod.MetricViewInfo
+    return {
+        "mv_orders": mk("mv_orders", fields=frozenset({"Region", "Order Key"}), measures=frozenset({"Net Revenue"})),
+        "mv_supply": mk("mv_supply", fields=frozenset({"Region"}), measures=frozenset({"Supply Cost"})),
+        "mv_lines": mk("mv_lines", fields=frozenset({"Order Key"}), measures=frozenset({"Qty"}), has_one_to_many=True),
+    }
+
+
+def test_query_time_join_examples_skip_one_to_many_and_disabled():
+    exs = {e.relationship: e for e in bm.query_time_join_examples(rel_mod.load(RELATIONSHIPS), _infos())}
+    ok = exs["orders_to_supply_by_region"]
+    assert ok.sql and ok.skipped is None and ok.keys == [("Region", "Region")]
+    assert "MEASURE(`Net Revenue`)" in ok.sql and "MEASURE(`Supply Cost`)" in ok.sql
+    assert "${target_catalog}.${target_schema}.`mv_orders`" in ok.sql and "f.`Region` = t.`Region`" in ok.sql
+    assert ok.question == "What are Net Revenue and Supply Cost by Region?"
+    otm = exs["orders_to_lines_by_order"]
+    assert otm.sql is None and "one_to_many" in otm.skipped and "mv_lines" in otm.skipped
+    assert exs["supply_to_orders_no_qtj"].sql is None and "query_time_join" in exs["supply_to_orders_no_qtj"].skipped
+    # No example SQL reads a one_to_many view.
+    assert all("mv_lines" not in (e.sql or "") for e in exs.values())
+    assert bm.check_query_time_join_sql(exs.values(), _infos()) == []
+
+
+def test_query_time_join_guard_refuses_one_to_many_input():
+    bad = bm.JoinExample("r", "mv_orders", "mv_lines", question="q?", sql="SELECT MEASURE(`Qty`) FROM x.`mv_lines`")
+    nomeasure = bm.JoinExample("n", "mv_orders", "mv_supply", question="q2?", sql="SELECT 1")
+    problems = bm.check_query_time_join_sql([bad, nomeasure], _infos())
+    assert any("r: reads one_to_many" in p for p in problems) and any("MEASURE()" in p for p in problems)
+    with pytest.raises(ValueError, match="one_to_many"):
+        bm.to_space_example_sqls([bad], _infos())
+
+
+def test_to_space_example_sqls_feed_the_geniespace():
+    exs = bm.query_time_join_examples(rel_mod.load(RELATIONSHIPS), _infos())
+    entries = bm.to_space_example_sqls(exs, _infos())
+    assert len(entries) == 1 and entries[0]["question"].startswith("What are Net Revenue")
+    assert isinstance(entries[0]["sql"], list) and entries[0]["sql"][0].startswith("SELECT f.`Region`")
+
+
+def test_query_time_joins_preview_is_always_written(tmp_path):
+    p = bm.write_query_time_joins_md(tmp_path, [], "shop")
+    assert p == tmp_path / bm.QUERY_TIME_JOINS_PREVIEW
+    text = p.read_text()
+    assert "_No relationships._" in text and "Beta (DBR 19+)" in text and "MEASURE()" in text
+    exs = bm.query_time_join_examples(rel_mod.load(RELATIONSHIPS), _infos())
+    text = bm.write_query_time_joins_md(tmp_path, exs, "shop").read_text()
+    assert "## orders_to_supply_by_region" in text and "```sql" in text and "`type:cross_view`" in text
+    assert "skipped: mv_lines has one_to_many" in text and "## orders_to_lines_by_order" not in text
+
+
+# --------------------------------------------------------------------------- KPI agreement (B28)
+
+
+class KpiStatements:
+    """Rows by SQL substring (first match wins)."""
+
+    def __init__(self, by_substring, fail=None):
+        self.by_substring, self.fail, self.calls = by_substring, fail, []
+
+    def execute_statement(self, statement, warehouse_id, **kw):
+        self.calls.append((statement, warehouse_id, kw))
+        if self.fail and self.fail in statement:
+            return _stmt([], state="FAILED", error="boom")
+        rows = next(r for s, r in self.by_substring.items() if s in statement)
+        return _stmt(rows, columns=("value",))
+
+
+KPI_QUESTIONS = [
+    Question("k1", "What is total net revenue?", tags=["type:simple", "tile:kpi_net_revenue"]),
+    Question("k2", "What is the return share in Asia?", tags=["type:ratio", "tile:kpi_return_share"]),
+]
+
+
+def _kpi_ws(return_share_answer="0.25", fail=None):
+    answers = {
+        "What is total net revenue?": {"sql": "SELECT 1", "rows": [["1000.50"]]},
+        "What is the return share in Asia?": {"sql": "SELECT 2", "rows": [[return_share_answer]]},
+    }
+    stmts = KpiStatements({"dash_return_share": [["0.25"]], "net_revenue": [["1000.5"]]}, fail=fail)
+    return NS(genie=FakeGenie(answers), statement_execution=stmts)
+
+
+def test_kpi_tiles_reads_counters_via_dataset_queries():
+    tiles = bm.kpi_tiles(KPI_DASHBOARD, {"target_catalog": "cat", "target_schema": "sch"})
+    assert [t.name for t in tiles] == ["kpi_net_revenue", "kpi_return_share"]  # the bar chart is not a KPI
+    assert tiles[0].sql.startswith("SELECT SUM(`net_revenue`) AS `value` FROM (")
+    assert "cat.sch.mv_orders" in tiles[0].sql
+    assert tiles[0].local_measures == [] and tiles[1].local_measures == ["dash_return_share"]
+    assert "= 'ASIA'" in tiles[1].sql  # parameter default filled by dashboard.dataset_queries
+
+
+def test_kpi_agreement_all_tiles_match():
+    ws = _kpi_ws()
+    mismatches = bm.kpi_agreement(KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS)
+    assert mismatches == []
+    assert bm.kpi_agreement_rate(2, mismatches) == 1.0 >= bm.KPI_AGREEMENT_TARGET
+    assert {c[1] for c in ws.genie.calls if c[0] == "start"} == {SPACE}  # only the SDK's own agent is asked
+    assert all(c[1] == "wh-1" for c in ws.statement_execution.calls)
+
+
+def test_kpi_agreement_lists_mismatch_with_both_values_and_backlog_row():
+    ws = _kpi_ws(return_share_answer="25")
+    mismatches = bm.kpi_agreement(
+        KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS, backlog_path=BACKLOG
+    )
+    assert len(mismatches) == 1
+    m = mismatches[0]
+    assert (m.tile, m.question_id, m.dashboard_value, m.agent_value) == ("kpi_return_share", "k2", "0.25", "25")
+    assert m.local_measures == ["dash_return_share"] and m.backlog_row == "docs/recommendations/local_mv_backlog.md:5"
+    assert bm.kpi_agreement_rate(2, mismatches) == 0.5 < bm.KPI_AGREEMENT_TARGET
+
+
+def test_kpi_agreement_records_missing_question_and_failed_tile_query():
+    ws = _kpi_ws(fail="SUM(`net_revenue`)")
+    mismatches = bm.kpi_agreement(KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS[1:])
+    by_tile = {m.tile: m for m in mismatches}
+    assert by_tile["kpi_net_revenue"].error == "no benchmark question tagged tile:kpi_net_revenue"
+    assert "kpi_return_share" not in by_tile  # matched
+    ws = _kpi_ws(fail="SUM(`net_revenue`)")
+    failed = bm.kpi_agreement(KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS)
+    assert [m.tile for m in failed] == ["kpi_net_revenue"] and failed[0].error.startswith("tile query failed")
+
+
+def test_kpi_agreement_never_asks_the_dashboard_genie():
+    d = json.loads(KPI_DASHBOARD.read_text())
+    ws = _kpi_ws()
+    with pytest.raises(ValueError, match="D6"):
+        bm.kpi_agreement(
+            d, "dash-genie", ws, warehouse_id="wh", questions=KPI_QUESTIONS, dashboard_genie_space_id="dash-genie"
+        )
+    d["uiSettings"] = {"genieSpace": {"isEnabled": True, "spaceId": "linked-genie"}}
+    with pytest.raises(ValueError, match="D6"):
+        bm.kpi_agreement(d, "linked-genie", ws, warehouse_id="wh", questions=KPI_QUESTIONS)
+    assert ws.genie.calls == []
+
+
+# --------------------------------------------------------------------------- routing category (B32)
+
+SUBAGENTS = {"sales_agent": "space-sales", "procurement_agent": "space-proc"}
+
+
+class RoutingGenie(FakeGenie):
+    """FakeGenie whose answers may carry ``subagents`` (space ids) on the message."""
+
+    def _message(self, content, n, conversation_id):
+        msg = super()._message(content, n, conversation_id)
+        a = self.answers[content]
+        if "subagents" in a:
+            msg.subagents = [NS(space_id=s) for s in a["subagents"]]
+        return msg
+
+
+def test_load_routing_questions_and_kinds():
+    qs = load_questions(ROUTING)
+    assert [q.routing_kind for q in qs] == ["single", "multi", "negative", "single"]
+    assert qs[1].expected_subagents == ["sales_agent", "procurement_agent"] and qs[2].is_routing
+    assert not Question("a", "b").is_routing and Question("a", "b").routing_kind is None
+    assert bm.routing_coverage(qs, SUBAGENTS) == []
+    problems = bm.routing_coverage(qs[:1] + [Question("z", "q")], ["other"])
+    assert "z: not a routing question (no expected_subagents)" in problems
+    assert "no multi routing question" in problems and "no negative routing question" in problems
+    assert "r001: unknown subagent 'sales_agent'" in problems
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("- id: a\n  question: q\n  expected_subagents: [x, x]\n", "duplicates"),
+        ("- id: a\n  question: q\n  expected_subagents: {x: 1}\n", "list of subagent names"),
+    ],
+)
+def test_load_questions_rejects_bad_expected_subagents(tmp_path, text, message):
+    p = tmp_path / "r.yml"
+    p.write_text(text)
+    with pytest.raises(ValueError, match=message):
+        load_questions(p)
+
+
+def test_routing_questions_stay_outside_the_gated_set():
+    routing = load_questions(ROUTING)
+    plain = Question("p1", "How much?", expected_sql="SELECT 1", tags=["type:simple"])
+    assert [b["id"] for b in bm.to_space_benchmarks([plain, *routing])["questions"]] == [
+        bm.to_space_benchmarks([plain])["questions"][0]["id"]
+    ]
+    ws = _ws({"How much?": {"sql": "SELECT 1", "rows": [["1"]]}}, [])
+    assert [r.question_id for r in bm.run_benchmark(SPACE, [plain, *routing], ws, max_workers=1)] == ["p1"]
+    assert not bm.defect_review_due(routing)
+
+
+def test_run_routing_needs_agent_mode():
+    ws = NS(genie=RoutingGenie({}), statement_execution=FakeStatements([]))
+    with pytest.raises(ValueError, match="Chat mode ignores subagents"):
+        bm.run_routing(SPACE, load_questions(ROUTING), ws, subagents=SUBAGENTS, mode="chat")
+    with pytest.raises(ValueError, match="unknown subagent"):
+        bm.run_routing(SPACE, load_questions(ROUTING), ws, subagents={"sales_agent": "s"})
+    assert ws.genie.calls == []
+
+
+def test_routing_failures_are_tracked_apart_from_sql_failures(tmp_path):
+    answers = {
+        # right subagent, wrong number: an SQL failure, not a routing failure
+        "What is total net revenue in 1995?": {"sql": "S", "rows": [["999"]], "subagents": ["space-sales"]},
+        # needs two subagents, got one: a routing failure
+        "Compare revenue with supplier cost by region.": {"sql": "S", "rows": [["42"]], "subagents": ["space-sales"]},
+        # negative question routed to a subagent
+        "What is the weather tomorrow?": {"text": "I cannot answer that.", "subagents": ["space-proc"]},
+        # routing not shown in the response
+        "How many suppliers are there?": {"sql": "S", "rows": [["7"]]},
+    }
+    ws = NS(genie=RoutingGenie(answers), statement_execution=FakeStatements([]))
+    rs = bm.run_routing(SPACE, load_questions(ROUTING), ws, subagents=SUBAGENTS, max_workers=1)
+    by_id = {r.question_id: r for r in rs}
+    assert all(c[1] == SPACE for c in ws.genie.calls if c[0] == "start")  # asked of the parent
+    assert by_id["r001"].routing_ok and by_id["r001"].routing_failure is None
+    assert by_id["r001"].sql_failure == "wrong_answer"
+    assert by_id["r002"].routing_failure == "missed_subagent" and by_id["r002"].sql_failure is None
+    assert by_id["r003"].routing_failure == "routed_negative"
+    assert by_id["r004"].routed is None and by_id["r004"].routing_failure == "not_observed"
+    s = bm.score_routing(rs)
+    assert s["routing"] == {"n": 3, "correct": 1, "accuracy": 1 / 3}
+    assert s["sql"] == {"n": 1, "correct": 0, "accuracy": 0.0}
+    assert s["by_kind"]["multi"] == {"n": 1, "correct": 0, "accuracy": 0.0}
+    assert s["routing_failures"] == {"not_observed": 1, "missed_subagent": 1, "extra_subagent": 0, "routed_negative": 1}
+    assert s["sql_failures"]["wrong_answer"] == 1 and sum(s["sql_failures"].values()) == 1
+    entry = history_entry(2, "plan 2", score([]), routing=s)
+    assert entry["routing"]["routing"]["correct"] == 1 and entry["tuning"]["n"] == 0  # outside the gate
+    md = write_iteration_md(tmp_path / "2.md", entry, routing=rs).read_text()
+    assert "## Routing (Agent mode)" in md and "| Routing failures: missed_subagent | 1 |" in md
+    assert "metric views, then subagent titles, descriptions and guidance, then parent instructions" in md
+    assert "| r002 |" in md and "| r004 |" not in md  # holdout rows are not listed
+
+
+def test_routed_subagents_extract_and_negative_routing():
+    assert bm.routed_subagents(NS(attachments=[]), SUBAGENTS) is None
+    assert bm.routed_subagents(NS(subagents=[]), SUBAGENTS) == []
+    msg = {"research": [{"subagent": {"title": "procurement_agent"}}, {"subagent_space_id": "space-sales"}]}
+    assert bm.routed_subagents(msg, SUBAGENTS) == ["procurement_agent", "sales_agent"]
+    r = bm.RoutingResult("n", "q", "negative", [], [], Result("n", "q"))
+    assert r.routing_ok and r.routing_failure is None and r.sql_failure is None
+    extra = bm.RoutingResult("e", "q", "single", ["a"], ["a", "b"], Result("e", "q"))
+    assert extra.routing_failure == "extra_subagent"
+    assert bm.ROUTING_TUNING_ORDER == ("metric_views", "subagent_metadata", "parent_instructions")

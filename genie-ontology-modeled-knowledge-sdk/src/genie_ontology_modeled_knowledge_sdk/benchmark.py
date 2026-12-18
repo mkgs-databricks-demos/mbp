@@ -232,6 +232,53 @@ turn right) and per turn. It is its own category, outside the tuning gate:
 counts chains separately (not in the question total, per-view or type
 minimums) and needs ``expected_sql`` on every turn; ``to_space_benchmarks``,
 ``run_benchmark`` and ``run_eval`` skip chains.
+
+Cross-view category (B24)
+-------------------------
+
+A result is cross-view when its first type tag is ``cross_view`` or it is
+tagged with two or more views (``is_cross_view``). ``score`` also reports the
+category on its own (``Summary.cross_view``: ``all``, ``tuning`` and
+``holdout`` blocks); it stays inside the gated accuracy, and the tuning report
+(``write_iteration_md``, ``history_entry``) shows it separately.
+``query_time_join_examples`` renders one example query-time-join SQL and one
+candidate benchmark question per relationship of ``relationships/<domain>.yml``;
+``write_query_time_joins_md`` always writes ``docs/previews/query_time_joins.md``
+and ``to_space_example_sqls`` gives the ``example_question_sqls`` entries that
+``apply`` adds to the ``.geniespace.json``. Query-time joins are Beta (DBR 19+)
+and read every measure with ``MEASURE()``. A relationship whose views have
+``one_to_many`` YAML joins (or ``query_time_join: false``) gets no SQL, and
+``check_query_time_join_sql`` refuses SQL that reads such a view.
+
+KPI agreement (B28)
+-------------------
+
+``kpi_agreement(dashboard, agent, ws, ...)`` checks every KPI tile (a widget
+whose ``widgetType`` is in ``KPI_WIDGET_TYPES``) of the draft dev dashboard
+(D5): it runs the tile's query (the tile's field expression over its
+dataset's SQL from ``dashboard.dataset_queries``) on the warehouse and asks
+the benchmark question tagged ``tile:<widget name>`` of the SDK's own agent
+(never the dashboard's auto-created Genie, D6: a linked Genie id refuses the
+run). It returns one ``Mismatch`` per tile whose values differ (both values
+kept) or that could not be compared. Tiles on local ``dash_`` measures are
+checked too, and their mismatch links the ``local_mv_backlog.md`` row.
+Target: ``kpi_agreement_rate`` >= ``KPI_AGREEMENT_TARGET`` (95%). Mismatches
+are tuning inputs.
+
+Routing category (B32 item 9)
+-----------------------------
+
+A routing question carries ``expected_subagents``: one name (``single``),
+two or more (``multi``), or an empty list (``negative``: the parent answers
+alone or declines). ``run_routing`` asks them of the parent agent in Agent
+mode only (Chat mode ignores subagents, so ``mode="chat"`` raises), reads the
+subagents that answered from the response (``routed_subagents``; ``None``
+when the response does not show them) and judges the SQL like any question.
+``score_routing`` keeps routing failures (``ROUTING_FAILURES``) apart from SQL
+failures (``failure_class`` of a correctly routed question). Routing questions
+live outside the gated question set and never enter ``score``. Tuning order
+(``ROUTING_TUNING_ORDER``): metric views, then subagent titles, descriptions
+and guidance, then parent instructions.
 """
 
 from __future__ import annotations
@@ -241,6 +288,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import sys
 import time
 import uuid
@@ -254,13 +302,16 @@ from typing import Any, TypeVar
 
 import yaml
 
+from . import dashboard as dashboard_mod
 from . import mv_yaml
+from . import relationships as rel_mod
 
 __all__ = [
     "ACCURACY_GATE",
     "ASYMPTOTE_DELTA_PP",
     "ASYMPTOTE_WINDOW",
     "BASES",
+    "CROSS_VIEW_TYPE",
     "DEFAULT_EVAL_TIMEOUT_S",
     "DEFECT_REVIEW_SHARE",
     "EVAL_TIMEOUT_MIN_S",
@@ -269,6 +320,8 @@ __all__ = [
     "FOLLOWUP_TYPE",
     "HOLDOUT_SHARE",
     "HOLDOUT_TOLERANCE_PP",
+    "KPI_AGREEMENT_TARGET",
+    "KPI_WIDGET_TYPES",
     "MAX_CHAIN_TURNS",
     "MAX_FIX_ITERATIONS",
     "MAX_QUESTIONS",
@@ -278,15 +331,23 @@ __all__ = [
     "MIN_FIX_ITERATIONS",
     "MIN_PER_VIEW",
     "MIN_QUESTIONS",
+    "QUERY_TIME_JOINS_PREVIEW",
     "QUESTION_TYPES",
     "RERUN_ROW_CAP",
+    "ROUTING_FAILURES",
+    "ROUTING_KINDS",
+    "ROUTING_TUNING_ORDER",
     "SINGLE_TURN_TYPES",
     "SPLITS",
     "ChainResult",
     "CoverageReport",
     "EvalRun",
+    "JoinExample",
+    "KpiTile",
+    "Mismatch",
     "Question",
     "Result",
+    "RoutingResult",
     "Summary",
     "Turn",
     "append_history",
@@ -295,25 +356,38 @@ __all__ = [
     "benchmark_defects",
     "benchmark_id",
     "benchmark_version",
+    "check_query_time_join_sql",
     "coverage",
     "defect_review_due",
     "eval_timeout_s",
     "failure_class",
     "frozen_changes",
     "history_entry",
+    "is_cross_view",
+    "kpi_agreement",
+    "kpi_agreement_rate",
+    "kpi_tiles",
     "load_question_set",
     "load_questions",
     "main",
+    "query_time_join_examples",
+    "render_query_time_joins_md",
+    "routed_subagents",
+    "routing_coverage",
     "run_benchmark",
     "run_chain",
     "run_chains",
     "run_eval",
+    "run_routing",
     "score",
     "score_chains",
     "score_from_rows",
+    "score_routing",
     "to_space_benchmarks",
+    "to_space_example_sqls",
     "turn_questions",
     "write_iteration_md",
+    "write_query_time_joins_md",
     "write_results_md",
 ]
 
@@ -338,6 +412,8 @@ MAX_SPACE_BENCHMARKS = 500
 QUESTION_TYPES = ("simple", "breakdown", "time", "filter", "ratio", "synonym", "edge", "cross_view", "followup")
 #: The multi-turn chain type (B38): one conversation, scored per turn and per chain, outside the gate.
 FOLLOWUP_TYPE = "followup"
+#: Questions across two or more metric views (B24): scored separately in the tuning report.
+CROSS_VIEW_TYPE = "cross_view"
 #: Single-question types; coverage needs each at least once.
 SINGLE_TURN_TYPES = tuple(t for t in QUESTION_TYPES if t != FOLLOWUP_TYPE)
 MIN_CHAIN_TURNS = 2
@@ -368,6 +444,25 @@ BASES = ("eval", "rerun", "none")
 #: Failure classes of a miss, in precedence order (``failure_class``).
 FAILURE_CLASSES = ("unit_mismatch", "needs_review", "no_sql", "sql_failed", "wrong_answer")
 
+#: Routing benchmarks (B32 item 9): question kinds, routing failure classes and the tuning order.
+ROUTING_MODE = "agent"
+ROUTING_KINDS = ("single", "multi", "negative")
+ROUTING_FAILURES = ("not_observed", "missed_subagent", "extra_subagent", "routed_negative")
+ROUTING_TUNING_ORDER = ("metric_views", "subagent_metadata", "parent_instructions")
+
+#: KPI agreement (B28): tile widget types and the share of tiles that must match.
+KPI_WIDGET_TYPES = ("counter",)
+KPI_AGREEMENT_TARGET = 0.95
+TILE_TAG = "tile"
+
+#: Query-time joins preview (B24), always written.
+QUERY_TIME_JOINS_PREVIEW = "docs/previews/query_time_joins.md"
+QUERY_TIME_JOIN_NOTE = (
+    "Query-time joins between metric views are Beta (DBR 19+); every measure is read with MEASURE(). "
+    "A metric view with one_to_many YAML joins is never a query-time-join input."
+)
+MV_TOKEN_PREFIX = "${target_catalog}.${target_schema}."
+
 _BENCHMARK_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "genie-ontology-modeled-knowledge-sdk/benchmark")
 _TAG_KEYS = ("type", "view", "measure", "dimension")
 _QUESTION_KEYS = frozenset(
@@ -382,6 +477,7 @@ _QUESTION_KEYS = frozenset(
         "benchmark_defect",
         "benchmark_version",
         "version_reason",
+        "expected_subagents",
     }
 )
 _TURN_KEYS = frozenset({"question", "expected_sql", "expected_answer"})
@@ -418,6 +514,25 @@ class Question:
     benchmark_defect: str | None = None
     benchmark_version: int | None = None
     version_reason: str | None = None
+    #: Routing questions only: the subagents that must answer ([] = negative question).
+    expected_subagents: list[str] | None = None
+
+    @property
+    def is_routing(self) -> bool:
+        return self.expected_subagents is not None
+
+    @property
+    def routing_kind(self) -> str | None:
+        """``single`` / ``multi`` / ``negative`` for a routing question, else ``None``."""
+        if self.expected_subagents is None:
+            return None
+        n = len(self.expected_subagents)
+        return "negative" if n == 0 else "single" if n == 1 else "multi"
+
+    @property
+    def tiles(self) -> list[str]:
+        """Dashboard KPI tiles (widget names) this question checks (``tile:<name>`` tags)."""
+        return self._tag_values(TILE_TAG)
 
     @property
     def has_expectation(self) -> bool:
@@ -454,6 +569,12 @@ class Question:
     @property
     def dimensions(self) -> list[str]:
         return self._tag_values("dimension")
+
+
+def is_cross_view(tags: Iterable[str]) -> bool:
+    """True when the first type tag is ``cross_view`` or two or more views are tagged."""
+    q = Question(id="", question="", tags=[str(t) for t in tags])
+    return q.type == CROSS_VIEW_TYPE or len({v.casefold() for v in q.views}) >= 2
 
 
 @dataclass
@@ -499,6 +620,8 @@ class Summary:
     tuning: dict[str, Any] = field(default_factory=_split_block)
     holdout: dict[str, Any] = field(default_factory=_split_block)
     rows_basis: dict[str, int] = field(default_factory=lambda: dict.fromkeys(BASES, 0))
+    #: Cross-view category (B24), inside the gate but reported apart: ``{all, tuning, holdout}`` blocks.
+    cross_view: dict[str, dict[str, Any]] = field(default_factory=lambda: {k: _split_block() for k in ("all", *SPLITS)})
 
     @property
     def passes_gate(self) -> bool:
@@ -564,6 +687,7 @@ def load_questions(path: str | Path) -> list[Question]:
             benchmark_defect=_opt_str(item.get("benchmark_defect")),
             benchmark_version=_parse_version(p, qid, item.get("benchmark_version")),
             version_reason=_opt_str(item.get("version_reason")),
+            expected_subagents=_parse_subagents(p, qid, item),
         )
         _check_question(p, q)
         out.append(q)
@@ -572,6 +696,22 @@ def load_questions(path: str | Path) -> list[Question]:
 
 def _opt_str(value: Any) -> str | None:
     return (str(value).strip() or None) if value is not None else None
+
+
+def _parse_subagents(p: Path, qid: str, item: Mapping[str, Any]) -> list[str] | None:
+    if "expected_subagents" not in item:
+        return None
+    raw = item["expected_subagents"]
+    if raw is None:
+        raw = []
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list) or not all(isinstance(s, str) and s.strip() for s in raw):
+        raise ValueError(f"{p}: '{qid}' expected_subagents must be a list of subagent names")
+    names = [s.strip() for s in raw]
+    if len(set(names)) != len(names):
+        raise ValueError(f"{p}: '{qid}' expected_subagents has duplicates")
+    return names
 
 
 def _parse_version(p: Path, qid: str, value: Any) -> int | None:
@@ -618,6 +758,8 @@ def _check_question(p: Path, q: Question) -> None:
             raise ValueError(f"{p}: '{q.id}' is a followup chain; put expectations on its turns")
     elif q.turns:
         raise ValueError(f"{p}: '{q.id}' has turns but its first type tag is not type:{FOLLOWUP_TYPE}")
+    if q.is_chain and q.is_routing:
+        raise ValueError(f"{p}: '{q.id}' is a followup chain; routing questions are single questions")
     if (q.benchmark_version or 1) > 1 and not q.version_reason:
         raise ValueError(f"{p}: '{q.id}' has benchmark_version {q.benchmark_version} but no version_reason")
     if q.version_reason and q.benchmark_version is None:
@@ -651,7 +793,7 @@ def benchmark_defects(questions: Iterable[Question]) -> dict[str, str]:
 
 def defect_review_due(questions: Iterable[Question], *, share: float = DEFECT_REVIEW_SHARE) -> bool:
     """True when tagged defects exceed ``share`` of the tuning split (chains excluded): a version review is due."""
-    tuning = [q for q in questions if q.split == "tuning" and not q.is_chain]
+    tuning = [q for q in questions if q.split == "tuning" and not q.is_chain and not q.is_routing]
     if not tuning:
         return False
     return sum(1 for q in tuning if q.benchmark_defect) / len(tuning) > share
@@ -794,7 +936,7 @@ def coverage(questions: Iterable[Question], mv_yaml_paths: str | Path | Iterable
     not in the totals or minimums; their view tags must exist and every turn
     needs ``expected_sql``.
     """
-    every = list(questions)
+    every = [q for q in questions if not q.is_routing]  # routing questions: routing_coverage
     chains = [q for q in every if q.is_chain]
     qs = [q for q in every if not q.is_chain]
     views = _load_views(mv_yaml_paths)
@@ -932,7 +1074,7 @@ def to_space_benchmarks(questions: Iterable[Question]) -> dict[str, Any]:
     ``run_chains``). Raises ``ValueError`` above ``MAX_SPACE_BENCHMARKS``
     questions, on a duplicate id, or on a question without ``expected_sql``.
     """
-    qs = [q for q in questions if not q.is_chain]
+    qs = [q for q in questions if not q.is_chain and not q.is_routing]
     if len(qs) > MAX_SPACE_BENCHMARKS:
         raise ValueError(f"{len(qs)} benchmark questions; Genie allows at most {MAX_SPACE_BENCHMARKS}")
     items: list[dict[str, Any]] = []
@@ -1368,7 +1510,7 @@ def run_benchmark(
     order. Only the first chunk of each query result is read. Follow-up
     chains are skipped (``run_chains``).
     """
-    qs = [q for q in questions if not q.is_chain]
+    qs = [q for q in questions if not q.is_chain and not q.is_routing]
     if max_workers <= 1 or len(qs) <= 1:
         return [_ask(space_id, q, ws, timeout_s, warehouse_id) for q in qs]
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
@@ -1658,6 +1800,11 @@ def score(results: Iterable[Result], splits: Mapping[str, str] | None = None) ->
             r for r in results if r.matches_expected is not None and (splits or {}).get(r.question_id, r.split) == name
         ]
         setattr(s, name, _split_block(len(scored), sum(r.matches_expected is True for r in scored)))
+    cross = [r for r in results if r.matches_expected is not None and is_cross_view(r.tags)]
+    s.cross_view = {"all": _split_block(len(cross), sum(r.matches_expected is True for r in cross))}
+    for name in SPLITS:
+        part = [r for r in cross if (splits or {}).get(r.question_id, r.split) == name]
+        s.cross_view[name] = _split_block(len(part), sum(r.matches_expected is True for r in part))
     return s
 
 
@@ -1699,6 +1846,7 @@ def write_results_md(summary: Summary, results: Iterable[Result], path: str | Pa
         f"| Accuracy | {summary.accuracy:.1%} ({summary.accuracy_basis}) |",
         f"| Tuning accuracy | {_split_cell(summary.tuning)} |",
         f"| Holdout accuracy | {_split_cell(summary.holdout)} |",
+        f"| Cross-view accuracy | {_split_cell(summary.cross_view.get('all') or _split_block())} |",
         f"| Gate (>= {ACCURACY_GATE:.0%}) | {gate} |",
         "",
         "## Questions",
@@ -1741,11 +1889,14 @@ def history_entry(
     changes: Sequence[Any] | None = None,
     benchmark_version: int = 1,
     followup: Mapping[str, Any] | None = None,
+    routing: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """An ``accuracy_history.json`` entry from a scored run.
 
     ``benchmark_version`` is the question set's version (``benchmark_version(questions)``);
     ``followup`` is ``score_chains`` output, recorded apart from the gated tuning/holdout accuracy.
+    The cross-view category (``Summary.cross_view``) is recorded as ``cross_view``; ``routing``
+    (``score_routing`` output) is recorded apart, never in the tuning accuracy.
     """
     entry: dict[str, Any] = {
         "iteration": int(iteration),
@@ -1759,6 +1910,10 @@ def history_entry(
     }
     if followup is not None:
         entry["followup"] = {k: dict(v) for k, v in followup.items()}
+    if summary.cross_view.get("all", {}).get("n"):
+        entry["cross_view"] = {k: dict(v) for k, v in summary.cross_view.items()}
+    if routing is not None:
+        entry["routing"] = json.loads(json.dumps(routing))
     return entry
 
 
@@ -1869,6 +2024,7 @@ def write_iteration_md(
     next_plan: str | None = None,
     questions: Iterable[Question] | None = None,
     chains: Iterable[ChainResult] | None = None,
+    routing: Iterable[RoutingResult] | None = None,
 ) -> Path:
     """Write ``iterations/<k>.md``: accuracy, changes, stop-rule state and tuning failures.
 
@@ -1879,7 +2035,9 @@ def write_iteration_md(
     "Suspected benchmark defects" section (never tuned against). With
     ``chains`` (``run_chains`` results), a "Follow-up chains" section reports
     the follow-up category apart from the gated accuracy (tuning-split turn
-    failures listed).
+    failures listed). The entry's ``cross_view`` blocks get their own rows
+    (B24). With ``routing`` (``run_routing`` results), a "Routing (Agent
+    mode)" section reports routing failures apart from SQL failures (B32).
     """
     defects = benchmark_defects(questions or [])
     p = Path(path)
@@ -1900,6 +2058,12 @@ def write_iteration_md(
         f"| Tuning accuracy | {block(tuning)} |",
         f"| Holdout accuracy | {block(holdout)} |",
     ]
+    cross = entry.get("cross_view") or {}
+    if cross:
+        lines += [
+            f"| Cross-view accuracy, tuning (scored separately) | {block(cross.get('tuning') or {})} |",
+            f"| Cross-view accuracy, holdout (scored separately) | {block(cross.get('holdout') or {})} |",
+        ]
     if plan_applied:
         lines.append(f"| Plan applied | {_cell(plan_applied)} |")
     if next_plan:
@@ -1938,6 +2102,34 @@ def write_iteration_md(
             if c.split != "holdout"
             for r in c.turns
             if r.matches_expected is False
+        ]
+    if routing is not None:
+        rs = list(routing)
+        sr = score_routing(rs)
+        lines += [
+            "",
+            "## Routing (Agent mode)",
+            "",
+            "Own category, outside the tuning gate. Routing failures are counted apart from SQL failures. "
+            "Tuning order: metric views, then subagent titles, descriptions and guidance, then parent instructions.",
+            "",
+            "| Metric | Value |",
+            "|---|---|",
+            f"| Routing correct | {block(sr['routing'])} |",
+            f"| SQL correct (correctly routed) | {block(sr['sql'])} |",
+            *[f"| Routing, {k} | {block(sr['by_kind'][k])} |" for k in ROUTING_KINDS],
+            *[f"| Routing failures: {k} | {sr['routing_failures'][k]} |" for k in ROUTING_FAILURES],
+            *[f"| SQL failures: {k} | {sr['sql_failures'][k]} |" for k in FAILURE_CLASSES],
+            "",
+            "| ID | Question | Kind | Expected | Routed | Routing failure | SQL failure |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        lines += [
+            f"| {_cell(r.question_id)} | {_cell(r.question)} | {r.kind} | {_cell(', '.join(r.expected) or '-')} "
+            f"| {_cell('?' if r.routed is None else ', '.join(r.routed) or '-')} | {r.routing_failure or ''} "
+            f"| {r.sql_failure or ''} |"
+            for r in rs
+            if r.split != "holdout" and (r.routing_failure or r.sql_failure)
         ]
     if results is not None:
         missed = [r for r in results if r.split == "tuning" and r.matches_expected is False]
@@ -1986,6 +2178,538 @@ def write_iteration_md(
             ] or ["_None._"]
     p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     return p
+
+
+# ---------------------------------------------------------------------------
+# Query-time joins (B24)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class JoinExample:
+    """One relationship's example query-time-join SQL and candidate benchmark question."""
+
+    relationship: str
+    from_view: str
+    to_view: str
+    question: str | None = None
+    sql: str | None = None
+    keys: list[tuple[str, str]] = field(default_factory=list)
+    skipped: str | None = None
+
+
+def _bq(name: str) -> str:
+    return "`" + name.replace("`", "``") + "`"
+
+
+def _mv_infos(metric_views: Any) -> dict[str, rel_mod.MetricViewInfo]:
+    if isinstance(metric_views, (str, Path)):
+        return rel_mod.load_metric_views(metric_views)
+    if isinstance(metric_views, Mapping):
+        return dict(metric_views)
+    return {m.name: m for m in metric_views}
+
+
+def _join_keys(rel: rel_mod.Relationship) -> list[tuple[str, str]] | None:
+    if rel.using:
+        return [(f, f) for f in rel.using]
+    return rel_mod._equality_pairs(rel)
+
+
+def _join_sql(rel: rel_mod.Relationship, keys: list[tuple[str, str]], m_from: str, m_to: str) -> str:
+    to_alias = m_to if m_to != m_from else f"{m_to} ({rel.to_view})"
+
+    def side(view: str, fields: list[str], measure: str) -> list[str]:
+        cols = ", ".join(_bq(f) for f in fields)
+        return [
+            f"  SELECT {cols}, MEASURE({_bq(measure)}) AS {_bq(measure)}",
+            f"  FROM {MV_TOKEN_PREFIX}{_bq(view)}",
+            "  GROUP BY ALL",
+        ]
+
+    key_cols = ", ".join(f"f.{_bq(a)}" for a, _ in keys)
+    on = " AND ".join(f"f.{_bq(a)} = t.{_bq(b)}" for a, b in keys)
+    return "\n".join(
+        [
+            f"SELECT {key_cols}, f.{_bq(m_from)} AS {_bq(m_from)}, t.{_bq(m_to)} AS {_bq(to_alias)}",
+            "FROM (",
+            *side(rel.from_view, [a for a, _ in keys], m_from),
+            ") AS f",
+            "JOIN (",
+            *side(rel.to_view, [b for _, b in keys], m_to),
+            f") AS t ON {on}",
+            "ORDER BY ALL",
+        ]
+    )
+
+
+def query_time_join_examples(rs: rel_mod.RelationshipSet, metric_views: Any) -> list[JoinExample]:
+    """One ``JoinExample`` per relationship (by name): example SQL and a candidate cross-view question.
+
+    ``metric_views`` is a ``metric_views/`` folder, a ``{name: MetricViewInfo}`` mapping or
+    ``MetricViewInfo`` objects. Each side is aggregated with ``MEASURE()`` over the join keys
+    and the sides are joined on them (Beta, DBR 19+). No SQL (``skipped`` says why) for a
+    relationship with ``query_time_join: false``, an unknown view, a view with ``one_to_many``
+    YAML joins, a view without measures, or an ``on`` that is not a single equality.
+    """
+    infos = _mv_infos(metric_views)
+    out: list[JoinExample] = []
+    for rel in sorted(rs.relationships, key=lambda r: r.name):
+        ex = JoinExample(rel.name, rel.from_view, rel.to_view)
+        out.append(ex)
+        if not rel.query_time_join:
+            ex.skipped = "query_time_join is false"
+            continue
+        missing = [v for v in (rel.from_view, rel.to_view) if v not in infos]
+        if missing:
+            ex.skipped = f"unknown metric view {', '.join(missing)}"
+            continue
+        otm = [v for v in (rel.from_view, rel.to_view) if infos[v].has_one_to_many]
+        if otm:
+            ex.skipped = f"{', '.join(otm)} has one_to_many YAML joins (not a query-time-join input)"
+            continue
+        keys = _join_keys(rel)
+        if not keys:
+            ex.skipped = "'on' is not a single equality; write the example by hand"
+            continue
+        m_from, m_to = sorted(infos[rel.from_view].measures), sorted(infos[rel.to_view].measures)
+        if not m_from or not m_to:
+            ex.skipped = "a view has no measures"
+            continue
+        ex.keys = keys
+        ex.sql = _join_sql(rel, keys, m_from[0], m_to[0])
+        ex.question = f"What are {m_from[0]} and {m_to[0]} by {', '.join(a for a, _ in keys)}?"
+    return out
+
+
+def check_query_time_join_sql(examples: Iterable[JoinExample], metric_views: Any) -> list[str]:
+    """Problems with example SQL: a ``one_to_many`` view read as an input, or no ``MEASURE()``."""
+    infos = _mv_infos(metric_views)
+    otm = {name for name, info in infos.items() if info.has_one_to_many}
+    problems: list[str] = []
+    for ex in examples:
+        if not ex.sql:
+            continue
+        refs = {_bq(v) for v in otm if _bq(v) in ex.sql} | {v for v in (ex.from_view, ex.to_view) if v in otm}
+        if refs:
+            problems.append(f"{ex.relationship}: reads one_to_many metric view(s) {', '.join(sorted(refs))}")
+        if "MEASURE(" not in ex.sql.upper():
+            problems.append(f"{ex.relationship}: query-time joins read measures with MEASURE()")
+    return problems
+
+
+def to_space_example_sqls(examples: Iterable[JoinExample], metric_views: Any) -> list[dict[str, Any]]:
+    """``{question, sql}`` entries for ``geniespace.build_space(example_sqls=...)`` (``apply`` only).
+
+    Raises ``ValueError`` when ``check_query_time_join_sql`` reports a problem.
+    """
+    exs = list(examples)
+    problems = check_query_time_join_sql(exs, metric_views)
+    if problems:
+        raise ValueError("; ".join(problems))
+    return [{"question": ex.question, "sql": ex.sql.splitlines()} for ex in exs if ex.sql and ex.question]
+
+
+def render_query_time_joins_md(examples: Iterable[JoinExample], domain: str | None = None) -> str:
+    """Markdown for ``docs/previews/query_time_joins.md`` (written in every mode)."""
+    exs = list(examples)
+    title = f"# Query-time joins: {domain}" if domain else "# Query-time joins"
+    lines = [
+        title,
+        "",
+        QUERY_TIME_JOIN_NOTE,
+        "",
+        "Example SQL per relationship of `relationships/<domain>.yml`. In `apply` the examples are added to the "
+        "agent's `.geniespace.json` (`example_question_sqls`); the candidate questions are `type:cross_view` "
+        "benchmark questions, scored separately.",
+        "",
+    ]
+    if not exs:
+        return "\n".join([*lines, "_No relationships._", ""])
+    lines += ["| Relationship | From | To | Candidate question | Status |", "|---|---|---|---|---|"]
+    lines += [
+        f"| {_cell(e.relationship)} | {_cell(e.from_view)} | {_cell(e.to_view)} | {_cell(e.question or '-')} "
+        f"| {'example' if e.sql else 'skipped: ' + _cell(e.skipped, limit=200)} |"
+        for e in exs
+    ]
+    for e in exs:
+        if not e.sql:
+            continue
+        lines += [
+            "",
+            f"## {e.relationship}",
+            "",
+            f"Candidate benchmark question: {e.question}",
+            f"Tags: `type:{CROSS_VIEW_TYPE}`, `view:{e.from_view}`, `view:{e.to_view}`",
+            "",
+            "```sql",
+            e.sql,
+            "```",
+        ]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_query_time_joins_md(
+    project_dir: str | Path, examples: Iterable[JoinExample], domain: str | None = None
+) -> Path:
+    """Write ``<project_dir>/docs/previews/query_time_joins.md`` (always, also with no relationships)."""
+    p = Path(project_dir) / QUERY_TIME_JOINS_PREVIEW
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(render_query_time_joins_md(examples, domain), encoding="utf-8")
+    return p
+
+
+# ---------------------------------------------------------------------------
+# KPI agreement (B28)
+# ---------------------------------------------------------------------------
+
+_DASH_MEASURE_RE = re.compile(r"\b" + re.escape(dashboard_mod.DASH_PREFIX) + r"[A-Za-z0-9_]+")
+
+
+@dataclass
+class KpiTile:
+    """A KPI widget of the dashboard and the SQL that computes its value."""
+
+    name: str
+    dataset: str
+    expression: str
+    sql: str
+    title: str | None = None
+    local_measures: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Mismatch:
+    """A KPI tile whose value differs from the agent's answer, or that could not be compared."""
+
+    tile: str
+    dataset: str
+    question_id: str | None = None
+    question: str | None = None
+    dashboard_value: Any = None
+    agent_value: Any = None
+    error: str | None = None
+    local_measures: list[str] = field(default_factory=list)
+    backlog_row: str | None = None
+
+
+def _load_dashboard(dashboard: Mapping[str, Any] | str | Path) -> Mapping[str, Any]:
+    if isinstance(dashboard, Mapping):
+        return dashboard
+    data = json.loads(Path(dashboard).read_text(encoding="utf-8"))
+    if not isinstance(data, Mapping):
+        raise ValueError(f"{dashboard}: not a dashboard JSON object")
+    return data
+
+
+def _walk(obj: Any, path: str = "", depth: int = 0) -> Iterable[tuple[str, Any]]:
+    """``(dotted key path, value)`` for every node of a JSON-like or SDK object tree (containers included)."""
+    if depth > 10:
+        return
+    as_dict = getattr(obj, "as_dict", None)
+    if callable(as_dict) and not isinstance(obj, Mapping):
+        try:
+            obj = as_dict()
+        except Exception:  # noqa: BLE001 - fall back to attributes
+            pass
+    yield path, obj
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            yield from _walk(v, f"{path}.{k}", depth + 1)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            yield from _walk(v, path, depth + 1)
+    elif hasattr(obj, "__dict__") and not isinstance(obj, (str, bytes, int, float, bool)):
+        for k, v in vars(obj).items():
+            yield from _walk(v, f"{path}.{k}", depth + 1)
+
+
+def _linked_genie_ids(d: Mapping[str, Any]) -> set[str]:
+    """String values under a ``genie`` key (at any depth) or a ``spaceId`` key in the dashboard JSON."""
+    out: set[str] = set()
+    for path, value in _walk(d):
+        p = path.lower()
+        if isinstance(value, str) and value and ("genie" in p or p.rsplit(".", 1)[-1] in ("spaceid", "space_id")):
+            out.add(value)
+    return out
+
+
+def kpi_tiles(dashboard: Mapping[str, Any] | str | Path, params: Mapping[str, str] | None = None) -> list[KpiTile]:
+    """KPI tiles (``KPI_WIDGET_TYPES`` widgets) with the SQL of their value.
+
+    The SQL is the tile's value field expression (``encodings.value``, else its first field)
+    over the dataset query from ``dashboard.dataset_queries`` (tokens substituted with
+    ``params``, parameters at their defaults).
+    """
+    d = _load_dashboard(dashboard)
+    queries = dict(dashboard_mod.dataset_queries(d, params))
+    tiles: list[KpiTile] = []
+    for page in d.get("pages") or []:
+        for item in page.get("layout") or []:
+            widget = item.get("widget") or {}
+            spec = widget.get("spec") or {}
+            if spec.get("widgetType") not in KPI_WIDGET_TYPES:
+                continue
+            query = ((widget.get("queries") or [{}])[0] or {}).get("query") or {}
+            dataset = str(query.get("datasetName") or "")
+            fields = {f.get("name"): f.get("expression") for f in query.get("fields") or [] if f.get("expression")}
+            value_field = ((spec.get("encodings") or {}).get("value") or {}).get("fieldName")
+            expression = fields.get(value_field) or next(iter(fields.values()), None)
+            name = str(widget.get("name") or "")
+            if not expression or dataset not in queries:
+                raise ValueError(f"KPI tile '{name}' has no value expression or an unknown dataset '{dataset}'")
+            ds_sql = queries[dataset].strip().rstrip(";")
+            tiles.append(
+                KpiTile(
+                    name=name,
+                    dataset=dataset,
+                    expression=str(expression),
+                    sql=f"SELECT {expression} AS `value` FROM (\n{ds_sql}\n) AS kpi",
+                    title=(spec.get("frame") or {}).get("title"),
+                    local_measures=sorted(set(_DASH_MEASURE_RE.findall(ds_sql + " " + str(expression)))),
+                )
+            )
+    return tiles
+
+
+def _backlog_row(backlog_path: str | Path | None, measures: Sequence[str]) -> str | None:
+    if not measures:
+        return None
+    if backlog_path is not None and Path(backlog_path).is_file():
+        for n, line in enumerate(Path(backlog_path).read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith("|") and any(m in line for m in measures):
+                return f"{dashboard_mod.LOCAL_MV_BACKLOG}:{n}"
+    return f"{dashboard_mod.LOCAL_MV_BACKLOG} (no row for {', '.join(measures)})"
+
+
+def kpi_agreement(
+    dashboard: Mapping[str, Any] | str | Path,
+    agent: str,
+    ws: Any,
+    *,
+    warehouse_id: str,
+    questions: Iterable[Question],
+    params: Mapping[str, str] | None = None,
+    dashboard_genie_space_id: str | None = None,
+    backlog_path: str | Path | None = None,
+    timeout_s: int = 120,
+) -> list[Mismatch]:
+    """Mismatches between each KPI tile of the draft dashboard and the agent's answer (B28).
+
+    ``dashboard`` is the draft dev ``.lvdash.json`` (D5) or its parsed JSON; ``agent`` is the
+    SDK's own agent space id. The dashboard's auto-created Genie is never asked (D6): ``agent``
+    equal to ``dashboard_genie_space_id`` or to a Genie id linked in the dashboard raises
+    ``ValueError``. For each tile the tile SQL runs on ``warehouse_id`` and the question tagged
+    ``tile:<widget name>`` is asked of ``agent``; the answer matches when a cell of its first row
+    equals the tile value (benchmark tolerance). A tile without a question, a failing tile query
+    or an unanswered question is a mismatch with ``error`` set. Tiles on local ``dash_``
+    measures carry ``local_measures`` and the ``backlog_row`` (``local_mv_backlog.md:<line>``).
+    """
+    d = _load_dashboard(dashboard)
+    if not agent:
+        raise ValueError("kpi_agreement needs the SDK agent's space id")
+    if agent == dashboard_genie_space_id or agent in _linked_genie_ids(d):
+        raise ValueError("kpi_agreement asks the SDK's own agent, never the dashboard's Genie space (D6)")
+    by_tile: dict[str, Question] = {}
+    for q in questions:
+        for t in q.tiles:
+            by_tile.setdefault(t, q)
+    out: list[Mismatch] = []
+    for tile in kpi_tiles(d, params):
+        tq = by_tile.get(tile.name)
+        m = Mismatch(tile=tile.name, dataset=tile.dataset, local_measures=list(tile.local_measures))
+        m.backlog_row = _backlog_row(backlog_path, tile.local_measures)
+        if tq is None:
+            m.error = f"no benchmark question tagged {TILE_TAG}:{tile.name}"
+            out.append(m)
+            continue
+        m.question_id, m.question = tq.id, tq.question
+        try:
+            rows = _run_sql(ws, warehouse_id, tile.sql, row_limit=2)[1]
+        except Exception as e:  # noqa: BLE001 - recorded on the mismatch
+            m.error = f"tile query failed: {type(e).__name__}: {e}"
+            out.append(m)
+            continue
+        m.dashboard_value = rows[0][0] if rows and rows[0] else None
+        ask = Question(tq.id, tq.question, expected_answer=m.dashboard_value, tags=list(tq.tags))
+        r = _ask(agent, ask, ws, timeout_s, None)
+        m.agent_value = r.rows[0][0] if r.rows and r.rows[0] else None
+        if m.dashboard_value is None:
+            m.error = "tile query returned no value"
+        elif r.matches_expected is not True:
+            m.error = r.error or (None if r.sql_succeeded else "agent returned no result rows")
+        else:
+            continue
+        out.append(m)
+    return out
+
+
+def kpi_agreement_rate(n_tiles: int, mismatches: Sequence[Mismatch]) -> float:
+    """Share of tiles that match (1.0 with no tiles); the target is ``KPI_AGREEMENT_TARGET``."""
+    if n_tiles <= 0:
+        return 1.0
+    return max(0.0, (n_tiles - len(mismatches)) / n_tiles)
+
+
+# ---------------------------------------------------------------------------
+# Routing benchmarks (B32 item 9)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class RoutingResult:
+    """A routing question asked of the parent agent: subagents routed and the judged answer."""
+
+    question_id: str
+    question: str
+    kind: str
+    expected: list[str]
+    routed: list[str] | None
+    result: Result
+    split: str | None = None
+
+    @property
+    def routing_ok(self) -> bool | None:
+        """Routed set equals the expected set; ``None`` when routing was not observable."""
+        return None if self.routed is None else set(self.routed) == set(self.expected)
+
+    @property
+    def routing_failure(self) -> str | None:
+        if self.routed is None:
+            return "not_observed"
+        if self.routing_ok:
+            return None
+        if not self.expected:
+            return "routed_negative"
+        if set(self.expected) - set(self.routed):
+            return "missed_subagent"
+        return "extra_subagent"
+
+    @property
+    def sql_failure(self) -> str | None:
+        """``failure_class`` of the answer, only for a correctly routed question."""
+        return failure_class(self.result) if self.routing_ok else None
+
+
+def routed_subagents(msg: Any, subagents: Mapping[str, str]) -> list[str] | None:
+    """Subagents (names of ``subagents``: ``{name: space_id}``) that answered a parent's response.
+
+    Looks for a subagent's space id or name in values under any key containing ``agent``, at
+    any depth (for example ``subagents[].space_id``). ``None`` when the response has no such
+    key (routing not observable); ``[]`` when it has one but names no subagent. The Genie
+    API does not document where a response names its subagents; pass ``extract`` to
+    ``run_routing`` once it does.
+    """
+    by_value = {v.casefold(): name for name, v in subagents.items() if v}
+    by_value.update({name.casefold(): name for name in subagents})
+    observed = False
+    found: list[str] = []
+    for path, value in _walk(msg):
+        if "agent" not in path.lower():
+            continue
+        observed = True
+        if isinstance(value, str) and value.casefold() in by_value:
+            name = by_value[value.casefold()]
+            if name not in found:
+                found.append(name)
+    return found if observed else None
+
+
+def routing_coverage(questions: Iterable[Question], subagents: Iterable[str] | None = None) -> list[str]:
+    """Problems with a routing set: a missing kind, non-routing questions or unknown subagents."""
+    qs = list(questions)
+    problems = [f"{q.id}: not a routing question (no expected_subagents)" for q in qs if not q.is_routing]
+    kinds = Counter(q.routing_kind for q in qs if q.is_routing)
+    problems += [f"no {k} routing question" for k in ROUTING_KINDS if not kinds.get(k)]
+    if subagents is not None:
+        known = set(subagents)
+        problems += [
+            f"{q.id}: unknown subagent '{s}'" for q in qs for s in q.expected_subagents or [] if s not in known
+        ]
+    return problems
+
+
+def run_routing(
+    space_id: str,
+    questions: Iterable[Question],
+    ws: Any,
+    *,
+    subagents: Mapping[str, str],
+    mode: str = ROUTING_MODE,
+    timeout_s: int = 120,
+    warehouse_id: str | None = None,
+    max_workers: int = 4,
+    extract: Callable[[Any, Mapping[str, str]], list[str] | None] | None = None,
+) -> list[RoutingResult]:
+    """Ask routing questions of the parent agent ``space_id`` in Agent mode.
+
+    ``subagents`` maps subagent names (as in ``expected_subagents``) to space ids. ``mode``
+    other than ``"agent"`` raises ``ValueError`` (Chat mode ignores subagents). Each question
+    starts its own conversation; the routed subagents come from ``extract`` (default
+    ``routed_subagents``) and the answer is judged like a single question. Non-routing
+    questions and unknown subagent names raise ``ValueError``.
+    """
+    if mode != ROUTING_MODE:
+        raise ValueError(f"routing benchmarks run in Agent mode, got mode={mode!r}: Chat mode ignores subagents")
+    qs = list(questions)
+    problems = [p for p in routing_coverage(qs, subagents) if not p.startswith("no ")]
+    if problems:
+        raise ValueError("; ".join(problems))
+    get_routed = extract or routed_subagents
+
+    def one(q: Question) -> RoutingResult:
+        r = Result(question_id=q.id, question=q.question, tags=list(q.tags), split=q.split)
+        routed: list[str] | None = None
+        start = time.monotonic()
+        try:
+            msg = _send(space_id, ws, None, q.question, timeout_s)
+            _read_message(space_id, ws, msg, r)
+            routed = get_routed(msg, subagents)
+            _judge(q, r, ws, warehouse_id, timeout_s)
+        except Exception as e:  # noqa: BLE001 - recorded on the result; the run continues
+            r.error = f"{type(e).__name__}: {e}"
+            if _expects(q, warehouse_id):
+                r.matches_expected = bool(r.matches_expected)
+        r.elapsed_s = round(time.monotonic() - start, 3)
+        return RoutingResult(
+            question_id=q.id,
+            question=q.question,
+            kind=q.routing_kind or "negative",
+            expected=list(q.expected_subagents or []),
+            routed=routed,
+            result=r,
+            split=q.split,
+        )
+
+    if max_workers <= 1 or len(qs) <= 1:
+        return [one(q) for q in qs]
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        return list(pool.map(one, qs))
+
+
+def score_routing(results: Iterable[RoutingResult]) -> dict[str, Any]:
+    """The routing category, routing failures apart from SQL failures.
+
+    ``routing``: observed questions routed exactly as expected; ``by_kind``: the same per
+    ``ROUTING_KINDS``; ``sql``: judged answers of correctly routed questions;
+    ``routing_failures`` / ``sql_failures``: counts per ``ROUTING_FAILURES`` / ``FAILURE_CLASSES``.
+    """
+    rs = list(results)
+    observed = [r for r in rs if r.routing_ok is not None]
+    routed_ok = [r for r in observed if r.routing_ok and r.result.matches_expected is not None]
+    by_kind = {
+        k: _split_block(sum(r.kind == k for r in observed), sum(r.kind == k and r.routing_ok is True for r in observed))
+        for k in ROUTING_KINDS
+    }
+    rf = Counter(r.routing_failure for r in rs if r.routing_failure)
+    sf = Counter(r.sql_failure for r in rs if r.sql_failure)
+    return {
+        "routing": _split_block(len(observed), sum(r.routing_ok is True for r in observed)),
+        "by_kind": by_kind,
+        "sql": _split_block(len(routed_ok), sum(r.result.matches_expected is True for r in routed_ok)),
+        "routing_failures": {k: rf.get(k, 0) for k in ROUTING_FAILURES},
+        "sql_failures": {k: sf.get(k, 0) for k in FAILURE_CLASSES},
+    }
 
 
 # ---------------------------------------------------------------------------

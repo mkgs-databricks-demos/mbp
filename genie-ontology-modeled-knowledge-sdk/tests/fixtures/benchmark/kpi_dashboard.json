@@ -1,0 +1,49 @@
+{
+  "datasets": [
+    {
+      "name": "ds_orders",
+      "displayName": "Orders",
+      "queryLines": ["SELECT `Region` AS region, MEASURE(`Net Revenue`) AS net_revenue ", "FROM ${target_catalog}.${target_schema}.mv_orders GROUP BY ALL"]
+    },
+    {
+      "name": "local_returns",
+      "displayName": "Returns (local)",
+      "queryLines": ["SELECT `Region` AS region, MEASURE(`dash_return_share`) AS dash_return_share ", "FROM ${target_catalog}.${target_schema}.mv_orders WHERE `Region` = :region GROUP BY ALL"],
+      "parameters": [
+        {"keyword": "region", "dataType": "STRING", "defaultSelection": {"values": {"dataType": "STRING", "values": [{"value": "ASIA"}]}}}
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "kpi_net_revenue",
+            "queries": [{"name": "main", "query": {"datasetName": "ds_orders", "fields": [{"name": "sum(net_revenue)", "expression": "SUM(`net_revenue`)"}], "disaggregated": false}}],
+            "spec": {"version": 2, "widgetType": "counter", "frame": {"title": "Net revenue", "showTitle": true}, "encodings": {"value": {"fieldName": "sum(net_revenue)"}}}
+          },
+          "position": {"x": 0, "y": 0, "width": 2, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "kpi_return_share",
+            "queries": [{"name": "main", "query": {"datasetName": "local_returns", "fields": [{"name": "avg(dash_return_share)", "expression": "AVG(`dash_return_share`)"}], "disaggregated": false}}],
+            "spec": {"version": 2, "widgetType": "counter", "frame": {"title": "Return share", "showTitle": true}, "encodings": {"value": {"fieldName": "avg(dash_return_share)"}}}
+          },
+          "position": {"x": 2, "y": 0, "width": 2, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "bar_revenue_by_region",
+            "queries": [{"name": "main", "query": {"datasetName": "ds_orders", "fields": [{"name": "region", "expression": "`region`"}, {"name": "sum(net_revenue)", "expression": "SUM(`net_revenue`)"}], "disaggregated": false}}],
+            "spec": {"version": 3, "widgetType": "bar", "frame": {"title": "Revenue by region", "showTitle": true}}
+          },
+          "position": {"x": 0, "y": 3, "width": 3, "height": 6}
+        }
+      ]
+    }
+  ]
+}
