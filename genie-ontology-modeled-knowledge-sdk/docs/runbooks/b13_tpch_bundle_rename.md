@@ -112,4 +112,6 @@ Session 56 (wave 2-4) deploys both renamed bundles and checks that no resource w
 ## Cleanup (after session 56 passes)
 
 * `git worktree remove /tmp/tpch-pre-rename` and delete `/tmp/tpch-state-backup`.
-* The old bundles' files and state stay under `~/.bundle/ontology-metric-views/dev` and `~/.bundle/ontology-genie-agents/dev`. Delete those folders by hand only after the renamed bundles have deployed. Never run `bundle destroy` from the pre-rename checkout: it would delete the bound job, schema and Genie space.
+* Delete `~/.bundle/ontology-metric-views` by hand, only after the renamed metric-views bundle has deployed and `register_metric_views` reports the new bundle's state (`deployment.metadata_file_path` under `~/.bundle/tpch-ontology-metric-views/dev`).
+* In `~/.bundle/ontology-genie-agents/dev`, delete only `files/`, `artifacts/` and `state/`. **Keep `genie/`:** it holds the bound Genie space as long as `genie_parent_path` points there (step 4). Deleting the whole folder would trash the space the renamed bundle manages. Moving the space out is a separate change.
+* Never run `bundle destroy` from the pre-rename checkout: it would delete the bound job, schema and Genie space.
