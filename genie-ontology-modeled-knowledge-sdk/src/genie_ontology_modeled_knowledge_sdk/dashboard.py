@@ -28,6 +28,13 @@ Rules (``validate_dashboard``):
 Local metric views are rendered as ``local_<name>`` SQL datasets over their base view (the native
 local metric view serialization is not verified; see the ``ontology-dashboard`` skill).
 
+KPI tiles (B28): with ``kpi_tiles=True`` (default) the first page, ``Overview``, holds one counter
+widget ``kpi_<view>`` per metric view (in name order) for its first measure not already shown by
+an earlier counter (a view whose measures are all shown gets none). Each counter reads its own ungrouped
+dataset ``ds_<view>_kpi`` (``SELECT MEASURE(m) AS a FROM view``), so a ratio measure is the
+view's own total and never an aggregate of grouped rows. ``benchmark.kpi_tiles`` reads these
+widgets; a benchmark question tagged ``tile:kpi_<view>`` checks each one (``kpi_agreement``).
+
 CLI (console script ``gos-render-dashboards``)::
 
     gos-render-dashboards build --metric-views <dir> [--relationships <file>] [--seed <seed.yml>] --out <dir>
@@ -70,6 +77,10 @@ __all__ = [
     "RELATIONSHIP_MODES",
     "DEFAULT_RELATIONSHIP_MODE",
     "SEMANTIC_MODEL_NOTES",
+    "KPI_PAGE",
+    "KPI_WIDGET_PREFIX",
+    "KPI_DATASET_SUFFIX",
+    "kpi_widget_name",
     "FileDimension",
     "FileMeasure",
     "FileParameter",
@@ -103,6 +114,11 @@ GRID_COLUMNS = 6
 WIDGET_WIDTH = 3
 WIDGET_HEIGHT = 6
 WIDGET_TYPES = ("bar", "line")
+KPI_PAGE = "kpi_overview"
+KPI_WIDGET_PREFIX = "kpi_"
+KPI_DATASET_SUFFIX = "_kpi"
+COUNTER_WIDTH = 2
+COUNTER_HEIGHT = 3
 LOCAL_MV_BACKLOG = "docs/recommendations/local_mv_backlog.md"
 LOCAL_MV_PREVIEW = "docs/previews/local_metric_views.md"
 # Semantic model handling (B22): apply = in the file (default), suggest = docs/dashboards/ only.
@@ -410,13 +426,8 @@ def _seed_layout(seed: Any, rename: Mapping[str, str], mv_names: set[str]) -> di
     return hints
 
 
-def _dataset(spec: MetricViewSpec, dims: list[str], max_measures: int, style: str) -> tuple[dict[str, Any], dict]:
-    taken: set[str] = set()
-    dim_alias = _aliases(dims, taken)
-    measures = list(spec.measures[:max_measures])
-    measure_alias = _aliases([m.name for m in measures], taken)
-    select = [f"{_q(d)} AS {dim_alias[d]}" for d in dims]
-    select += [f"MEASURE({_q(m.name)}) AS {measure_alias[m.name]}" for m in measures]
+def _view_call(spec: MetricViewSpec, style: str) -> tuple[str, list[dict[str, Any]]]:
+    """The FROM reference (parameters bound to ``:name``) and the dataset parameters."""
     ref = _view_ref(spec.name, style)
     params: list[dict[str, Any]] = []
     if spec.parameters:
@@ -428,12 +439,64 @@ def _dataset(spec: MetricViewSpec, dims: list[str], max_measures: int, style: st
                     "values": {"dataType": p.data_type, "values": [{"value": p.default}]},
                 }
             params.append(param)
+    return ref, params
+
+
+def _dataset(spec: MetricViewSpec, dims: list[str], max_measures: int, style: str) -> tuple[dict[str, Any], dict]:
+    taken: set[str] = set()
+    dim_alias = _aliases(dims, taken)
+    measures = list(spec.measures[:max_measures])
+    measure_alias = _aliases([m.name for m in measures], taken)
+    select = [f"{_q(d)} AS {dim_alias[d]}" for d in dims]
+    select += [f"MEASURE({_q(m.name)}) AS {measure_alias[m.name]}" for m in measures]
+    ref, params = _view_call(spec, style)
     lines = ["SELECT " + ", ".join(select) + "\n", f"FROM {ref}\n", "GROUP BY ALL"]
     ds: dict[str, Any] = {"name": _dataset_name(spec.name), "displayName": spec.name, "queryLines": lines}
     if params:
         ds["parameters"] = params
     meta = {"dims": dims, "dim_alias": dim_alias, "measures": measures, "measure_alias": measure_alias}
     return ds, meta
+
+
+def kpi_widget_name(mv: str) -> str:
+    """Counter widget name for a metric view (``kpi_<view without mv_>``); tag ``tile:<name>``."""
+    return KPI_WIDGET_PREFIX + (mv[3:] if mv.startswith("mv_") else mv)
+
+
+def _kpi_dataset(spec: MetricViewSpec, measure: str, style: str) -> tuple[dict[str, Any], str]:
+    """Ungrouped dataset with one measure of the view (one row: the view's total)."""
+    alias = relationships.dashboard_field_alias(measure)
+    ref, params = _view_call(spec, style)
+    ds: dict[str, Any] = {
+        "name": _dataset_name(spec.name) + KPI_DATASET_SUFFIX,
+        "displayName": f"{spec.name} ({measure})",
+        "queryLines": [f"SELECT MEASURE({_q(measure)}) AS {alias}\n", f"FROM {ref}"],
+    }
+    if params:
+        ds["parameters"] = params
+    return ds, alias
+
+
+def _counter_widget(name: str, dataset: str, alias: str, label: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "queries": [
+            {
+                "name": "main",
+                "query": {
+                    "datasetName": dataset,
+                    "fields": [{"name": alias, "expression": _q(alias)}],
+                    "disaggregated": True,
+                },
+            }
+        ],
+        "spec": {
+            "version": 2,
+            "widgetType": "counter",
+            "frame": {"title": label, "showTitle": True},
+            "encodings": {"value": {"fieldName": alias, "displayName": label}},
+        },
+    }
 
 
 def _widget(name: str, dataset: str, x_alias: str, x_label: str, y_alias: str, y_label: str, title: str, wtype: str):
@@ -539,6 +602,7 @@ def build(
     max_measures: int = DEFAULT_MAX_MEASURES,
     include_relationships: bool = True,
     relationship_mode: str | None = None,
+    kpi_tiles: bool = True,
 ) -> BuildResult:
     """Build the domain's companion dashboard. See ``build_dashboard`` for the arguments.
 
@@ -587,6 +651,40 @@ def build(
             page_order.append(page_of[spec.name])
 
     pages: list[dict[str, Any]] = []
+    if kpi_tiles:
+        counters: list[dict[str, Any]] = []
+        shown: set[str] = set()
+        for spec in by_name.values():
+            measure = next((m.name for m in spec.measures if m.name.lower() not in shown), None)
+            if measure is None:
+                continue
+            shown.add(measure.lower())
+            kds, alias = _kpi_dataset(spec, measure, style)
+            datasets.append(kds)
+            counters.append(_counter_widget(kpi_widget_name(spec.name), kds["name"], alias, measure))
+        if counters:
+            per_row = GRID_COLUMNS // COUNTER_WIDTH
+            kpi_layout = [
+                {
+                    "widget": w,
+                    "position": {
+                        "x": (i % per_row) * COUNTER_WIDTH,
+                        "y": (i // per_row) * COUNTER_HEIGHT,
+                        "width": COUNTER_WIDTH,
+                        "height": COUNTER_HEIGHT,
+                    },
+                }
+                for i, w in enumerate(counters)
+            ]
+            pages.append(
+                {
+                    "name": KPI_PAGE,
+                    "displayName": "Overview",
+                    "layout": kpi_layout,
+                    "pageType": "PAGE_TYPE_CANVAS",
+                    "layoutVersion": "GRID_V1",
+                }
+            )
     for page_name in page_order:
         layout: list[dict[str, Any]] = []
         placed_bottom = 0
@@ -711,7 +809,8 @@ def build_dashboard(
     ``apply_extend``, default ``suggest``), ``local_metric_views`` (rendered only in
     ``apply_extend``), ``style`` (``token`` | ``unqualified``), ``max_measures`` (per dataset,
     default 4), ``include_relationships`` (``features.companion_dashboard.relationships``),
-    ``relationship_mode`` (``off`` | ``suggest`` | ``apply``; see the module docstring).
+    ``relationship_mode`` (``off`` | ``suggest`` | ``apply``; see the module docstring),
+    ``kpi_tiles`` (default true: an ``Overview`` page of counter tiles, one per metric view).
     Deterministic: the same inputs give the same dict.
     """
     return build(manifest, relationships, seed, **kwargs).dashboard

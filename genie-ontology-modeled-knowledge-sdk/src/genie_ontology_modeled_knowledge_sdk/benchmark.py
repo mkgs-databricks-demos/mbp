@@ -263,7 +263,8 @@ run). It returns one ``Mismatch`` per tile whose values differ (both values
 kept) or that could not be compared. Tiles on local ``dash_`` measures are
 checked too, and their mismatch links the ``local_mv_backlog.md`` row.
 Target: ``kpi_agreement_rate`` >= ``KPI_AGREEMENT_TARGET`` (95%). Mismatches
-are tuning inputs.
+are tuning inputs. A dashboard without counter tiles is not tested:
+``kpi_agreement_rate`` returns ``None``, never a 100% agreement.
 
 Routing category (B32 item 9)
 -----------------------------
@@ -2544,10 +2545,14 @@ def kpi_agreement(
     return out
 
 
-def kpi_agreement_rate(n_tiles: int, mismatches: Sequence[Mismatch]) -> float:
-    """Share of tiles that match (1.0 with no tiles); the target is ``KPI_AGREEMENT_TARGET``."""
+def kpi_agreement_rate(n_tiles: int, mismatches: Sequence[Mismatch]) -> float | None:
+    """Share of tiles that match; the target is ``KPI_AGREEMENT_TARGET``.
+
+    ``None`` when the dashboard has no KPI (counter) tiles: KPI agreement was not tested, which
+    is not the same as full agreement.
+    """
     if n_tiles <= 0:
-        return 1.0
+        return None
     return max(0.0, (n_tiles - len(mismatches)) / n_tiles)
 
 

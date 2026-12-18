@@ -111,6 +111,17 @@ Run `173649657388773` failed in wave 2-0 at 08:12 UTC (waves 2-1..2-19 excluded)
   * `preflight_subagents` is **not** called from `setup_project.py`, because it checks a deployed router and its deployed sub-agents and setup runs before any agent exists. Instead it is a step in run-kit plan 09 (after the deploy, before attaching by hand): an owner edit in a later gap, because session 72 owned `templates/run/plans/**` in wave 2-11 and had already started when the owner approved. The router docs for `docs/usage.md` are task 1 of plan 83.
   * Checked on a temporary copy of the mbp folder at `d02c2d4` plus these edits: pytest 937 passed, 3 skipped; ruff passes.
 
+## Waves 2-12 to 2-15: Devin's new run and the KPI tile fix
+* **Wave 2-12 (Devin, level 4).** Session 73 was blocked on `tests/test_config.py::test_tpch_example_config_validates_unchanged`. Devin committed `39ed7bf` itself: the test now rejects only `mv_relationships: apply`. It then started a new run, `766096338990328`, which passed waves 2-12, 2-13 (session 74; revised D5: published, credentials not embedded) and 2-14.
+* **Wave 2-15 failed (12:02 UTC).** Session 77 was blocked for two reasons. The Genie eval (251 questions, about 1 per minute) outlived the session at 185/251; it finished later, `DONE` 251/251. And `kpi_agreement` found 0 tiles (see observation row 4).
+* **Owner decision: counter tiles (option B: skip repeated measures).**
+  * `dashboard.py`: `kpi_tiles=True` (default) adds an Overview page (`kpi_overview`) with one counter `kpi_<view>` per metric view, in name order. Each counter uses the view's first measure not already shown, on an ungrouped `ds_<view>_kpi` dataset, so a ratio measure is the view's own total.
+  * `benchmark.kpi_agreement_rate`: returns `None` (not tested) with no tiles. The `ontology-tuning` skill is updated to match.
+  * Tests: 4 new, plus the updated expected fixture and the seed-layout test. pytest 947 passed, 3 skipped, 0 failed; ruff and mypy pass.
+  * TPC-H dashboard re-rendered and imported (workspace import API, byte-identical read-back): 14 datasets, all 14 `EXPLAIN` on the warehouse. A build with `kpi_tiles=False` reproduces the previous file exactly. 7 tiles (Line Item Count, Market Volume, Order Count, Revenue, Returned Revenue, Gross Sales, Offer Count), all tile queries return values.
+  * Plan 77, task 3: tagged tile questions go in `examples/tpch/docs/tuning/kpi_tile_questions.yml` (passed only to `kpi_agreement`; benchmark v2 is unchanged), plus one more agents-bundle deploy so the published dashboard has the Overview page.
+* **Repair.** `77.json` stays `blocked`, so the repair re-runs session 77 from its progress: collect the finished eval, score, chains, KPI agreement, docs. Devin repairs `766096338990328` from `w2-15_sync`.
+
 ## Files
 * This summary, `docs/sessions/INDEX.md`, `tests/test_run_kit.py`, `tests/test_skills_publish.py`, `tests/test_setup_project.py`. Committed while no build run was active, after a pull.
 * Outside the repo: the vars file. In the build folder (gitignored): `.local/build-2.json` and four `variable-overrides.json` copies (SDK root, `templates/ontology-genie-agents`, two TPC-H bundles).

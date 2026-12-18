@@ -154,7 +154,7 @@ mismatches = benchmark.kpi_agreement(
 rate = benchmark.kpi_agreement_rate(len(benchmark.kpi_tiles(path, resolved_target)), mismatches)
 ```
 
-* A KPI tile is a `counter` widget; its question is the benchmark question tagged `tile:<widget name>`. The tile's dataset query runs read-only on the warehouse; the question is asked of the SDK's agent, **never** the dashboard's auto-created Genie space (D6).
+* A KPI tile is a `counter` widget; its question is the benchmark question tagged `tile:<widget name>`. The generated companion dashboard has one counter per metric view, `kpi_<view>` (first measure, ungrouped dataset `ds_<view>_kpi`); write one tagged question per counter. `rate` is `None` when the dashboard has no counter tiles: record "not tested", never 100%. The tile's dataset query runs read-only on the warehouse; the question is asked of the SDK's agent, **never** the dashboard's auto-created Genie space (D6).
 * Each `Mismatch` carries both values (`dashboard_value`, `agent_value`), or an `error`. Local `dash_` measures are checked too; their mismatch links to its `local_mv_backlog.md` row (`backlog_row`).
 * Target: `rate >= KPI_AGREEMENT_TARGET` (0.95). Every mismatch is a **tuning input**: triage it MV-first like a tuning-split failure (usually a measure definition, `FILTER` or `format`, steps 4-6); a mismatch on a local `dash_` measure is fixed by promoting it per its backlog row, not by an agent instruction. List the mismatches and the rate in `iterations/<kk>.md`.
 

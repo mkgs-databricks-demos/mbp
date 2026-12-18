@@ -11,6 +11,9 @@ Load benchmark version 2 into the agent, deploy, run the evaluation with the que
 1. Render with `--check`, guard, deploy the agents bundle.
 2. `run_eval` (timeout from `eval_timeout_s`); score with basis recorded.
 3. Chains; cross-view; `kpi_agreement`.
+   * KPI tiles (owner, 2026-12-18): the TPC-H dashboard now has an Overview page with 7 counter tiles, `kpi_<view>` (`benchmark.kpi_tiles` lists them). Write one question per tile, tagged `tile:<widget name>`, to `examples/tpch/docs/tuning/kpi_tile_questions.yml` (same format as `benchmark_questions.yml`). Pass these to `kpi_agreement` only, not to `run_eval`: benchmark v2 and its evaluation stay as they are.
+   * Deploy the agents bundle once more (`--check`, guard, one deploy), so the published dashboard has the Overview page. `kpi_agreement` reads the rendered file, so this deploy only keeps the workspace in line with the repo.
+   * `kpi_agreement.md` gets one row per tile: tile, measure, question id, dashboard value, agent value, match, error. Then add the rate from `kpi_agreement_rate` (target 0.95). A rate below target is a build-3 request, not a failure.
 4. `examples/tpch/docs/tuning/iterations/07_build2.md`, `accuracy_history.json` entry with `benchmark_version: 2`, `examples/tpch/docs/tuning/kpi_agreement.md`, `examples/tpch/docs/tuning/query_time_joins.md` (B24 output; the `docs/previews/` folder is not owned here).
 
 ## Acceptance Criteria

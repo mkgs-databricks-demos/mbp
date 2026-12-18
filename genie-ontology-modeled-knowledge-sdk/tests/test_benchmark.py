@@ -1325,6 +1325,10 @@ def test_kpi_tiles_reads_counters_via_dataset_queries():
     assert "= 'ASIA'" in tiles[1].sql  # parameter default filled by dashboard.dataset_queries
 
 
+def test_kpi_agreement_rate_without_tiles_is_not_tested():
+    assert bm.kpi_agreement_rate(0, []) is None  # not 1.0: no counter tiles means nothing was compared
+
+
 def test_kpi_agreement_all_tiles_match():
     ws = _kpi_ws()
     mismatches = bm.kpi_agreement(KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS)

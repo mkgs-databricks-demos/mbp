@@ -62,6 +62,62 @@
         "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_supply_cost\n",
         "GROUP BY ALL"
       ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_fulfillment_kpi",
+      "displayName": "mv_tpch_supply_chain_fulfillment (Line Item Count)",
+      "queryLines": [
+        "SELECT MEASURE(`Line Item Count`) AS line_item_count\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_market_share_kpi",
+      "displayName": "mv_tpch_supply_chain_market_share (Market Volume)",
+      "queryLines": [
+        "SELECT MEASURE(`Market Volume`) AS market_volume\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_orders_kpi",
+      "displayName": "mv_tpch_supply_chain_orders (Order Count)",
+      "queryLines": [
+        "SELECT MEASURE(`Order Count`) AS order_count\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_profit_kpi",
+      "displayName": "mv_tpch_supply_chain_profit (Revenue)",
+      "queryLines": [
+        "SELECT MEASURE(`Revenue`) AS revenue\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_returns_kpi",
+      "displayName": "mv_tpch_supply_chain_returns (Returned Revenue)",
+      "queryLines": [
+        "SELECT MEASURE(`Returned Revenue`) AS returned_revenue\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_revenue_kpi",
+      "displayName": "mv_tpch_supply_chain_revenue (Gross Sales)",
+      "queryLines": [
+        "SELECT MEASURE(`Gross Sales`) AS gross_sales\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_supply_cost_kpi",
+      "displayName": "mv_tpch_supply_chain_supply_cost (Offer Count)",
+      "queryLines": [
+        "SELECT MEASURE(`Offer Count`) AS offer_count\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_supply_cost"
+      ]
     }
   ],
   "relationshipGraphs": [
@@ -132,6 +188,294 @@
     }
   ],
   "pages": [
+    {
+      "name": "kpi_overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "kpi_tpch_supply_chain_fulfillment",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_fulfillment_kpi",
+                  "fields": [
+                    {
+                      "name": "line_item_count",
+                      "expression": "`line_item_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Line Item Count",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "line_item_count",
+                  "displayName": "Line Item Count"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tpch_supply_chain_market_share",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_market_share_kpi",
+                  "fields": [
+                    {
+                      "name": "market_volume",
+                      "expression": "`market_volume`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Market Volume",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "market_volume",
+                  "displayName": "Market Volume"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tpch_supply_chain_orders",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_orders_kpi",
+                  "fields": [
+                    {
+                      "name": "order_count",
+                      "expression": "`order_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Order Count",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "order_count",
+                  "displayName": "Order Count"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tpch_supply_chain_profit",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_profit_kpi",
+                  "fields": [
+                    {
+                      "name": "revenue",
+                      "expression": "`revenue`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Revenue",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "revenue",
+                  "displayName": "Revenue"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tpch_supply_chain_returns",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_returns_kpi",
+                  "fields": [
+                    {
+                      "name": "returned_revenue",
+                      "expression": "`returned_revenue`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Returned Revenue",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "returned_revenue",
+                  "displayName": "Returned Revenue"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tpch_supply_chain_revenue",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_revenue_kpi",
+                  "fields": [
+                    {
+                      "name": "gross_sales",
+                      "expression": "`gross_sales`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Gross Sales",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "gross_sales",
+                  "displayName": "Gross Sales"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_tpch_supply_chain_supply_cost",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_supply_cost_kpi",
+                  "fields": [
+                    {
+                      "name": "offer_count",
+                      "expression": "`offer_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Offer Count",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "offer_count",
+                  "displayName": "Offer Count"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 2,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
     {
       "name": "fulfillment",
       "displayName": "Fulfillment",

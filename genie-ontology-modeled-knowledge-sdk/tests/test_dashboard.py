@@ -44,8 +44,9 @@ def test_fixture_builds_one_valid_dashboard_per_domain():
     d = result.dashboard
     assert result.domain == "shop"
     assert dashboard.validate_dashboard(d, metric_views=FIX_MVS) == []
-    assert {ds["name"] for ds in d["datasets"]} == {"ds_shop_costs", "ds_shop_orders", "ds_shop_shipments"}
-    assert [p["name"] for p in d["pages"]] == ["fulfillment", "procurement", "sales"]
+    grouped = {"ds_shop_costs", "ds_shop_orders", "ds_shop_shipments"}
+    assert {ds["name"] for ds in d["datasets"]} == grouped | {f"{n}_kpi" for n in grouped}
+    assert [p["name"] for p in d["pages"]] == [dashboard.KPI_PAGE, "fulfillment", "procurement", "sales"]
 
 
 def test_fixture_round_trip_matches_expected_file(tmp_path):
@@ -55,6 +56,49 @@ def test_fixture_round_trip_matches_expected_file(tmp_path):
     assert path.read_text(encoding="utf-8") == dashboard.dumps(d)
     assert json.loads(EXPECTED.read_text(encoding="utf-8")) == d
     assert dashboard.validate_dashboard(json.loads(EXPECTED.read_text(encoding="utf-8")), metric_views=FIX_MVS) == []
+
+
+def test_kpi_page_has_one_counter_per_view_on_an_ungrouped_dataset():
+    from genie_ontology_modeled_knowledge_sdk import benchmark as bm
+
+    d = _build().dashboard
+    page = d["pages"][0]
+    assert (page["name"], page["displayName"]) == (dashboard.KPI_PAGE, "Overview")
+    widgets = [item["widget"] for item in page["layout"]]
+    assert [w["name"] for w in widgets] == ["kpi_shop_costs", "kpi_shop_orders", "kpi_shop_shipments"]
+    assert {w["spec"]["widgetType"] for w in widgets} == {"counter"}
+    assert dashboard.kpi_widget_name("mv_shop_orders") == "kpi_shop_orders"
+    kpi = {ds["name"]: "".join(ds["queryLines"]) for ds in d["datasets"] if ds["name"].endswith("_kpi")}
+    assert all("GROUP BY" not in q for q in kpi.values())  # a ratio measure is the view's own total
+    assert kpi["ds_shop_orders_kpi"].startswith("SELECT MEASURE(`Order Count`) AS order_count")
+    assert "mv_shop_costs(min_cost => :min_cost)" in kpi["ds_shop_costs_kpi"]  # parameters stay bound
+    tiles = bm.kpi_tiles(d, {"target_catalog": "cat", "target_schema": "sch"})
+    assert [t.name for t in tiles] == [w["name"] for w in widgets]
+    assert tiles[1].sql.startswith("SELECT `order_count` AS `value` FROM (")
+    assert "cat.sch.mv_shop_orders" in tiles[1].sql
+    assert dashboard.validate_dashboard(d, metric_views=FIX_MVS) == []
+
+
+def test_kpi_counters_skip_a_measure_an_earlier_counter_shows():
+    import dataclasses
+
+    specs = dashboard.load_domain(FIX_MVS)
+    orders = next(s for s in specs if s.name == "mv_shop_orders")
+    twin = dataclasses.replace(orders, name="mv_shop_orders_twin")
+    d = dashboard.build([*specs, twin], kpi_tiles=True).dashboard
+    counters = {
+        item["widget"]["name"]: item["widget"]["spec"]["encodings"]["value"]["displayName"]
+        for item in d["pages"][0]["layout"]
+    }
+    assert counters["kpi_shop_orders"] == "Order Count"
+    assert counters["kpi_shop_orders_twin"] == "Order Value"  # Order Count is already shown
+    assert len(set(counters.values())) == len(counters)
+
+
+def test_kpi_tiles_off_builds_no_overview_page():
+    d = _build(kpi_tiles=False).dashboard
+    assert [p["name"] for p in d["pages"]] == ["fulfillment", "procurement", "sales"]
+    assert not [ds for ds in d["datasets"] if ds["name"].endswith(dashboard.KPI_DATASET_SUFFIX)]
 
 
 def test_build_is_deterministic():
@@ -290,7 +334,8 @@ def test_seed_layout_is_followed_but_datasets_read_sdk_views_only():
     result = _build(seed=_seed(), seed_rename={"seed_sales": "mv_shop_orders"})
     d = result.dashboard
     assert result.seed_hints == {"mv_shop_orders": "w1"}
-    page = d["pages"][0]
+    assert d["pages"][0]["name"] == dashboard.KPI_PAGE  # generated KPI page first, then the seed's pages
+    page = d["pages"][1]
     assert page["displayName"] == "Executive Overview"
     first = page["layout"][0]
     assert first["position"] == {"x": 0, "y": 0, "width": 6, "height": 4}
@@ -458,7 +503,7 @@ def test_tpch_dashboard_covers_every_subdomain():
         read |= {name for name in specs if f".{name}\n" in sql or f".{name}(" in sql}
     assert read == set(specs)
     assert {specs[n].subdomain for n in read} == {"sales", "fulfillment", "procurement"}
-    assert {p["name"] for p in d["pages"]} == {"sales", "fulfillment", "procurement"}
+    assert {p["name"] for p in d["pages"]} == {dashboard.KPI_PAGE, "sales", "fulfillment", "procurement"}
 
 
 def test_tpch_dashboard_relationships_come_from_the_relationship_file():
