@@ -4,7 +4,7 @@
 Profile every source table of `{{domain_name}}` with read-only SQL and verify how the tables join. Write one profile per table and `docs/data_profiles/data_model_summary.md`. This session runs in parallel with sessions 02 and 03.
 
 ## Context
-* Skill: load `skills/ontology-deep-eda/SKILL.md` and follow its per-table checklist, sampling rules and output contracts.
+* Skill: load `ontology-deep-eda` by its Unity Catalog id `<catalog>.<schema>.ontology_deep_eda` from `sdk_config.json` `skills` (B11: `readSkillFile("skills/<catalog>.<schema>.ontology_deep_eda/SKILL.md")`; setup's `check_prereqs` `skill_load` check proved that one id loads as the build identity), and follow its per-table checklist, sampling rules and output contracts. If the id is not in this session's skill list, read `skills/ontology-deep-eda/SKILL.md` in the SDK checkout, and say in the summary which source you used.
 * Inputs: `docs/inputs_report.md` (table list) or `genie_ontology_modeled_knowledge_sdk.config.expand_tables(cfg, ws)`; `warehouse_id` from `sdk_config.json` if set. KPI and join hints from `docs/research/` and `docs/context/` may be incomplete while sessions 02/03 run; verify what exists and note the rest.
 * Join table contract in `data_model_summary.md`: columns `left`, `right`, `keys`, `verified_cardinality` (`many_to_one` / `one_to_one` / `many_to_many`), `orphan_rate`, `query_used`. The metric view validator reads `verified_cardinality` (rule MV005).
 * Read-only SQL only (`SELECT`, `DESCRIBE`, `SHOW`, `EXPLAIN`). Record progress after each table so a continuation pass resumes at the next one.

@@ -120,6 +120,8 @@ def _structural_problems(m: dict) -> list[str]:
             deploy = [a["target"] for a in auths if a.get("action") == "bundle.deploy"]
             if not any(t.startswith("bundle:ontology-") for t in deploy):
                 problems.append(f"session {sid}: allow_deploy without bundle.deploy naming a project bundle")
+            if "setup_project.deploy_guard" not in (s.get("scope") or ""):
+                problems.append(f"session {sid}: allow_deploy without the setup_project.deploy_guard step (B7)")
         targets = [a.get("target") for a in auths]
         if any(t not in (s.get("owned_assets") or []) for t in targets):
             problems.append(f"session {sid}: authorization target not in owned_assets")
@@ -146,7 +148,7 @@ def test_run_kit_structure(manifest):
     assert _structural_problems(manifest) == []
 
 
-@pytest.mark.parametrize("breakage", ["no_branch", "deploy_without_bundle_deploy"])
+@pytest.mark.parametrize("breakage", ["no_branch", "deploy_without_bundle_deploy", "deploy_without_guard"])
 def test_broken_copy_fails(manifest, breakage):
     import copy
 
@@ -155,8 +157,79 @@ def test_broken_copy_fails(manifest, breakage):
         del broken["branch"]
     else:
         s = next(s for w in broken["waves"] for s in w["sessions"] if s.get("allow_deploy"))
-        s["authorizations"] = [a for a in s["authorizations"] if a["action"] != "bundle.deploy"]
+        if breakage == "deploy_without_bundle_deploy":
+            s["authorizations"] = [a for a in s["authorizations"] if a["action"] != "bundle.deploy"]
+        else:
+            s["scope"] = s["scope"].replace("setup_project.deploy_guard", "a pre-deploy check")
     assert _structural_problems(broken), breakage
+
+
+# Wave ids before build 2, in run order. Ids are append-only (build-2 B17-B29 wave mapping):
+# new waves take a letter suffix (4b) or an id after 14, and existing ids never change.
+BUILD_1_WAVE_IDS = [str(i) for i in range(15)]
+
+
+def test_wave_ids_append_only(manifest):
+    ids = [w["wave_id"] for w in manifest["waves"]]
+    assert [i for i in ids if i in BUILD_1_WAVE_IDS] == BUILD_1_WAVE_IDS
+    assert ids[-2:] == ["15", "16"]
+    assert ids.index("4b") == ids.index("4") + 1
+    for new in set(ids) - set(BUILD_1_WAVE_IDS):
+        assert re.fullmatch(r"\d+[a-z]?", new) and (new[-1].isalpha() or int(new) > 14), new
+
+
+def test_build2_sessions_wired(manifest):
+    where = {s["session_id"]: (w["wave_id"], s["plan_file"]) for w in manifest["waves"] for s in w["sessions"]}
+    assert where["07b"] == ("4", "plans/07b_wikis.md")
+    assert where["08b"] == ("4", "plans/08b_dashboard_curation.md")
+    # 08c reads session 08's agent plans, so it runs in the wave after 4 (a same-wave depends_on warns).
+    assert where["08c"] == ("4b", "plans/08c_router_curation.md")
+    assert where["19"] == ("15", "plans/19_preview_recommendations.md")
+    # D16: the cross-domain router comes after the domain agents deploy (wave 5).
+    assert where["20"] == ("16", "plans/20_cross_domain_router.md")
+    by_id = {w["wave_id"]: w for w in manifest["waves"]}
+    assert by_id["4"]["concurrency"] == 4
+    agents = next(s for s in by_id["5"]["sessions"] if s["session_id"] == "09")
+    assert {"08", "08b", "08c"} <= set(agents["depends_on"])
+
+
+def test_build2_gate_checks(manifest):
+    by_id = {w["wave_id"]: w for w in manifest["waves"]}
+    expected = {
+        "2": {"mv_dry_run"},
+        "3": {"relationships"},
+        "4": {"pages_data_usage", "dashboard_file"},
+        "4b": {"router_plan"},
+        "5": {"dashboard_probe", "subagent_grants"},
+        "6": {"routing_benchmark", "kpi_agreement"},
+        "14": {"kpi_agreement"},
+        "15": {"preview_report"},
+        "16": {"router_plan", "subagent_grants"},
+    }
+    for wid in ["8", "9", "10", "11", "12", "13"]:
+        expected[wid] = {"benchmark_frozen"}
+    for wid, checks in expected.items():
+        wave = by_id[wid]
+        assert checks <= set(wave.get("required_checks", [])), wid
+        for c in checks:
+            assert any(f"check '{c}'" in g for g in wave["gate"]), (wid, c)
+    # B39 owner request point: the first tuning wave lists the benchmark review.
+    assert any(p["session_id"] == "P-benchmark-review" for p in by_id["8"].get("manual_prereqs", []))
+
+
+def test_preview_sessions_gated_on_mode(manifest):
+    """Per-feature sessions resolve their mode first; off ends the session with a note (no-op pass)."""
+    scopes = {s["session_id"]: s["scope"] for w in manifest["waves"] for s in w["sessions"]}
+    for sid in ["06", "07", "07b", "08b", "08c", "19", "20"]:
+        assert "off" in scopes[sid], sid
+
+
+def test_deploying_plans_name_deploy_guard(manifest):
+    """Gate check run_kit_plans: every plan a deploying session runs names the B7 guard."""
+    plans = {s["plan_file"] for w in manifest["waves"] for s in w["sessions"] if s.get("allow_deploy")}
+    assert plans
+    for p in sorted(plans):
+        assert "setup_project.deploy_guard" in (RUN_DIR / p).read_text(), p
 
 
 def test_tuning_and_report_waves(manifest):
@@ -164,9 +237,14 @@ def test_tuning_and_report_waves(manifest):
     assert any(n.startswith("Benchmark Authoring") for n in names)
     assert any(n.startswith("Benchmark Baseline") for n in names)
     assert sum("conditional" in n for n in names) == 3
-    assert names[-1] == "Independent Report Simulation"
+    last_tuning = max(i for i, n in enumerate(names) if "Tuning Iteration" in n)
+    assert names[last_tuning + 1 :] == [
+        "Independent Report Simulation",
+        "Preview Recommendations",
+        "Cross-domain Router",
+    ]
     checks = {c for w in manifest["waves"] for c in w.get("required_checks", [])}
-    assert {"benchmark_coverage", "asymptote", "report_simulation"} <= checks
+    assert {"benchmark_coverage", "asymptote", "report_simulation", "preview_report"} <= checks
 
 
 def test_asymptote_gate_has_owner_acceptance_path(manifest):
@@ -205,16 +283,10 @@ def test_every_plan_file_exists(manifest):
             assert (RUN_DIR / s["plan_file"]).is_file(), s["plan_file"]
 
 
-# Build-2 owner exception (wave 2-8): session 67 added these plans before session 71 wires them
-# into waves.json. A plan here is exempt only while it is unreferenced; session 71 removes the set.
-PENDING_PLANS = {"plans/08c_router_curation.md", "plans/20_cross_domain_router.md"}
-
-
 def test_every_plan_is_referenced(manifest):
     referenced = {s["plan_file"] for w in manifest["waves"] for s in w["sessions"]}
     on_disk = {f"plans/{p.name}" for p in plan_paths()}
-    pending = PENDING_PLANS & (on_disk - referenced)
-    assert on_disk - pending == referenced
+    assert on_disk == referenced
 
 
 def _prefix(glob: str) -> str:
@@ -259,12 +331,14 @@ def test_required_checks_and_bundle_validation(manifest):
     by_id = {w["wave_id"]: w for w in manifest["waves"]}
     checks = {c for w in manifest["waves"] for c in w.get("required_checks", [])}
     assert {"registration_job", "mv_smoke", "resolved_target", "agent_probe", "baseline_results"} <= checks
+    assert {"relationships", "dashboard_file", "dashboard_probe", "subagent_grants", "router_plan"} <= checks
+    assert {"routing_benchmark", "kpi_agreement", "preview_report", "mv_dry_run", "pages_data_usage"} <= checks
     # The agents bundle has no agents/*.geniespace.json until wave 4 (session 08), so it
     # cannot render or validate in waves 2-3 (bakehouse child build, run 531733719859424).
     for wid in ["2", "3"]:
         roots = {vb["root"] for vb in by_id[wid].get("validate_bundles", [])}
         assert roots == {"ontology-metric-views"}, wid
-    for wid in ["4", "5", "7", "8", "9", "10", "11", "12", "13"]:
+    for wid in ["4", "4b", "5", "7", "8", "9", "10", "11", "12", "13", "16"]:
         roots = {vb["root"] for vb in by_id[wid].get("validate_bundles", [])}
         assert roots == {"ontology-metric-views", "ontology-genie-agents"}, wid
 

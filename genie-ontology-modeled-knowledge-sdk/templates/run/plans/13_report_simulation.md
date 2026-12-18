@@ -4,6 +4,7 @@
 An evaluation independent of tuning: simulate 4-5 analyst reports for `{{domain_name}}`, each as 8-15 turns in one Genie conversation, graded against ground-truth SQL written before the report is run. Read-only; no deploys. Do not read `docs/tuning/**` or any agent instructions.
 
 ## Context
+* No deploy (B7): this session never runs `bundle deploy`, so `setup_project.deploy_guard` does not apply; a fix it suggests is deployed by a later tuning session, which runs the guard.
 * Inputs allowed: `docs/research/**`, `docs/semantics/**`, `docs/data_profiles/**`, `docs/deployment/deployment_results.md` (space ids), source tables from `docs/inputs_report.md`.
 * Ground truth runs over the source tables, not the metric views.
 * Target overall score 80%, recorded, not gated: a lower score becomes a backlog item.

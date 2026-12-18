@@ -4,7 +4,7 @@
 Extract business rules, KPI formulas, join criteria, filters and hierarchies from the owner's supplemental files for `{{domain_name}}` into `docs/context/`, and ingest the native Power BI / Tableau import output from `bi_import_dirs` as a metric view synthesis seed in `docs/context/bi_import/`. This session runs in parallel with sessions 02 and 04.
 
 ## Context
-* Skill: load `skills/ontology-context-extraction/SKILL.md` and follow its inventory, extraction, budget and no-inputs rules.
+* Skill: load `ontology-context-extraction` by its Unity Catalog id `<catalog>.<schema>.ontology_context_extraction` from `sdk_config.json` `skills` (B11: `readSkillFile("skills/<catalog>.<schema>.ontology_context_extraction/SKILL.md")`; setup's `check_prereqs` `skill_load` check proved that one id loads as the build identity), and follow its inventory, extraction, budget and no-inputs rules. If the id is not in this session's skill list, read `skills/ontology-context-extraction/SKILL.md` in the SDK checkout, and say in the summary which source you used.
 * Inputs: `sdk_config.json` (`supplemental_volume_dirs`, `bi_import_dirs`, `dashboard_inputs`), `docs/inputs_report.md` (`## Supplemental inputs`). Volume and workspace files are read-only.
 * BI files are never extracted here (B31, D9): the owner runs the native import (Genie Code "Import from Power BI / Tableau" or `/importBI`) and saves the output in a `bi_import_dirs` folder. `bi_seed.ingest_from_config(cfg, project_dir)` reads it and writes the seed; parser formats are from docs, not verified.
 * Session 02 writes `docs/research/05_domain_subdomain_proposal.md` in parallel. If it is not there yet, tag findings `subdomain: unassigned`.

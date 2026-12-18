@@ -23,6 +23,8 @@ This project stands up modeled knowledge for `{{domain_name}}`. It takes Unity C
 | `docs/research/`, `docs/semantics/`, `docs/context/`, `docs/data_profiles/` | Discovery outputs (wave 1) |
 | `docs/registration/`, `docs/pages/`, `docs/deployment/`, `docs/tuning/` | Runtime results (waves 3-13); `docs/registration/resolved_target.json` feeds agent rendering |
 | `docs/evaluation/` | Independent report simulation (wave 14) |
+| `docs/previews/` | Preview capabilities (`capabilities.json`), suggest-mode notes, `wikis/`, `RECOMMENDATIONS.md` and `README.md` (session 19) |
+| `docs/recommendations/` | `local_mv_backlog.md`: local metric views to promote into the UC metric view YAML |
 | `docs/sessions/` | Session summaries + INDEX |
 
 ## Owner prerequisites (before the build)
@@ -31,7 +33,9 @@ This project stands up modeled knowledge for `{{domain_name}}`. It takes Unity C
 * Read access to every source table and volume. The `inputs_report` session (wave `0`) checks this.
 * Wheel mode: the SDK wheel `{{sdk_version}}` in the SDK `sdk_wheels` volume, `sdk_volume_path` in the metric-views overrides, and `READ VOLUME` for the run-as principals (wave `3` `manual_prereqs`).
 * `sdk_config.json` `pages_domain_id` (an existing Discover domain), or the Pages session runs the dry run only (wave `4` `manual_prereqs`).
-* SDK skills published to Unity Catalog before the build starts, recorded in `sdk_config.json` `skills`.
+* SDK skills published to Unity Catalog before the build starts, recorded in `sdk_config.json` `skills`; setup's `skill_load` check passes.
+* The scaffolded files are committed and pushed on `{{branch}}` by the owner before the first build (B40; setup's `scaffold_committed` check).
+* Every deploy runs `setup_project.deploy_guard` on `bundle plan -o json` first; a non-empty result stops the deploy.
 
 ## Conventions
 
@@ -47,6 +51,12 @@ This project stands up modeled knowledge for `{{domain_name}}`. It takes Unity C
 | 1 | Agent split | One agent unless there are more than `max_metric_views_per_agent` views; otherwise split by subdomain |
 | 2 | Domains/subdomains | Proposed in `docs/research/05_domain_subdomain_proposal.md`. Creating them is opt-in |
 | 3 | Re-runs | Full regeneration (idempotent) |
+
+## Preview features
+
+Written by session 19 from `docs/previews/RECOMMENDATIONS.md`: one line per feature (`mv_relationships`, `query_time_joins`, `wikis`, `pages_publish`, `domain_creation`, `subagents_mode`, `local_mv_mode`) with the requested mode, the effective mode and the date. Downgrades and owner actions are in `docs/previews/RECOMMENDATIONS.md`.
+
+(No build run yet.)
 
 ## Findings
 
