@@ -29,3 +29,17 @@ Run 605072441871957, branch `mg-genie-ontology-build-2-plan` at 48e8934, mode ed
 * examples/tpch/docs/previews/mv_relationships.md (new)
 * examples/tpch/ontology-metric-views/relationships/rendered/tpch_supply_chain.sql (new)
 * examples/tpch/docs/registration/registration_results.md
+
+## Run 766096338990328 (second build run)
+
+The earlier blocker is resolved. `tests/test_config.py::test_tpch_example_config_validates_unchanged` now allows a `features` block, provided `mv_relationships` is not `apply`.
+
+* Branch check: the Git folder is on `mg-genie-ontology-build-2-plan`. The uncommitted changes are the files run 605072441871957 left behind; I kept them.
+* `check_previews` was not re-run; the modes come from the earlier run. Re-checked: `validate_config(sdk_config.json)` returns 0 errors, and `capabilities.json` has 0 workspace-id matches.
+* `bundle validate --strict -t dev`: Validation OK. `bundle plan -t dev`: 3 resources (job, schema, grants), all `skip`. `deploy_guard`: 0 problems; a negative control (delete of a foreign job) was refused.
+* `bundle deploy -t dev`: 0 created, 0 changed, 0 deleted, 3 unchanged. Only the TPC-H metric-views bundle was deployed.
+* `register_metric_views` run 496043075771036 (`enable_mv_relationships=false`) ended SUCCESS. It started at 1797583179443, after the build run started (1797582948753). generate_manifest, register_each_mv, smoke_test, cardinality_test and check_mv_relationships ended SUCCESS; register_relationships was EXCLUDED.
+* Independent checks: `information_schema.tables` has 7 `METRIC_VIEW`s in `hls_fde_dev.dev_matthew_giglia_ontology`, each with `last_altered` 2026-12-18 08:41-08:42. `table_constraints` has 0 rows (suggest). `relationships/rendered/tpch_supply_chain.sql` and `docs/previews/mv_relationships.md` exist.
+* pytest on test_manifest, test_config, test_previews and test_relationships: 128 passed. It needed `-B` / `PYTHONDONTWRITEBYTECODE=1`, because the workspace filesystem cannot hold `__pycache__`.
+* Still open (owner, low priority): the scratch DDL for `gos-mv-dry-run` and the `check_previews` DDL probe are not approved, and `apply` mode needs a wheel that ships `relationships.py`.
+* File changed this run: examples/tpch/docs/registration/registration_results.md (re-run section).

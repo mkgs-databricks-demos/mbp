@@ -13,5 +13,17 @@
     "samples.tpch.nation",
     "samples.tpch.region"
   ],
-  "max_metric_views_per_agent": 50
+  "max_metric_views_per_agent": 50,
+  "features": {
+    "previews": {
+      "default_mode": "suggest",
+      "mv_relationships": "suggest",
+      "query_time_joins": "suggest",
+      "wikis": "suggest",
+      "pages_publish": "suggest",
+      "domain_creation": "suggest",
+      "subagents_mode": "suggest",
+      "local_mv_mode": "suggest"
+    }
+  }
 }

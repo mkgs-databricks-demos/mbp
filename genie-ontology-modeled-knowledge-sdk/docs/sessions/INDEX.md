@@ -6,6 +6,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-18 | [W2-12 / 73 TPC-H Metric View Registration with Relationships](2026-12-18_w2-12-73-tpch-mv-registration-relationships.md) | Wave 2-12, session 73, mode edit, status pass: 5 files inherited from run 605072441871957, metric-views bundle deployed 0/0/0, register_metric_views run 496043075771036 SUCCESS, mv_relationships suggest (run 766096338990328) |
 | 2026-12-18 | [W2-12 / 73 TPC-H Metric View Registration with Relationships](2026-12-18_w2-12-73-tpch-mv-registration-relationships.md) | Wave 2-12, session 73, mode edit, status blocked (run 605072441871957) |
 | 2026-12-18 | [W2-11 / 72 Run Kit Plans, README and Recommendations Wave (B7, B11, B27, B39, B40)](2026-12-18_w2-11-72-run-kit-plans-recommendations.md) | Wave 2-11, session 72, mode edit, status pass (run 605072441871957) |
 | 2026-12-18 | [W2-11 / 71 Run Kit Manifest for Build-2 Features](2026-12-18_w2-11-71-run-kit-manifest.md) | Wave 2-11, session 71, mode edit, status pass (run 605072441871957) |
