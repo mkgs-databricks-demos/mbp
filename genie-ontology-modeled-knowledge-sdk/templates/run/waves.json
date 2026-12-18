@@ -221,6 +221,39 @@
             "docs/domain_manifest.yml"
           ],
           "depends_on": ["05", "06"]
+        },
+        {
+          "session_id": "07b",
+          "title": "UC Wikis",
+          "plan_file": "plans/07b_wikis.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 07b: resolve the wikis mode, draft one wiki per {{domain_name}} source table and registered metric view with genie_ontology_modeled_knowledge_sdk.wikis, lint every draft for sensitive data, and only in apply mode upsert the drafts as drafts (never publish without an approval). Write docs/previews/wikis/ and docs/wikis/. No deploy, no Git commands.",
+          "owned_paths": [
+            "docs/previews/wikis/**",
+            "docs/wikis/**"
+          ],
+          "owned_assets": [
+            "UC wikis on the {{domain_name}} metric views and source tables (apply mode only)"
+          ],
+          "authorizations": [
+            {"action": "workspace.write", "target": "UC wikis on the {{domain_name}} metric views and source tables (apply mode only)", "reason": "Upserting wiki drafts through the wikis API is this session's deliverable in apply mode."}
+          ],
+          "depends_on": ["02", "04", "06"]
+        },
+        {
+          "session_id": "08b",
+          "title": "Companion Dashboard Curation",
+          "plan_file": "plans/08b_dashboard_curation.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 08b using the ontology-dashboard skill: generate exactly one tokenized ontology-genie-agents/dashboards/{{domain_name}}.lvdash.json with gos-render-dashboards build, validate it and EXPLAIN every dataset (read-only). No deploy, no dashboard API writes, no Git commands.",
+          "owned_paths": [
+            "ontology-genie-agents/dashboards/**",
+            "docs/previews/local_metric_views.md",
+            "docs/recommendations/local_mv_backlog.md"
+          ],
+          "depends_on": ["03", "05", "06"]
         }
       ]
     },

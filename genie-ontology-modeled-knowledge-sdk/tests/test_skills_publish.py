@@ -117,8 +117,8 @@ def test_first_publish_creates_uploads_finalizes(ws, mapping):
     assert sum(len(v) for v in changed.values()) == local_total
     assert all(v for v in changed.values())
     assert len(ws.files.uploads) == local_total
-    assert [c for c, _ in ws.ai_gateway.calls].count("create") == 6
-    assert [c for c, _ in ws.ai_gateway.calls].count("finalize") == 6
+    assert [c for c, _ in ws.ai_gateway.calls].count("create") == 7
+    assert [c for c, _ in ws.ai_gateway.calls].count("finalize") == 7
     assert all(p.startswith("/Skills/cat/sch/ontology_") for p in ws.files.uploads)
     assert sp.list_published(ws, "cat", "sch") == sorted(t.fqn for t in mapping)
 
@@ -152,7 +152,7 @@ def test_existing_skill_is_updated_not_duplicated(ws, mapping):
     ws.files.data = {k: b"old" for k in ws.files.data}
     sp.publish(ws, SKILLS_DIR, mapping)
     assert not [c for c, _ in ws.ai_gateway.calls if c == "create"]
-    assert [c for c, _ in ws.ai_gateway.calls].count("finalize") == 6
+    assert [c for c, _ in ws.ai_gateway.calls].count("finalize") == 7
 
 
 def test_published_skill_carries_the_sdk_version(ws, mapping):

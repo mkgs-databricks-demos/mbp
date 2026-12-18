@@ -1,0 +1,958 @@
+{
+  "datasets": [
+    {
+      "name": "ds_tpch_supply_chain_fulfillment",
+      "displayName": "mv_tpch_supply_chain_fulfillment",
+      "queryLines": [
+        "SELECT `Order Year` AS order_year, MEASURE(`Line Item Count`) AS line_item_count, MEASURE(`On-Time Shipped Line Count`) AS on_time_shipped_line_count, MEASURE(`On-Time Shipping Rate`) AS on_time_shipping_rate, MEASURE(`Late Receipt Count`) AS late_receipt_count\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_market_share",
+      "displayName": "mv_tpch_supply_chain_market_share",
+      "queryLines": [
+        "SELECT `Order Year` AS order_year, MEASURE(`Market Volume`) AS market_volume, MEASURE(`Line Item Count`) AS line_item_count, MEASURE(`Order Count`) AS order_count\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_orders",
+      "displayName": "mv_tpch_supply_chain_orders",
+      "queryLines": [
+        "SELECT `Order Year` AS order_year, MEASURE(`Order Count`) AS order_count, MEASURE(`Order Total Price`) AS order_total_price, MEASURE(`Average Order Total`) AS average_order_total, MEASURE(`Ordering Customer Count`) AS ordering_customer_count\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_profit",
+      "displayName": "mv_tpch_supply_chain_profit",
+      "queryLines": [
+        "SELECT `Order Year` AS order_year, `Part Type` AS part_type, MEASURE(`Revenue`) AS revenue, MEASURE(`Cost of Goods Sold`) AS cost_of_goods_sold, MEASURE(`Profit`) AS profit, MEASURE(`Profit Margin`) AS profit_margin\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_returns",
+      "displayName": "mv_tpch_supply_chain_returns",
+      "queryLines": [
+        "SELECT `Order Year` AS order_year, MEASURE(`Returned Revenue`) AS returned_revenue, MEASURE(`Returned Quantity`) AS returned_quantity, MEASURE(`Shipped Quantity`) AS shipped_quantity, MEASURE(`Return Rate`) AS return_rate\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_revenue",
+      "displayName": "mv_tpch_supply_chain_revenue",
+      "queryLines": [
+        "SELECT `Order Year` AS order_year, MEASURE(`Revenue`) AS revenue, MEASURE(`Gross Sales`) AS gross_sales, MEASURE(`Discount Revenue`) AS discount_revenue, MEASURE(`Gross Charge`) AS gross_charge\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_tpch_supply_chain_supply_cost",
+      "displayName": "mv_tpch_supply_chain_supply_cost",
+      "queryLines": [
+        "SELECT `Part Type` AS part_type, MEASURE(`Offer Count`) AS offer_count, MEASURE(`Available Quantity`) AS available_quantity, MEASURE(`Inventory Value`) AS inventory_value, MEASURE(`Average Supply Cost`) AS average_supply_cost\n",
+        "FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_supply_cost\n",
+        "GROUP BY ALL"
+      ]
+    }
+  ],
+  "relationshipGraphs": [
+    {
+      "sources": [
+        {
+          "name": "mv_tpch_supply_chain_market_share",
+          "datasetName": "ds_tpch_supply_chain_market_share"
+        },
+        {
+          "name": "mv_tpch_supply_chain_orders",
+          "datasetName": "ds_tpch_supply_chain_orders"
+        },
+        {
+          "name": "mv_tpch_supply_chain_profit",
+          "datasetName": "ds_tpch_supply_chain_profit"
+        },
+        {
+          "name": "mv_tpch_supply_chain_returns",
+          "datasetName": "ds_tpch_supply_chain_returns"
+        },
+        {
+          "name": "mv_tpch_supply_chain_revenue",
+          "datasetName": "ds_tpch_supply_chain_revenue"
+        },
+        {
+          "name": "mv_tpch_supply_chain_supply_cost",
+          "datasetName": "ds_tpch_supply_chain_supply_cost"
+        }
+      ],
+      "relationships": [
+        {
+          "name": "market_share_to_orders_by_order_year",
+          "from": "mv_tpch_supply_chain_market_share",
+          "to": "mv_tpch_supply_chain_orders",
+          "on": "`mv_tpch_supply_chain_market_share`.`order_year` = `mv_tpch_supply_chain_orders`.`order_year`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        },
+        {
+          "name": "profit_to_orders_by_order_year",
+          "from": "mv_tpch_supply_chain_profit",
+          "to": "mv_tpch_supply_chain_orders",
+          "on": "`mv_tpch_supply_chain_profit`.`order_year` = `mv_tpch_supply_chain_orders`.`order_year`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        },
+        {
+          "name": "profit_to_supply_cost_by_part_type",
+          "from": "mv_tpch_supply_chain_profit",
+          "to": "mv_tpch_supply_chain_supply_cost",
+          "on": "`mv_tpch_supply_chain_profit`.`part_type` = `mv_tpch_supply_chain_supply_cost`.`part_type`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        },
+        {
+          "name": "returns_to_orders_by_order_year",
+          "from": "mv_tpch_supply_chain_returns",
+          "to": "mv_tpch_supply_chain_orders",
+          "on": "`mv_tpch_supply_chain_returns`.`order_year` = `mv_tpch_supply_chain_orders`.`order_year`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        },
+        {
+          "name": "revenue_to_orders_by_order_year",
+          "from": "mv_tpch_supply_chain_revenue",
+          "to": "mv_tpch_supply_chain_orders",
+          "on": "`mv_tpch_supply_chain_revenue`.`order_year` = `mv_tpch_supply_chain_orders`.`order_year`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "fulfillment",
+      "displayName": "Fulfillment",
+      "layout": [
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_fulfillment_line_item_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_fulfillment",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(line_item_count)",
+                      "expression": "SUM(`line_item_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Line Item Count by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(line_item_count)",
+                  "displayName": "Line Item Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_fulfillment_on_time_shipped_line_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_fulfillment",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(on_time_shipped_line_count)",
+                      "expression": "SUM(`on_time_shipped_line_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "On-Time Shipped Line Count by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(on_time_shipped_line_count)",
+                  "displayName": "On-Time Shipped Line Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_returns_returned_revenue",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_returns",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(returned_revenue)",
+                      "expression": "SUM(`returned_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Returned Revenue by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(returned_revenue)",
+                  "displayName": "Returned Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_returns_returned_quantity",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_returns",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(returned_quantity)",
+                      "expression": "SUM(`returned_quantity`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Returned Quantity by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(returned_quantity)",
+                  "displayName": "Returned Quantity",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 6,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "procurement",
+      "displayName": "Procurement",
+      "layout": [
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_profit_revenue",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_profit",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Revenue by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_profit_cost_of_goods_sold",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_profit",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(cost_of_goods_sold)",
+                      "expression": "SUM(`cost_of_goods_sold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Cost of Goods Sold by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(cost_of_goods_sold)",
+                  "displayName": "Cost of Goods Sold",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_supply_cost_offer_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_supply_cost",
+                  "fields": [
+                    {
+                      "name": "part_type",
+                      "expression": "`part_type`"
+                    },
+                    {
+                      "name": "sum(offer_count)",
+                      "expression": "SUM(`offer_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Offer Count by Part Type",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "part_type",
+                  "displayName": "Part Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(offer_count)",
+                  "displayName": "Offer Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_supply_cost_available_quantity",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_supply_cost",
+                  "fields": [
+                    {
+                      "name": "part_type",
+                      "expression": "`part_type`"
+                    },
+                    {
+                      "name": "sum(available_quantity)",
+                      "expression": "SUM(`available_quantity`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Available Quantity by Part Type",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "part_type",
+                  "displayName": "Part Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(available_quantity)",
+                  "displayName": "Available Quantity",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 6,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "sales",
+      "displayName": "Sales",
+      "layout": [
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_market_share_market_volume",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_market_share",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(market_volume)",
+                      "expression": "SUM(`market_volume`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Market Volume by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(market_volume)",
+                  "displayName": "Market Volume",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_market_share_line_item_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_market_share",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(line_item_count)",
+                      "expression": "SUM(`line_item_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Line Item Count by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(line_item_count)",
+                  "displayName": "Line Item Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_orders_order_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_orders",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(order_count)",
+                      "expression": "SUM(`order_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Order Count by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(order_count)",
+                  "displayName": "Order Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_orders_order_total_price",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_orders",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(order_total_price)",
+                      "expression": "SUM(`order_total_price`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Order Total Price by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(order_total_price)",
+                  "displayName": "Order Total Price",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 6,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_revenue_revenue",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_revenue",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(revenue)",
+                      "expression": "SUM(`revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Revenue by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(revenue)",
+                  "displayName": "Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_tpch_supply_chain_revenue_gross_sales",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_tpch_supply_chain_revenue",
+                  "fields": [
+                    {
+                      "name": "order_year",
+                      "expression": "`order_year`"
+                    },
+                    {
+                      "name": "sum(gross_sales)",
+                      "expression": "SUM(`gross_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Gross Sales by Order Year",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "order_year",
+                  "displayName": "Order Year",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(gross_sales)",
+                  "displayName": "Gross Sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 12,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ]
+}
