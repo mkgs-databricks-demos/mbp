@@ -32,9 +32,17 @@ CLI (console script ``gos-render-dashboards``)::
 
     gos-render-dashboards build --metric-views <dir> [--relationships <file>] [--seed <seed.yml>] --out <dir>
     gos-render-dashboards validate <file> [--metric-views <dir>] [--local-mv-mode M]
-    gos-render-dashboards render <file-or-dir> --params '{"target_catalog": ..., "target_schema": ...}'
+    gos-render-dashboards render <file-or-dir> --params <resolved_target.json | JSON text>
 
 ``render`` writes qualified copies into ``.rendered/`` next to the ``dashboards/`` folder.
+
+Deploy (B21): the agents bundle (DAB 2) deploys the rendered file with one ``resources.dashboards``
+entry per domain (``bundle_resource``); data access, run-as identity and grants are per-target
+bundle variables, and a bundle deploy always publishes (D5). The semantic model
+(``relationshipGraphs``) comes only from the relationship file (B22): ``relationship_mode``
+``apply`` (default; B17 C16 verified that relationships survive deploy) writes it into the file,
+``suggest`` leaves it out and ``write_semantic_model_notes`` writes it to ``docs/dashboards/``
+with the Genie Code import step, ``off`` drops it.
 """
 
 from __future__ import annotations
@@ -59,6 +67,9 @@ __all__ = [
     "LOCAL_PREFIX",
     "DASH_PREFIX",
     "FORBIDDEN_SETTING_KEYS",
+    "RELATIONSHIP_MODES",
+    "DEFAULT_RELATIONSHIP_MODE",
+    "SEMANTIC_MODEL_NOTES",
     "FileDimension",
     "FileMeasure",
     "FileParameter",
@@ -74,6 +85,9 @@ __all__ = [
     "render",
     "write",
     "write_local_mv_notes",
+    "write_semantic_model_notes",
+    "render_params",
+    "bundle_resource",
     "main",
 ]
 
@@ -91,6 +105,10 @@ WIDGET_HEIGHT = 6
 WIDGET_TYPES = ("bar", "line")
 LOCAL_MV_BACKLOG = "docs/recommendations/local_mv_backlog.md"
 LOCAL_MV_PREVIEW = "docs/previews/local_metric_views.md"
+# Semantic model handling (B22): apply = in the file (default), suggest = docs/dashboards/ only.
+RELATIONSHIP_MODES = ("off", "suggest", "apply")
+DEFAULT_RELATIONSHIP_MODE = "apply"
+SEMANTIC_MODEL_NOTES = "docs/dashboards/{domain}_semantic_model.md"
 
 #: Settings that belong to bundle variables per target (D5) or to the companion Genie (D6).
 #: Compared after lower-casing and removing ``_`` / ``-``.
@@ -231,6 +249,9 @@ class BuildResult:
     local_metric_views: list[LocalMetricView] = field(default_factory=list)
     local_mv_mode: str = DEFAULT_LOCAL_MV_MODE
     seed_hints: dict[str, str] = field(default_factory=dict)
+    # The rendered relationshipGraphs entry (None when nothing was rendered) and how it was used.
+    relationship_mode: str = DEFAULT_RELATIONSHIP_MODE
+    semantic_model: dict[str, Any] | None = None
 
 
 # --------------------------------------------------------------------------- load
@@ -517,8 +538,16 @@ def build(
     style: str = TOKEN_STYLE,
     max_measures: int = DEFAULT_MAX_MEASURES,
     include_relationships: bool = True,
+    relationship_mode: str | None = None,
 ) -> BuildResult:
-    """Build the domain's companion dashboard. See ``build_dashboard`` for the arguments."""
+    """Build the domain's companion dashboard. See ``build_dashboard`` for the arguments.
+
+    ``relationship_mode`` (``off`` | ``suggest`` | ``apply``) defaults to ``apply`` when
+    ``include_relationships`` is true and ``off`` otherwise.
+    """
+    mode = relationship_mode or (DEFAULT_RELATIONSHIP_MODE if include_relationships else "off")
+    if mode not in RELATIONSHIP_MODES:
+        raise ValueError(f"relationship_mode must be one of {RELATIONSHIP_MODES}, got {mode!r}")
     if style not in STYLES:
         raise ValueError(f"style must be one of {STYLES}, got {style!r}")
     if local_mv_mode not in LOCAL_MV_MODES:
@@ -534,7 +563,7 @@ def build(
     if not specs:
         raise ValueError(f"no metric views for domain {domain!r}")
     by_name = {s.name: s for s in sorted(specs, key=lambda s: s.name)}
-    rs = relationship_set if include_relationships else None
+    rs = relationship_set if mode != "off" else None
     if rs is not None and rs.domain and domain and rs.domain != domain:
         raise ValueError(f"relationship file is for domain {rs.domain!r}, not {domain!r}")
     from_fields, to_fields = _join_fields(rs)
@@ -614,6 +643,7 @@ def build(
 
     dashboard: dict[str, Any] = {"datasets": datasets}
     skipped: list[dict[str, str]] = []
+    semantic_model: dict[str, Any] | None = None
     if rs is not None and rs.relationships:
         spec_map = {
             mv: {"dataset": m["dataset"], "fields": dict(m["dim_alias"]), "grain": list(m["dims"])}
@@ -634,7 +664,9 @@ def build(
         used = {r["from"] for r in kept} | {r["to"] for r in kept}
         if kept:
             sources = [s for s in model["graph"]["sources"] if s["name"] in used]
-            dashboard["relationshipGraphs"] = [{"sources": sources, "relationships": kept}]
+            semantic_model = {"sources": sources, "relationships": kept}
+            if mode == "apply":
+                dashboard["relationshipGraphs"] = [semantic_model]
 
     locals_: list[LocalMetricView] = [
         lmv if isinstance(lmv, LocalMetricView) else LocalMetricView.from_dict(lmv) for lmv in local_metric_views
@@ -655,6 +687,8 @@ def build(
         local_metric_views=locals_ if local_mv_mode != "off" else [],
         local_mv_mode=local_mv_mode,
         seed_hints={mv: w.name for mv, w in hints.items()},
+        relationship_mode=mode,
+        semantic_model=semantic_model,
     )
 
 
@@ -676,7 +710,8 @@ def build_dashboard(
     Keyword options: ``domain``, ``seed_rename``, ``local_mv_mode`` (``off`` | ``suggest`` |
     ``apply_extend``, default ``suggest``), ``local_metric_views`` (rendered only in
     ``apply_extend``), ``style`` (``token`` | ``unqualified``), ``max_measures`` (per dataset,
-    default 4), ``include_relationships`` (``features.companion_dashboard.relationships``).
+    default 4), ``include_relationships`` (``features.companion_dashboard.relationships``),
+    ``relationship_mode`` (``off`` | ``suggest`` | ``apply``; see the module docstring).
     Deterministic: the same inputs give the same dict.
     """
     return build(manifest, relationships, seed, **kwargs).dashboard
@@ -932,6 +967,43 @@ def dataset_queries(d: Mapping[str, Any], params: Mapping[str, str] | None = Non
     return out
 
 
+def render_params(values: Mapping[str, Any]) -> dict[str, str]:
+    """Render parameters from a ``resolved_target.json`` / ``variable-overrides.json`` dict.
+
+    ``catalog`` -> ``target_catalog`` and ``schema`` -> ``target_schema``; explicit
+    ``target_catalog`` / ``target_schema`` keys win. Other keys are ignored.
+    """
+    out: dict[str, str] = {}
+    for token, key in (("target_catalog", "catalog"), ("target_schema", "schema")):
+        value = values.get(token, values.get(key))
+        if value is not None:
+            out[token] = value
+    return out
+
+
+def bundle_resource(domain: str, display_name: str | None = None) -> dict[str, Any]:
+    """The ``resources.dashboards`` entry of a domain in the agents bundle (B21), keyed by domain.
+
+    ``file_path`` is relative to ``resources/dashboards.yml`` and points at the rendered copy.
+    Data access, run-as identity and grants are bundle variables; there is no publish setting
+    (a bundle deploy always publishes, D5).
+    """
+    if not _NAME_RE.match(domain):
+        raise ValueError(f"domain {domain!r} must be an identifier")
+    title = display_name or domain.replace("_", " ").title()
+    return {
+        domain: {
+            "display_name": title,
+            "file_path": f"../.rendered/{domain}.lvdash.json",
+            "warehouse_id": "${var.warehouse_id}",
+            "dataset_catalog": "${var.catalog}",
+            "dataset_schema": "${var.schema}",
+            "embed_credentials": "${var.dashboard_data_access.embed_credentials}",
+            "permissions": "${var.dashboard_permissions}",
+        }
+    }
+
+
 def render(d: Mapping[str, Any], params: Mapping[str, str]) -> dict[str, Any]:
     """Copy of ``d`` with ``${target_catalog}`` / ``${target_schema}`` substituted in every dataset."""
     out = json.loads(json.dumps(d))
@@ -976,6 +1048,36 @@ def write_local_mv_notes(result: BuildResult, project_dir: str | Path) -> Path |
     return out
 
 
+def write_semantic_model_notes(result: BuildResult, project_dir: str | Path) -> Path | None:
+    """``suggest`` fallback (B22): write the semantic model to ``docs/dashboards/<domain>_semantic_model.md``.
+
+    The note holds the rendered ``relationshipGraphs`` entry, the skipped relationships and the
+    Genie Code import step. Returns ``None`` in ``apply`` / ``off`` mode or when nothing rendered.
+    """
+    if result.relationship_mode != "suggest" or result.semantic_model is None:
+        return None
+    lines = [
+        f"# Companion dashboard semantic model: {result.domain} (suggest)",
+        "",
+        "Rendered from the relationship file only (D3). It is not in the dashboard file. To add it,",
+        "open the deployed dashboard, start Genie Code and ask it to add these relationships to the",
+        "dashboard's semantic model (Data tab), then confirm each join.",
+        "",
+        "| Relationship | From | To | On | Cardinality |",
+        "|---|---|---|---|---|",
+    ]
+    for rel in result.semantic_model["relationships"]:
+        lines.append(f"| `{rel['name']}` | `{rel['from']}` | `{rel['to']}` | `{rel['on']}` | {rel['cardinality']} |")
+    if result.skipped_relationships:
+        lines += ["", "Skipped (not supported by dashboards):", ""]
+        lines += [f"* `{s['name']}`: {s['reason']}" for s in result.skipped_relationships]
+    lines += ["", "```json", json.dumps({"relationshipGraphs": [result.semantic_model]}, indent=2), "```"]
+    out = Path(project_dir) / SEMANTIC_MODEL_NOTES.format(domain=result.domain)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
 # --------------------------------------------------------------------------- CLI
 
 
@@ -999,6 +1101,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
         style=args.style,
         max_measures=args.max_measures,
         include_relationships=not args.no_relationships,
+        relationship_mode=args.relationship_mode,
     )
     errors = validate_dashboard(result.dashboard, metric_views=args.metric_views, local_mv_mode=args.local_mv_mode)
     for e in errors:
@@ -1009,9 +1112,12 @@ def _cmd_build(args: argparse.Namespace) -> int:
     for s in result.skipped_relationships:
         print(f"SKIPPED relationship {s['name']}: {s['reason']}")
     if args.project_dir:
-        notes = write_local_mv_notes(result, args.project_dir)
-        if notes:
-            print(f"wrote {notes}")
+        for notes in (
+            write_local_mv_notes(result, args.project_dir),
+            write_semantic_model_notes(result, args.project_dir),
+        ):
+            if notes:
+                print(f"wrote {notes}")
     print(f"wrote {path}: {len(result.dashboard['datasets'])} datasets, {len(result.dashboard['pages'])} pages")
     return 0
 
@@ -1026,7 +1132,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 
 def _cmd_render(args: argparse.Namespace) -> int:
-    params = json.loads(args.params)
+    text = args.params.strip()
+    raw = json.loads(text if text.startswith("{") else Path(text).read_text(encoding="utf-8"))
+    params = render_params(raw)
     src = Path(args.src)
     files = sorted(src.glob("*.lvdash.json")) if src.is_dir() else [src]
     out_dir = Path(args.out) if args.out else (src if src.is_dir() else src.parent).parent / ".rendered"
@@ -1051,6 +1159,12 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--style", choices=STYLES, default=TOKEN_STYLE)
     b.add_argument("--max-measures", type=int, default=DEFAULT_MAX_MEASURES)
     b.add_argument("--no-relationships", action="store_true")
+    b.add_argument(
+        "--relationship-mode",
+        choices=RELATIONSHIP_MODES,
+        default=None,
+        help="apply (default): semantic model in the file; suggest: docs/dashboards/ note (needs --project-dir)",
+    )
     b.add_argument("--out", required=True, help="ontology-genie-agents/dashboards folder")
     b.set_defaults(func=_cmd_build)
     v = sub.add_parser("validate", help="validate a .lvdash.json file")
@@ -1060,7 +1174,12 @@ def main(argv: list[str] | None = None) -> int:
     v.set_defaults(func=_cmd_validate)
     r = sub.add_parser("render", help="substitute target tokens into .rendered/")
     r.add_argument("src", help="a .lvdash.json file or a dashboards/ folder")
-    r.add_argument("--params", required=True, help='JSON: {"target_catalog": ..., "target_schema": ...}')
+    r.add_argument(
+        "--params",
+        required=True,
+        help="resolved_target.json / variable-overrides.json file (catalog, schema) or JSON text "
+        '({"target_catalog": ..., "target_schema": ...})',
+    )
     r.add_argument("--out", help="output folder (default: ../.rendered next to the dashboards folder)")
     r.set_defaults(func=_cmd_render)
     args = parser.parse_args(argv)

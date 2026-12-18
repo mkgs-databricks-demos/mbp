@@ -12,8 +12,10 @@ Declarative Automation Bundle that deploys the Genie Agents of a Genie Ontology 
 |---|---|
 | `databricks.yml` | Bundle, variables, targets |
 | `resources/genie_agents.yml` | One `genie_spaces` entry per agent; an empty map until agent curation writes the entries |
+| `resources/dashboards.yml` | One `dashboards` entry for the domain's companion dashboard; an empty map until dashboard curation writes `dashboards/<domain>.lvdash.json` |
+| `dashboards/<domain>.lvdash.json` | Committed, **tokenized** companion AI/BI dashboard (B20). When the first one is written, add `sync: exclude: ["**/*.lvdash.json"]` to `databricks.yml` (commented there) so it does not become a second dashboard object; strict validate rejects the pattern while no such file exists |
 | `agents/*.geniespace.json` | Committed, **tokenized** space files (`${target_catalog}.${target_schema}.<metric_view>`) |
-| `.rendered/` | Rendered space files with real names. Gitignored; produced by the render step |
+| `.rendered/` | Rendered space and dashboard files with real names. Gitignored; produced by the render step |
 | `.databricks/bundle/<target>/variable-overrides.json` | Your workspace-specific variable values. Gitignored |
 
 ## Interpolation experiment (why there is a render step)
@@ -33,6 +35,11 @@ Test (Databricks CLI v1.27.0, 2026-11-24): a scratch bundle with `variables.cata
 | `schema` | yes | | Full metric view schema name, including any dev prefix that DAB 1 applies in `dev` |
 | `agent_permissions` | no | `dev`: none beyond you (the deploying developer owns the agents); other targets: `CAN_RUN` for `account users` | List of `{level, user_name | group_name | service_principal_name}` on every agent, for example `CAN_RUN` for readers and `CAN_EDIT` for a curator group. Override the whole list per target in `variable-overrides.json` |
 | `genie_parent_path` | `prd` only | `dev`: `${workspace.root_path}/genie` | Workspace folder the agents are created in |
+| `dashboard_data_access` | no | `{mode: viewer, embed_credentials: false}` in every target | Companion dashboard data access. `viewer`: each viewer queries with their own permissions. `owner` (`{mode: owner, embed_credentials: true}`): viewers query with the deploying identity's credentials. A per-target override is the only way to embed credentials; keep both keys consistent |
+| `dashboard_run_as` | no | empty (the deploying user; the developer in `dev`) | Identity a promoted target deploys the dashboard as, for example a service principal application id applied through CI/CD. A bundle deploy owns the dashboard as the deploying identity, so this records who that must be |
+| `dashboard_permissions` | no | none beyond the deployer (`CAN_MANAGE`) and `admins` | List of `{level, user_name | group_name | service_principal_name}` on the dashboard, for example `CAN_READ` for a reader group |
+
+There is no publish variable: a bundle deploy always publishes the dashboard (D5).
 
 ## 1. Write the overrides file
 
@@ -51,7 +58,16 @@ Create `.databricks/bundle/dev/variable-overrides.json` (gitignored; never commi
 }
 ```
 
-`agent_permissions` is optional; leave it out to keep the target default.
+`agent_permissions` is optional; leave it out to keep the target default. The dashboard keys are optional too; for owner data access and a reader group add:
+
+```json
+{
+  "dashboard_data_access": {"mode": "owner", "embed_credentials": true},
+  "dashboard_permissions": [{"level": "CAN_READ", "group_name": "<account-level reader group>"}]
+}
+```
+
+`setup_project.write_overrides` writes these keys from the project setup inputs (`dashboard_data_access`, `dashboard_run_as`, `dashboard_viewers`). A bundle variable cannot map the string `owner` to a boolean (nested `${var.<map>.${var.<mode>}}` fails `bundle validate --strict`), which is why `dashboard_data_access` is an object.
 
 Take `catalog` and `schema` from the metric-views bundle's `resolved_target.json` (next step) rather than typing them: in `dev` the schema has the `dev_<user>_` prefix.
 
@@ -73,6 +89,14 @@ python -m genie_ontology_modeled_knowledge_sdk.geniespace render agents .rendere
 
 The command maps `catalog` -> `${target_catalog}` and `schema` -> `${target_schema}` (keys `catalog`, `schema`, `warehouse_id`), writes every `agents/*.geniespace.json` to `.rendered/`, and exits 1 (writing nothing) if any token is unresolved. `--check` also looks up the target schema and every metric view identifier in Unity Catalog and exits non-zero listing the missing ones. Re-run it after every agent file change and when you switch targets.
 
+Render the companion dashboard the same way (same params file):
+
+```bash
+gos-render-dashboards render dashboards --params ../docs/registration/resolved_target.json
+```
+
+It writes `.rendered/<domain>.lvdash.json`, which the `dashboards` entry's `file_path` points at.
+
 ## 3. Validate and deploy
 
 ```bash
@@ -80,7 +104,14 @@ databricks bundle validate --strict --target dev
 databricks bundle deploy --target dev
 ```
 
-A freshly scaffolded bundle has no agents (`genie_spaces: {}`), so it validates with only the overrides file from step 1. Once agents exist, validate fails with `failed to read serialized genie space from file_path` until step 2 has run.
+A freshly scaffolded bundle has no agents (`genie_spaces: {}`) and no dashboard (`dashboards: {}`), so it validates with only the overrides file from step 1. Once agents or the dashboard exist, validate fails reading `file_path` until step 2 has run.
+
+One deploy deploys the agents and the companion dashboard. The dashboard is published on every deploy; in `dev` it has viewer credentials, is owned by you and has no grants beyond you and `admins`.
+
+## Companion dashboard (B21, B22)
+
+* The `dashboards` entry is `dashboard.bundle_resource("<domain>")`: `display_name`, `file_path: ../.rendered/<domain>.lvdash.json`, `warehouse_id`, `dataset_catalog` / `dataset_schema` (`${var.catalog}` / `${var.schema}`, used by unqualified dataset names), `embed_credentials: ${var.dashboard_data_access.embed_credentials}` and `permissions: ${var.dashboard_permissions}`.
+* The dashboard's semantic model (`relationshipGraphs`) comes only from the domain relationship file (`relationships.render_dashboard_model`). Only many-to-one and one-to-many single equality joins are rendered (a many-to-many one when one side's dataset is grouped exactly by its join field); every other relationship is skipped and reported by `gos-render-dashboards build`. Relationships survive a bundle deploy (B17 C16). The fallback `--relationship-mode suggest --project-dir ..` leaves them out of the file and writes `docs/dashboards/<domain>_semantic_model.md` with the Genie Code import step.
 
 ## Adding an agent
 

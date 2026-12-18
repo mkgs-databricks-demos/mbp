@@ -383,6 +383,42 @@ def test_write_overrides_without_readers_keeps_bundle_defaults(tmp_path):
     assert "agent_permissions" not in agents
 
 
+def test_write_overrides_dashboard_defaults(tmp_path):
+    """B21/D5: viewer data access is written; no run-as and no extra grants unless asked for."""
+    inputs = _project(tmp_path)
+    sp.write_overrides(inputs["project_dir"], inputs)
+    ag = _read(Path(inputs["project_dir"]) / "ontology-genie-agents/.databricks/bundle/dev/variable-overrides.json")
+    assert ag["dashboard_data_access"] == {"mode": "viewer", "embed_credentials": False}
+    assert "dashboard_run_as" not in ag and "dashboard_permissions" not in ag
+    assert "dashboard_publish" not in ag
+
+
+def test_write_overrides_dashboard_owner_run_as_and_viewers(tmp_path):
+    inputs = _project(
+        tmp_path, dashboard_data_access="Owner", dashboard_run_as=SPN_APP_ID, dashboard_viewers="readers-acct, " + USER
+    )
+    sp.write_overrides(inputs["project_dir"], inputs)
+    ag = _read(Path(inputs["project_dir"]) / "ontology-genie-agents/.databricks/bundle/dev/variable-overrides.json")
+    assert ag["dashboard_data_access"] == {"mode": "owner", "embed_credentials": True}
+    assert sp.check_dashboard_data_access(ag["dashboard_data_access"]) == []
+    assert ag["dashboard_run_as"] == SPN_APP_ID
+    assert ag["dashboard_permissions"] == [
+        {"level": "CAN_READ", "group_name": "readers-acct"},
+        {"level": "CAN_READ", "user_name": USER},
+    ]
+
+
+def test_dashboard_data_access_validation(tmp_path):
+    assert sp.dashboard_data_access() == {"mode": "viewer", "embed_credentials": False}
+    with pytest.raises(ValueError, match="dashboard_data_access"):
+        sp.dashboard_data_access("publisher")
+    with pytest.raises(ValueError, match="dashboard_data_access"):
+        sp.project_overrides(_project(tmp_path, dashboard_data_access="draft"))
+    assert sp.check_dashboard_data_access({"mode": "owner"})  # embed_credentials missing
+    assert sp.check_dashboard_data_access({"mode": "viewer", "embed_credentials": True})
+    assert sp.check_dashboard_data_access("owner")
+
+
 def test_write_overrides_prod_target_has_no_prefix(tmp_path):
     inputs = _project(tmp_path, bundle_target="prd", user_name="")
     sp.write_overrides(inputs["project_dir"], inputs)

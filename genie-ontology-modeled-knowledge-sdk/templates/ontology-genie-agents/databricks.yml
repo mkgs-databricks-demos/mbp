@@ -1,6 +1,7 @@
 # Genie Ontology Modeled Knowledge SDK - DAB 2: Genie Agents.
-# Deploys one Genie Agent per agents/<name>.geniespace.json with the genie_spaces resource.
-# Space files are tokenized; render them into .rendered/ before validate/deploy (see README.md).
+# Deploys one Genie Agent per agents/<name>.geniespace.json with the genie_spaces resource and the
+# domain's companion AI/BI dashboard (dashboards/<domain>.lvdash.json) with the dashboards resource (B21).
+# Space and dashboard files are tokenized; render them into .rendered/ before validate/deploy (see README.md).
 # No workspace hosts here: use your CLI profile (DATABRICKS_CONFIG_PROFILE or --profile).
 bundle:
   # Project-specific: the bundle name sets the deployment root (~/.bundle/<name>/<target>) and its state,
@@ -10,6 +11,13 @@ bundle:
 
 include:
   - resources/*.yml
+
+# When dashboards/<domain>.lvdash.json exists, add (a .lvdash.json synced as a workspace file becomes a
+# second dashboard object; the dashboards resource reads its file_path locally, B17 C16):
+#   sync:
+#     exclude:
+#       - "**/*.lvdash.json"
+# It is not set here because `bundle validate --strict` fails on an exclude pattern that matches no file.
 
 variables:
   warehouse_id:
@@ -32,6 +40,35 @@ variables:
         group_name: account users
   genie_parent_path:
     description: Workspace folder the Genie Agents are created in.
+  # Companion dashboard (B21, D5). A bundle deploy always publishes the dashboard, so there is no
+  # publish variable. In dev it is published with viewer credentials and owned by the developer.
+  dashboard_data_access:
+    description: >-
+      Data access mode of the companion dashboard, {mode, embed_credentials}.
+      Default viewer in every target (embed_credentials false: each viewer
+      queries with their own permissions). Use {mode: owner, embed_credentials:
+      true} in a promoted target's variable-overrides.json to run viewers'
+      queries with the deploying identity's credentials. Keep the two keys
+      consistent (setup_project.dashboard_data_access writes both).
+    type: complex
+    default:
+      mode: viewer
+      embed_credentials: false
+  dashboard_run_as:
+    description: >-
+      Identity a promoted target deploys (and so owns and, with owner data
+      access, runs) the dashboard as, for example a service principal
+      application id applied through CI/CD. Empty means the deploying user;
+      in dev that is the developer. Recorded by the dashboard_probe check.
+    default: ""
+  dashboard_permissions:
+    description: >-
+      Permissions on the companion dashboard, a list of {level, one typed
+      principal key}, for example CAN_READ for a reader group. Default none
+      beyond the deploying identity (CAN_MANAGE) and `admins`; override the
+      whole list per target in variable-overrides.json.
+    type: complex
+    default: []
 
 targets:
   dev:
@@ -46,4 +83,6 @@ targets:
     mode: production
     # genie_parent_path, warehouse_id, catalog and schema come from
     # .databricks/bundle/prd/variable-overrides.json or --var flags; agent_permissions
-    # defaults to CAN_RUN for `account users` and can be overridden there.
+    # defaults to CAN_RUN for `account users` and can be overridden there. The dashboard keeps
+    # viewer data access and no extra grants unless dashboard_data_access / dashboard_permissions
+    # are overridden there too.

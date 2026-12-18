@@ -86,6 +86,77 @@ def test_relationship_target_is_grouped_by_join_field_and_graph_rendered():
 def test_relationships_flag_off_drops_graph():
     d = _build(include_relationships=False).dashboard
     assert "relationshipGraphs" not in d
+    assert _build(relationship_mode="off").semantic_model is None
+
+
+def test_cross_subdomain_relationship_is_rendered():
+    """B22: the semantic model comes only from the relationship file, across subdomains."""
+    rs = relationships.load(FIX_RELS)
+    graph = _build().dashboard["relationshipGraphs"][0]
+    rendered = {r["name"] for r in graph["relationships"]}
+    cross = [r for r in rs.relationships if r.name in rendered and r.from_subdomain != r.to_subdomain]
+    assert [r.name for r in cross] == ["shipments_to_orders_by_order_year"]
+    assert rendered <= set(rs.names)
+
+
+def test_unsupported_cardinality_is_reported(tmp_path, capsys):
+    text = FIX_RELS.read_text(encoding="utf-8").replace("cardinality: many_to_many", "cardinality: one_to_one", 1)
+    rel_file = tmp_path / "shop.yml"
+    rel_file.write_text(text, encoding="utf-8")
+    result = dashboard.build(FIX_MVS, relationships.load(rel_file))
+    assert "relationshipGraphs" not in result.dashboard
+    reasons = {s["name"]: s["reason"] for s in result.skipped_relationships}
+    assert "one_to_one" in reasons["shipments_to_orders_by_order_year"]
+    assert "single equality" in reasons["shipments_to_orders_by_mode_and_year"]
+    out = tmp_path / "dashboards"
+    rc = dashboard.main(["build", "--metric-views", str(FIX_MVS), "--relationships", str(rel_file), "--out", str(out)])
+    assert rc == 0
+    assert "SKIPPED relationship shipments_to_orders_by_order_year" in capsys.readouterr().out
+
+
+def test_relationship_mode_suggest_writes_semantic_model_notes(tmp_path):
+    """B22 fallback: suggest leaves relationshipGraphs out of the file and writes docs/dashboards/."""
+    applied = _build()
+    assert applied.relationship_mode == "apply"
+    assert dashboard.write_semantic_model_notes(applied, tmp_path) is None
+    result = _build(relationship_mode="suggest")
+    assert "relationshipGraphs" not in result.dashboard
+    assert result.semantic_model == applied.dashboard["relationshipGraphs"][0]
+    notes = dashboard.write_semantic_model_notes(result, tmp_path)
+    assert notes == tmp_path / "docs" / "dashboards" / "shop_semantic_model.md"
+    text = notes.read_text(encoding="utf-8")
+    assert "shipments_to_orders_by_order_year" in text and "Genie Code" in text
+    assert "shipments_to_orders_by_mode_and_year" in text  # skipped, reported
+    with pytest.raises(ValueError, match="relationship_mode"):
+        _build(relationship_mode="bogus")
+
+
+def test_render_params_from_resolved_target_file(tmp_path):
+    resolved = {"catalog": "cat", "schema": "sch", "warehouse_id": "w", "source": "x"}
+    assert dashboard.render_params(resolved) == {"target_catalog": "cat", "target_schema": "sch"}
+    assert dashboard.render_params({"target_catalog": "a", "catalog": "b"}) == {"target_catalog": "a"}
+    src = dashboard.write(_build().dashboard, tmp_path / "dashboards" / "shop.lvdash.json")
+    params = tmp_path / "resolved_target.json"
+    params.write_text(json.dumps(resolved), encoding="utf-8")
+    assert dashboard.main(["render", str(src.parent), "--params", str(params)]) == 0
+    rendered = (tmp_path / ".rendered" / "shop.lvdash.json").read_text(encoding="utf-8")
+    assert "cat.sch.mv_shop_orders" in rendered and "${target_" not in rendered
+
+
+def test_bundle_resource_uses_bundle_variables():
+    """B21: data access, grants, warehouse and names come from bundle variables; no publish key (D5)."""
+    entry = dashboard.bundle_resource("shop", "Shop Dashboard")
+    assert entry == {
+        "shop": {
+            "display_name": "Shop Dashboard",
+            "file_path": "../.rendered/shop.lvdash.json",
+            "warehouse_id": "${var.warehouse_id}",
+            "dataset_catalog": "${var.catalog}",
+            "dataset_schema": "${var.schema}",
+            "embed_credentials": "${var.dashboard_data_access.embed_credentials}",
+            "permissions": "${var.dashboard_permissions}",
+        }
+    }
 
 
 def test_metric_view_parameters_bound_to_dashboard_parameters():

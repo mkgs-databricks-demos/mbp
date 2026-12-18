@@ -88,6 +88,13 @@ ACCOUNT_USERS = "account users"
 SDK_SCHEMA_PRIVILEGES = ("USE_SCHEMA",)
 SDK_VOLUME_PRIVILEGES = ("READ_VOLUME",)
 ONTOLOGY_SCHEMA_PRIVILEGES = ("USE_SCHEMA", "SELECT")
+# Companion dashboard data access (B21, D5): viewer (embed_credentials false, the default in every
+# target) or owner (embed_credentials true). Bundle variables cannot map a string to a bool
+# (nested ${var.map.${var.mode}} fails `bundle validate --strict`), so the agents bundle's
+# `dashboard_data_access` is a {mode, embed_credentials} object and setup writes both keys.
+DASHBOARD_DATA_ACCESS_MODES = ("viewer", "owner")
+DEFAULT_DASHBOARD_DATA_ACCESS = "viewer"
+DASHBOARD_VIEWER_LEVEL = "CAN_READ"
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 _CREATE_SCHEMA_PRIVS = frozenset({"CREATE_SCHEMA", "ALL_PRIVILEGES"})
 _SCHEMA_WRITE_PRIVS = frozenset({"CREATE_VOLUME", "ALL_PRIVILEGES"})
@@ -205,6 +212,11 @@ class ProjectInputs:
     readers: list[str] = field(default_factory=list)
     # Principals granted CAN_EDIT on the Genie Agents (optional).
     curators: list[str] = field(default_factory=list)
+    # Companion dashboard (B21, D5). viewer | owner; empty run-as = the deploying identity;
+    # viewers get CAN_READ (empty: no grants beyond the deployer and `admins`).
+    dashboard_data_access: str = DEFAULT_DASHBOARD_DATA_ACCESS
+    dashboard_run_as: str = ""
+    dashboard_viewers: list[str] = field(default_factory=list)
     source_catalog: str = ""
     source_schema: str = ""
     bundle_target: str = "dev"
@@ -273,6 +285,36 @@ def agent_permissions(readers: list[str], curators: list[str] | tuple[str, ...] 
     return out
 
 
+def dashboard_data_access(mode: str = DEFAULT_DASHBOARD_DATA_ACCESS) -> dict[str, Any]:
+    """The agents bundle's ``dashboard_data_access`` value: ``{mode, embed_credentials}`` (B21).
+
+    ``viewer`` -> ``embed_credentials: false`` (each viewer queries with their own permissions);
+    ``owner`` -> ``true`` (viewers query with the deploying identity's credentials).
+    """
+    m = str(mode or "").strip().lower()
+    if m not in DASHBOARD_DATA_ACCESS_MODES:
+        raise ValueError("dashboard_data_access must be one of " + ", ".join(DASHBOARD_DATA_ACCESS_MODES))
+    return {"mode": m, "embed_credentials": m == "owner"}
+
+
+def check_dashboard_data_access(value: Any) -> list[str]:
+    """Problems with a ``dashboard_data_access`` value (empty list when it is consistent)."""
+    if not isinstance(value, dict):
+        return ["dashboard_data_access must be an object {mode, embed_credentials}"]
+    mode = value.get("mode")
+    if mode not in DASHBOARD_DATA_ACCESS_MODES:
+        return [f"dashboard_data_access.mode must be one of {list(DASHBOARD_DATA_ACCESS_MODES)}, got {mode!r}"]
+    if value.get("embed_credentials") is not (mode == "owner"):
+        return [f"dashboard_data_access.embed_credentials must be {str(mode == 'owner').lower()} for mode {mode}"]
+    return []
+
+
+def dashboard_permissions(viewers: list[str]) -> list[dict[str, str]]:
+    """Dashboard ``permissions`` entries: CAN_READ for each viewer (typed principal keys)."""
+    key = {"service_principal": "service_principal_name", "user": "user_name", "group": "group_name"}
+    return [{"level": DASHBOARD_VIEWER_LEVEL, key[principal_kind(p)]: p} for p in viewers]
+
+
 def check_principals(ws: Any, principals: list[str]) -> list[Check]:
     """One check per principal: exists, and groups are account-level (Unity Catalog grants need that).
 
@@ -321,6 +363,9 @@ def _as_project_inputs(inputs: ProjectInputs | dict[str, Any]) -> ProjectInputs:
         p = ProjectInputs(**inputs)
     p.readers = parse_principals(p.readers)
     p.curators = parse_principals(p.curators)
+    p.dashboard_viewers = parse_principals(p.dashboard_viewers)
+    p.dashboard_data_access = dashboard_data_access(p.dashboard_data_access)["mode"]
+    p.dashboard_run_as = str(p.dashboard_run_as or "").strip()
     css: Any = p.create_skills_schema
     if isinstance(css, bool):
         p.create_skills_schema = "true" if css else "false"
@@ -1116,6 +1161,12 @@ def project_overrides(inputs: ProjectInputs | dict[str, Any]) -> dict[str, dict[
     }
     if p.readers or p.curators:
         agents["agent_permissions"] = agent_permissions(p.readers, p.curators)
+    # Companion dashboard (B21): data access is always written (viewer unless owner was chosen).
+    agents["dashboard_data_access"] = dashboard_data_access(p.dashboard_data_access)
+    if p.dashboard_run_as:
+        agents["dashboard_run_as"] = p.dashboard_run_as
+    if p.dashboard_viewers:
+        agents["dashboard_permissions"] = dashboard_permissions(p.dashboard_viewers)
     return {MV_BUNDLE: mv, AGENTS_BUNDLE: agents}
 
 

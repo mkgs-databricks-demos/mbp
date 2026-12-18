@@ -20,10 +20,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from genie_ontology_modeled_knowledge_sdk import geniespace, scaffold
+from genie_ontology_modeled_knowledge_sdk import dashboard, geniespace, relationships, scaffold
+from genie_ontology_modeled_knowledge_sdk import setup_project as sp
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "templates" / "ontology-genie-agents"
+TPCH_BUNDLE = ROOT / "examples" / "tpch" / "ontology-genie-agents"
+DASH_FIXTURES = Path(__file__).parent / "fixtures" / "dashboard"
+DASHBOARD_VARIABLES = ("dashboard_data_access", "dashboard_run_as", "dashboard_permissions")
+EMBED_REF = "${var.dashboard_data_access.embed_credentials}"
 RESOURCES = BUNDLE / "resources"
 AGENTS = BUNDLE / "agents"
 RENDERED_DIR = ".rendered"
@@ -259,3 +264,140 @@ def test_readme_renders_from_resolved_target():
     readme = (BUNDLE / "README.md").read_text(encoding="utf-8")
     assert "--params" in readme and "resolved_target.json" in readme and "--check" in readme
     assert "agent_permissions" in readme  # documents the per-target override
+
+
+# --------------------------------------------------------------------------- companion dashboard (B21)
+
+
+def _dashboards(bundle_dir: Path) -> dict[str, tuple[Path, dict]]:
+    out: dict[str, tuple[Path, dict]] = {}
+    for path in sorted((bundle_dir / "resources").glob("*.yml")):
+        for key, spec in ((_load(path).get("resources") or {}).get("dashboards") or {}).items():
+            assert key not in out, f"duplicate dashboards key {key}"
+            out[key] = (path, spec)
+    return out
+
+
+def _embed_credentials(bundle_dir: Path, spec: dict, overrides: dict) -> bool:
+    """Static resolution of a dashboards entry's embed_credentials for the dev target."""
+    assert spec["embed_credentials"] == EMBED_REF
+    doc = _load(bundle_dir / "databricks.yml")
+    dev_vars = doc["targets"]["dev"].get("variables") or {}
+    value = overrides.get("dashboard_data_access", dev_vars.get("dashboard_data_access"))
+    if value is None:
+        value = doc["variables"]["dashboard_data_access"]["default"]
+    assert sp.check_dashboard_data_access(value) == []
+    return value["embed_credentials"]
+
+
+@pytest.mark.parametrize("bundle_dir", [BUNDLE, TPCH_BUNDLE], ids=["template", "tpch"])
+def test_dashboard_variables(bundle_dir: Path):
+    """D5: viewer data access by default in every target, no grants beyond deployer + admins, no publish var."""
+    doc = _load(bundle_dir / "databricks.yml")
+    variables = doc["variables"]
+    for name in DASHBOARD_VARIABLES:
+        assert variables[name].get("description"), f"{name} has no description"
+    assert variables["dashboard_data_access"]["type"] == "complex"
+    assert variables["dashboard_data_access"]["default"] == sp.dashboard_data_access("viewer")
+    assert variables["dashboard_data_access"]["default"] == {"mode": "viewer", "embed_credentials": False}
+    assert variables["dashboard_run_as"]["default"] == ""
+    assert variables["dashboard_permissions"]["type"] == "complex"
+    assert variables["dashboard_permissions"]["default"] == []
+    for target in doc["targets"].values():
+        assert not set(DASHBOARD_VARIABLES) & set(target.get("variables") or {}), "only overrides change these"
+    assert not any("publish" in name for name in variables), "no dashboard_publish variable (D5, 2026-12-15)"
+    texts = [(bundle_dir / "databricks.yml").read_text(encoding="utf-8")]
+    texts += [p.read_text(encoding="utf-8") for p in (bundle_dir / "resources").glob("*.yml")]
+    assert not any("dashboard_publish" in t for t in texts)
+    if list((bundle_dir / "dashboards").glob("*.lvdash.json")):
+        assert "**/*.lvdash.json" in doc["sync"]["exclude"]
+    else:  # strict validate fails on an exclude pattern that matches nothing
+        assert "sync" not in doc and '"**/*.lvdash.json"' in texts[0]
+
+
+def test_dashboard_variables_match_between_template_and_tpch():
+    template, tpch = _load(BUNDLE / "databricks.yml"), _load(TPCH_BUNDLE / "databricks.yml")
+    for name in DASHBOARD_VARIABLES:
+        assert template["variables"][name] == tpch["variables"][name], name
+    assert tpch["sync"] == {"exclude": ["**/*.lvdash.json"]}
+
+
+def test_template_has_no_dashboard_entries():
+    """B34: the template starts with an empty dashboards map; dashboard curation writes the entry."""
+    assert _dashboards(BUNDLE) == {}
+    assert "dashboards: {}" in (RESOURCES / "dashboards.yml").read_text(encoding="utf-8")
+
+
+def test_tpch_dashboard_entry_is_the_sdk_resource_shape():
+    entries = _dashboards(TPCH_BUNDLE)
+    assert sorted(entries) == ["tpch_supply_chain"]
+    yml, spec = entries["tpch_supply_chain"]
+    assert {"tpch_supply_chain": spec} == dashboard.bundle_resource("tpch_supply_chain", "TPC-H Supply Chain")
+    assert not {"published", "publish", "run_as"} & set(spec)
+    resolved = (yml.parent / spec["file_path"]).resolve().relative_to(TPCH_BUNDLE.resolve())
+    assert resolved.parts[0] == RENDERED_DIR
+    assert (TPCH_BUNDLE / "dashboards" / Path(*resolved.parts[1:])).is_file(), "tokenized source missing"
+    assert _embed_credentials(TPCH_BUNDLE, spec, {}) is False
+
+
+def test_bundle_resource_rejects_bad_domain():
+    with pytest.raises(ValueError):
+        dashboard.bundle_resource("bad domain")
+    entry = dashboard.bundle_resource("shop")["shop"]
+    assert entry["display_name"] == "Shop"
+    assert entry["file_path"] == "../.rendered/shop.lvdash.json"
+
+
+def _curate_dashboard(bundle_dir: Path) -> dict:
+    """What dashboard curation + render do: tokenized file, resource entry, rendered copy."""
+    rels = relationships.load(DASH_FIXTURES / "relationships" / "shop.yml")
+    result = dashboard.build(DASH_FIXTURES / "metric_views", rels)
+    src = dashboard.write(result.dashboard, bundle_dir / "dashboards" / "shop.lvdash.json")
+    params = dashboard.render_params(DEV_OVERRIDES)
+    dashboard.write(dashboard.render(result.dashboard, params), bundle_dir / RENDERED_DIR / src.name)
+    spec = dashboard.bundle_resource("shop")
+    (bundle_dir / "resources" / "dashboards.yml").write_text(
+        yaml.safe_dump({"resources": {"dashboards": spec}}, sort_keys=False), encoding="utf-8"
+    )
+    yml = bundle_dir / "databricks.yml"
+    doc = _load(yml)
+    doc["sync"] = {"exclude": ["**/*.lvdash.json"]}  # what the README asks for once a file exists
+    yml.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return spec["shop"]
+
+
+@pytest.mark.parametrize("mode", [None, "owner"], ids=["default", "owner_override"])
+def test_curated_dashboard_embed_credentials(fresh_bundle: Path, mode):
+    """Default viewer renders embed_credentials false; a dashboard_data_access owner override renders true."""
+    spec = _curate_dashboard(fresh_bundle)
+    overrides = {} if mode is None else {"dashboard_data_access": sp.dashboard_data_access(mode)}
+    assert _embed_credentials(fresh_bundle, spec, overrides) is (mode == "owner")
+    rendered = json.loads((fresh_bundle / RENDERED_DIR / "shop.lvdash.json").read_text(encoding="utf-8"))
+    assert "${" not in json.dumps(rendered["datasets"])
+    assert "**/*.lvdash.json" in _load(fresh_bundle / "databricks.yml")["sync"]["exclude"]
+
+
+@pytest.mark.skipif(
+    os.environ.get("GOS_BUNDLE_VALIDATE") != "1" or shutil.which("databricks") is None,
+    reason="live CLI check: set GOS_BUNDLE_VALIDATE=1 with an authenticated databricks CLI on PATH",
+)
+@pytest.mark.parametrize("mode", [None, "owner"], ids=["default", "owner_override"])
+def test_curated_dashboard_validates_with_cli(fresh_bundle: Path, mode):
+    """B21 live check: `bundle validate --strict -t dev` with and without a dashboard_data_access owner override."""
+    _curate_dashboard(fresh_bundle)
+    overrides_file = fresh_bundle / ".databricks" / "bundle" / "dev" / "variable-overrides.json"
+    values = json.loads(overrides_file.read_text(encoding="utf-8"))
+    if mode:
+        values["dashboard_data_access"] = sp.dashboard_data_access(mode)
+        overrides_file.write_text(json.dumps(values), encoding="utf-8")
+    proc = subprocess.run(
+        ["databricks", "bundle", "validate", "--strict", "-t", "dev", "-o", "json"],
+        cwd=fresh_bundle,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    resource = json.loads(proc.stdout)["resources"]["dashboards"]["shop"]
+    assert resource["embed_credentials"] is (mode == "owner")
