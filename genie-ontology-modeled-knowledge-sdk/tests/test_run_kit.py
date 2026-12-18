@@ -205,10 +205,16 @@ def test_every_plan_file_exists(manifest):
             assert (RUN_DIR / s["plan_file"]).is_file(), s["plan_file"]
 
 
+# Build-2 owner exception (wave 2-8): session 67 added these plans before session 71 wires them
+# into waves.json. A plan here is exempt only while it is unreferenced; session 71 removes the set.
+PENDING_PLANS = {"plans/08c_router_curation.md", "plans/20_cross_domain_router.md"}
+
+
 def test_every_plan_is_referenced(manifest):
     referenced = {s["plan_file"] for w in manifest["waves"] for s in w["sessions"]}
     on_disk = {f"plans/{p.name}" for p in plan_paths()}
-    assert on_disk == referenced
+    pending = PENDING_PLANS & (on_disk - referenced)
+    assert on_disk - pending == referenced
 
 
 def _prefix(glob: str) -> str:
