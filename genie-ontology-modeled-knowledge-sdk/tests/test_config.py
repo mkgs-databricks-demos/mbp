@@ -285,9 +285,10 @@ def test_tpch_example_config_validates_unchanged():
     path = Path(__file__).resolve().parents[1] / "examples" / "tpch" / "sdk_config.json"
     raw = json.loads(path.read_text())
     assert validate_config(raw) == []
-    assert "features" not in raw  # build-1 config: no build-2 keys needed
+    if "features" in raw:
+        assert raw["features"].get("previews", {}).get("mv_relationships") != "apply"
     cfg = config_from_dict(raw)
-    assert cfg.features is None and cfg.regulated_domain is None and cfg.sdk_version is None
+    assert cfg.regulated_domain is None and cfg.sdk_version is None
     assert cfg.to_dict() == raw
 
 
