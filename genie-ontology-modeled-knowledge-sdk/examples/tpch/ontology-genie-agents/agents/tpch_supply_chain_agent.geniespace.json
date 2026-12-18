@@ -128,6 +128,20 @@
         "answer": [
           {
             "content": [
+              "SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Quarter` >= DATE'1996-01-01' AND `Order Quarter` < DATE'1997-01-01' GROUP BY ALL ORDER BY order_quarter"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "06cd45648a9351eea08b2b2e995a0e1b",
+        "question": [
+          "Show net revenue for each quarter of 1996, labelled by year and quarter."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "SELECT MEASURE(`Profit Margin`) AS profit_margin FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit"
             ],
             "format": "SQL"
@@ -178,6 +192,20 @@
         "id": "09a977aa31ac58bd8ab533423b97513b",
         "question": [
           "Show average transit days from shipment to receipt for each order priority."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Customer Key` AS customer_key, `Customer Name` AS customer_name, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1995 GROUP BY ALL ORDER BY revenue DESC LIMIT 5"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "0afc042883a75b00a6f8ee17cd5c5b1c",
+        "question": [
+          "Who were the top 5 customers by net revenue in 1995? Give each customer's key and name."
         ]
       },
       {
@@ -386,6 +414,20 @@
         "answer": [
           {
             "content": [
+              "SELECT `Order Quarter Label` AS order_quarter, MEASURE(`On-Time Shipping Rate`) AS on_time_shipping_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Year` = 1995 GROUP BY ALL ORDER BY order_quarter"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "182f5c3f7ca157b79f44c91b7162aa53",
+        "question": [
+          "For orders placed in 1995, what was the on-time shipping rate in each quarter?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "WITH o AS (SELECT `Market Segment` AS segment, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),\n",
               "t AS (SELECT `Market Segment` AS segment, MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns GROUP BY ALL)\n",
               "SELECT o.segment, o.order_count, ROUND(t.return_rate, 4) AS return_rate FROM o JOIN t USING (segment) ORDER BY o.segment"
@@ -480,7 +522,7 @@
             "content": [
               "WITH o AS (SELECT `Order Year` AS order_year, MEASURE(`Ordering Customer Count`) AS customers FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),\n",
               "p AS (SELECT `Order Year` AS order_year, MEASURE(`Quantity`) AS quantity FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit GROUP BY ALL)\n",
-              "SELECT o.order_year, o.customers, p.quantity, ROUND(p.quantity / o.customers, 2) AS quantity_per_customer FROM o JOIN p USING (order_year) ORDER BY o.order_year"
+              "SELECT o.order_year, o.customers, p.quantity FROM o JOIN p USING (order_year) ORDER BY o.order_year"
             ],
             "format": "SQL"
           }
@@ -643,6 +685,20 @@
         "answer": [
           {
             "content": [
+              "SELECT `Ship Month Label` AS ship_month, MEASURE(`Late Receipt Count`) AS late_receipts FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Ship Month Label` LIKE '1998-%' GROUP BY ALL ORDER BY ship_month"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "27557781991e52c5852e712035ecea2d",
+        "question": [
+          "How many lines were received late, by month they shipped, in 1998?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "WITH r AS (SELECT `Return Flag` AS return_flag, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue GROUP BY ALL),\n",
               "t AS (SELECT `Return Flag` AS return_flag, MEASURE(`Returned Line Count`) AS returned_lines FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns GROUP BY ALL)\n",
               "SELECT r.return_flag, r.revenue, t.returned_lines FROM r JOIN t USING (return_flag) ORDER BY r.return_flag"
@@ -675,7 +731,7 @@
             "content": [
               "WITH o AS (SELECT `Customer Region` AS region, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),\n",
               "r AS (SELECT `Customer Region` AS region, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue GROUP BY ALL)\n",
-              "SELECT o.region, ROUND(r.revenue / o.order_count, 2) AS revenue_per_order FROM o JOIN r USING (region) ORDER BY revenue_per_order DESC"
+              "SELECT o.region, ROUND(r.revenue / o.order_count, 2) AS revenue_per_order FROM o JOIN r USING (region) ORDER BY revenue_per_order DESC LIMIT 1"
             ],
             "format": "SQL"
           }
@@ -697,6 +753,34 @@
         "id": "2d50291e0b0b513db874d2264686a479",
         "question": [
           "What share of total inventory value sits with suppliers in ASIA, as a fraction?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Order Month Label` AS order_month, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1995 GROUP BY ALL ORDER BY order_month"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "2e8ded01b2395bb4a2a9738b100c51c9",
+        "question": [
+          "What was monthly net revenue in 1995 by order month?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT MEASURE(`Line Item Count`) AS line_items FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Date` = DATE'1995-03-15'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "2f35c8d558a85cd69766a8b51a946775",
+        "question": [
+          "How many order lines were on orders placed on March 15, 1995?"
         ]
       },
       {
@@ -732,8 +816,8 @@
           {
             "content": [
               "WITH r AS (SELECT MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Ship Date` = DATE'1996-06-03'),\n",
-              "f AS (SELECT MEASURE(`On-Time Shipped Line Count`) AS on_time_lines, MEASURE(`Line Item Count`) AS line_items FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Ship Date` = DATE'1996-06-03')\n",
-              "SELECT r.revenue, f.on_time_lines, f.line_items FROM r CROSS JOIN f"
+              "f AS (SELECT MEASURE(`On-Time Shipped Line Count`) AS on_time_lines FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Ship Date` = DATE'1996-06-03')\n",
+              "SELECT r.revenue, f.on_time_lines FROM r CROSS JOIN f"
             ],
             "format": "SQL"
           }
@@ -823,7 +907,7 @@
         "answer": [
           {
             "content": [
-              "SELECT MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Market Segment` = 'AUTOMOBILE'"
+              "SELECT 100 * MEASURE(`Return Rate`) AS return_rate_pct FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Market Segment` = 'AUTOMOBILE'"
             ],
             "format": "SQL"
           }
@@ -837,10 +921,24 @@
         "answer": [
           {
             "content": [
+              "SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Order Year` = 1994 GROUP BY ALL ORDER BY order_quarter"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "3c6c34236f695d628846b2e2e4ff86e4",
+        "question": [
+          "What was the quantity return rate in each quarter of 1994?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "WITH m AS (SELECT `Supplier Nation` AS nation, MEASURE(`Market Volume`) AS market_volume FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share GROUP BY ALL),\n",
               "p AS (SELECT `Supplier Nation` AS nation, MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit GROUP BY ALL),\n",
               "j AS (SELECT m.nation, p.profit, m.market_volume / SUM(m.market_volume) OVER () AS volume_share FROM m JOIN p USING (nation))\n",
-              "SELECT nation, profit, ROUND(volume_share, 4) AS volume_share FROM j ORDER BY profit DESC LIMIT 1"
+              "SELECT nation, profit, volume_share FROM j ORDER BY profit DESC LIMIT 1"
             ],
             "format": "SQL"
           }
@@ -902,7 +1000,7 @@
             "content": [
               "WITH r AS (SELECT `Line Status` AS line_status, MEASURE(`Line Item Count`) AS line_items FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue GROUP BY ALL),\n",
               "f AS (SELECT `Line Status` AS line_status, MEASURE(`On-Time Shipped Line Count`) AS on_time_lines FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment GROUP BY ALL)\n",
-              "SELECT r.line_status, r.line_items, f.on_time_lines, ROUND(f.on_time_lines / r.line_items, 4) AS on_time_share FROM r JOIN f USING (line_status) ORDER BY r.line_status"
+              "SELECT r.line_status, f.on_time_lines / r.line_items AS on_time_share FROM r JOIN f USING (line_status) ORDER BY r.line_status"
             ],
             "format": "SQL"
           }
@@ -1287,6 +1385,20 @@
         "answer": [
           {
             "content": [
+              "SELECT `Receipt Month Label` AS receipt_month, MEASURE(`On-Time Delivery Rate`) AS on_time_delivery_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Receipt Month Label` LIKE '1994-%' GROUP BY ALL ORDER BY receipt_month"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "5f1fa8dce3875c6bad58ed63b7d26542",
+        "question": [
+          "What was the on-time delivery rate for each month goods were received in 1994?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "WITH o AS (SELECT `High Priority` AS high_priority, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),\n",
               "r AS (SELECT `Order Priority` IN ('1-URGENT', '2-HIGH') AS high_priority, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue GROUP BY ALL),\n",
               "f AS (SELECT `High Priority` AS high_priority, MEASURE(`On-Time Delivery Rate`) AS on_time_delivery_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment GROUP BY ALL)\n",
@@ -1406,6 +1518,20 @@
         "id": "67a240882ef45cbe9cc9f4230cc227c1",
         "question": [
           "For the customer nation GERMANY, by ship mode, compare gross charge (with tax) and shipped quantity from the returns view."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Order Month Label` AS order_month, MEASURE(`Returned Quantity`) AS returned_quantity FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Order Month Label` IN ('1993-01', '1993-02', '1993-03') GROUP BY ALL ORDER BY order_month"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "67de09a14e125adc9be7e2c9e1a20379",
+        "question": [
+          "How many units came back each month for orders placed in the first quarter of 1993?"
         ]
       },
       {
@@ -1574,7 +1700,7 @@
             "content": [
               "WITH p AS (SELECT `Supplier Nation` AS nation, MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit GROUP BY ALL),\n",
               "c AS (SELECT `Supplier Nation` AS nation, MEASURE(`Supplier Count`) AS suppliers FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_supply_cost GROUP BY ALL)\n",
-              "SELECT p.nation, p.profit, c.suppliers, ROUND(p.profit / c.suppliers, 2) AS profit_per_supplier FROM p JOIN c USING (nation) ORDER BY profit_per_supplier DESC"
+              "SELECT p.nation, p.profit, c.suppliers FROM p JOIN c USING (nation) ORDER BY p.nation"
             ],
             "format": "SQL"
           }
@@ -1582,6 +1708,20 @@
         "id": "751816a68f305a3a97c2b79e19720b1e",
         "question": [
           "By supplier nation, show profit and the number of suppliers."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Order Month Label` AS order_month, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders WHERE `Order Year` = 1993 GROUP BY ALL ORDER BY order_month"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "751dfc5eee13595b9b59272684cec7b7",
+        "question": [
+          "How many orders were placed each month in 1993?"
         ]
       },
       {
@@ -1680,14 +1820,14 @@
             "content": [
               "WITH o AS (SELECT `Customer Nation` AS nation, MEASURE(`Ordering Customer Count`) AS ordering_customers FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),\n",
               "c AS (SELECT `Supplier Nation` AS nation, MEASURE(`Supplier Count`) AS suppliers FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_supply_cost GROUP BY ALL)\n",
-              "SELECT o.nation, o.ordering_customers, c.suppliers FROM o JOIN c USING (nation) WHERE c.suppliers > o.ordering_customers ORDER BY o.nation"
+              "SELECT o.nation, c.suppliers, o.ordering_customers FROM o JOIN c USING (nation) ORDER BY o.nation"
             ],
             "format": "SQL"
           }
         ],
         "id": "7aa4b6412019574991be699d9ac45836",
         "question": [
-          "Are there any nations with more suppliers than ordering customers?"
+          "For each nation, show the number of suppliers and the number of ordering customers."
         ]
       },
       {
@@ -1733,6 +1873,20 @@
         "id": "7c044c195ef0557d81788545c744e151",
         "question": [
           "Which manufacturer has the highest profit margin?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Customer Region` AS customer_region, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share GROUP BY ALL ORDER BY customer_region"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "7cc953efd1e45105a5c6a592b17b594b",
+        "question": [
+          "How many orders are counted in the market share view for each customer region?"
         ]
       },
       {
@@ -1837,14 +1991,14 @@
               "WITH t AS (SELECT `Customer Nation` AS nation, MEASURE(`Return Line Rate`) AS return_line_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns GROUP BY ALL),\n",
               "m AS (SELECT `Customer Nation` AS nation, MEASURE(`Market Volume`) AS market_volume FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share GROUP BY ALL),\n",
               "overall AS (SELECT MEASURE(`Return Line Rate`) AS overall_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns)\n",
-              "SELECT t.nation, ROUND(t.return_line_rate, 5) AS return_line_rate, m.market_volume FROM t JOIN m USING (nation) CROSS JOIN overall WHERE t.return_line_rate > overall.overall_rate ORDER BY t.return_line_rate DESC"
+              "SELECT t.nation, t.return_line_rate, m.market_volume FROM t JOIN m USING (nation) CROSS JOIN overall WHERE t.return_line_rate > overall.overall_rate ORDER BY t.return_line_rate DESC"
             ],
             "format": "SQL"
           }
         ],
         "id": "84eb1f1af29155c184acb86017b134da",
         "question": [
-          "Which customer nations have a higher-than-average refund rate on lines, and what is their market volume?"
+          "Which customer nations have a higher refund rate on lines than the overall rate across all nations, and what is their market volume?"
         ]
       },
       {
@@ -2045,6 +2199,20 @@
         "answer": [
           {
             "content": [
+              "SELECT `Order Priority` AS order_priority, MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Customer Region` = 'EUROPE' GROUP BY ALL ORDER BY order_priority"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "953671882a5f55b499900653f3d3a7de",
+        "question": [
+          "For European customers, what is the quantity return rate by order priority?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "WITH o AS (SELECT `Customer Nation` AS nation, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),\n",
               "r AS (SELECT `Customer Nation` AS nation, MEASURE(`Discount Revenue`) AS discount_revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue GROUP BY ALL)\n",
               "SELECT o.nation, o.order_count, r.discount_revenue FROM o JOIN r USING (nation) ORDER BY o.order_count DESC LIMIT 5"
@@ -2131,6 +2299,20 @@
         "id": "9856684bf0f358718d2ccfe6d1921c1a",
         "question": [
           "Which 5 part brands earned the most profit?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Order Quarter` AS order_quarter, MEASURE(`Average Fulfillment Cycle Days`) AS avg_cycle_days FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Quarter` >= DATE'1997-01-01' AND `Order Quarter` < DATE'1998-01-01' GROUP BY ALL ORDER BY order_quarter"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "99e9471884815f2b89213ea001484e77",
+        "question": [
+          "What was the average fulfillment cycle in days for each order quarter starting in 1997?"
         ]
       },
       {
@@ -2420,6 +2602,20 @@
         "answer": [
           {
             "content": [
+              "SELECT MEASURE(`Discount Share`) AS discount_share FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1997"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b3c2628e0312550a806ffb33b84a2bcc",
+        "question": [
+          "What fraction of gross sales was given away as discounts on orders placed in 1997?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "SELECT `Ship Month`, MEASURE(`Line Item Count`) AS line_item_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Ship Month` >= DATE'1994-01-01' AND `Ship Month` < DATE'1995-01-01' GROUP BY `Ship Month` ORDER BY `Ship Month`"
             ],
             "format": "SQL"
@@ -2592,6 +2788,20 @@
         "id": "bc96b63647445948845ffdf9b8da4bb8",
         "question": [
           "What is the market volume per supplier in each supplier nation?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Ship Month Label` AS ship_month, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Ship Month Label` LIKE '1998-%' GROUP BY ALL ORDER BY ship_month"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "bc9f2048bd7358278a57ed87405cd54a",
+        "question": [
+          "How much net revenue shipped in each month of 1998?"
         ]
       },
       {
@@ -2791,6 +3001,20 @@
         "answer": [
           {
             "content": [
+              "SELECT `Order Month Label` AS order_month, MEASURE(`Line Item Count`) AS line_items FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Month` >= DATE'1996-01-01' AND `Order Month` < DATE'1996-07-01' GROUP BY ALL ORDER BY order_month"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "d025d9c3de0251ad9b229fe2a0f2a024",
+        "question": [
+          "How many order lines were ordered in each month of the first half of 1996?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "SELECT `Order Month`, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Month` >= DATE'1995-01-01' AND `Order Month` < DATE'1995-04-01' GROUP BY `Order Month` ORDER BY `Order Month`"
             ],
             "format": "SQL"
@@ -2907,6 +3131,20 @@
         "answer": [
           {
             "content": [
+              "SELECT `Supplier Region` AS supplier_region, MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit GROUP BY ALL ORDER BY profit DESC LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "db95f0c2dcf15895b6cde2c4b765f125",
+        "question": [
+          "Which supplier region makes the most profit?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
               "SELECT MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit"
             ],
             "format": "SQL"
@@ -2915,6 +3153,20 @@
         "id": "dba7ea3065e1575ea3f7fe4e773bd698",
         "question": [
           "What is total profit across all order lines?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Average Order Total`) AS avg_order_total FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders WHERE `Order Quarter` >= DATE'1996-01-01' AND `Order Quarter` < DATE'1997-01-01' GROUP BY ALL ORDER BY order_quarter"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "dc4e7fd8317c5a8db918b8eec20edde3",
+        "question": [
+          "What was the average order value by quarter in 1996? Show the quarter as year and quarter."
         ]
       },
       {
@@ -2937,7 +3189,7 @@
         "answer": [
           {
             "content": [
-              "SELECT MEASURE(`Return Line Rate`) AS return_line_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns"
+              "SELECT 100 * MEASURE(`Return Line Rate`) AS return_line_pct FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns"
             ],
             "format": "SQL"
           }
@@ -3470,7 +3722,7 @@
         "answer": [
           {
             "content": [
-              "SELECT MEASURE(`Return Line Rate`) AS return_line_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Ship Mode` = 'REG AIR'"
+              "SELECT 100 * MEASURE(`Return Line Rate`) AS return_line_pct FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Ship Mode` = 'REG AIR'"
             ],
             "format": "SQL"
           }

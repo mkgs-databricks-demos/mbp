@@ -6,6 +6,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-18 | [W2-15 / 77 TPC-H Evaluation on Benchmark v2, Chains, Joins and KPI Agreement (run 2)](2026-12-18_w2-15-77-tpch-evaluation-v2-run2.md) | Wave 2-15, session 77, mode edit, status pass: eval 01f1fae7303918a8b6008db20d45db0f DONE 251/251, tuning 93.2%, holdout 91.3%, cross_view 90.5%, chains 3/4 (turns 11/12), KPI agreement 7/7; below build-1, recorded as build-3 request (run 178094543742064) |
 | 2026-12-18 | [W2-15 / 77 TPC-H Evaluation on Benchmark v2, Chains, Joins and KPI Agreement](2026-12-18_w2-15-77-tpch-evaluation-v2.md) | Wave 2-15, session 77, mode edit, status blocked: agent deployed with 251 benchmark v2 questions, eval run 01f1fac6340f11698c0ebbf3b01dafe2 still RUNNING (185/251) when budget ran out; eval_v2 and kpi_agreement not met (run 766096338990328) |
 | 2026-12-18 | [W2-14 / 76 TPC-H Wikis](2026-12-18_w2-14-76-tpch-wikis.md) | Wave 2-14, session 76, mode edit, status pass: 7 metric view wiki drafts in examples/tpch/docs/previews/wikis/, lint_sensitive clean, resolved mode suggest (no UC wiki writes) (run 766096338990328) |
 | 2026-12-18 | [W2-14 / 75 TPC-H Pages Refresh: Data Usage, Publish Suggestions](2026-12-18_w2-14-75-tpch-pages-data-usage.md) | Wave 2-14, session 75, mode edit, status pass: Source tables lines on 23 terms, 22 DRAFT pages list their metric views, second upsert 0 changes, publish suggestions only (run 766096338990328) |
