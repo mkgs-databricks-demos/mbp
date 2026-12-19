@@ -4,6 +4,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-19 | [W7-11 Benchmark Baseline & Tuning Plan 01](2026-12-19_w7-11-benchmark-baseline.md) | Wave 7, session 11, mode edit, status pass (run 557758343291315): 134 benchmarks deployed, eval 01f1fbda39d71c39b260608e44140316 tuning 69.3% (70/101), holdout 72.7% (24/33), follow-up chains 0/8; tuning_plan_01 classifies 31 failures, 0 benchmark defects |
 | 2026-12-19 | [W6-10c Benchmark Questions: Cross-View](2026-12-19_w6-10c-cross-view-followup-benchmark.md) | Wave 6, session 10c, mode edit, status pass (run 557758343291315): 54 cross-view questions, 8 follow-up chains (24 turns), routing skipped (no router); 78/78 expected_sql SUCCEEDED |
 | 2026-12-19 | [W6-10b Benchmark Questions: View Group B](2026-12-19_w6-10b-benchmark-group-b.md) | Wave 6, session 10b, mode edit, status pass (run 557758343291315): 54 questions for sales + supplier_coverage, 2 KPI tiles tagged; 54/54 expected_sql SUCCEEDED |
 | 2026-12-19 | [W6-10a Benchmark Questions: View Group A](2026-12-19_w6-10a-benchmark-group-a.md) | Wave 6, session 10a, mode edit, status pass (run 557758343291315): 26 questions for customer_activity, 1 KPI tile tagged; 26/26 expected_sql SUCCEEDED |
