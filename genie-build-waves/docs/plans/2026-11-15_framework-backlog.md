@@ -29,7 +29,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 17 | Owner commits during a run race the integrator (added 2026-12-18) | Open | Adopt (confirmed 2026-12-19; design) | No |
 | 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Adopt (confirmed 2026-12-19; warning) | No |
 | 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Done 2026-12-19 (planner gate rules) | Adopt (confirmed 2026-12-19) | Done |
-| 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Monitor start report done 2026-12-19; exact scopes and grants open (cause unconfirmed) | Adopt (confirmed 2026-12-19) | Done (report) |
+| 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Monitor start report done 2026-12-19; cause found 2026-12-19 (CLI path without `dbfs:`), command fixed in the monitor skill; scopes and grants list open | Adopt (confirmed 2026-12-19) | Done (report) |
 | 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Runner and planner rules done 2026-12-19; `prior_status` input open | Adopt (confirmed 2026-12-19; input with P1) | Done (rules) |
 | 22 | SDK and library build practices (added 2026-12-19) | Planner section done ("SDK and library builds"); `release` block and gate helpers open | Adopt (confirmed 2026-12-19; `release` block and checks later) | Done (planner section) |
 | 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Done 2026-12-19 (runner "Which rule wins", planner rule) | Adopt (confirmed 2026-12-19) | Done |
@@ -273,7 +273,9 @@ Proposed (extends P4's start checks):
 * Section 0 of the monitor skill also reads the published skill (and its version or commit) at start, and reports in the first message which copy is in effect: `UC skill <name>@<version>`, or `repository copy at <commit>: UC read failed with <error>`.
 * The requirements doc lists the exact scopes and grants the monitor's principal needs to read UC skills, and the setup or credential check verifies them.
 
-Done 2026-12-19 (first bullet): monitor skill section 0 step 6 reports which copy is in effect (UC skill matching or differing from the repository at a commit, or the repository copy with the exact UC read error). Still open (second bullet): the exact scopes and grants, because the cause in the 2026-12-15 build (OAuth secret scopes or UC grants) is still unconfirmed.
+Done 2026-12-19 (first bullet): monitor skill section 0 step 6 reports which copy is in effect (UC skill matching or differing from the repository at a commit, or the repository copy with the exact UC read error). Still open (second bullet): the exact scopes and grants list.
+
+Cause found 2026-12-19: not scopes or grants. The monitor's principal held `USE CATALOG`, `USE SCHEMA` and `READ_VOLUME` on the skill (effective permissions), but the skill's own command `databricks fs cat /Skills/<catalog>/<schema>/genie_build_monitor/SKILL.md` has no `dbfs:` prefix, so the CLI read `/Skills/...` as a local path and failed with `file does not exist`. The same command with `dbfs:/Skills/...` returns the file. The monitor skill (intro and section 0 step 6) now uses the `dbfs:` form.
 
 ## 21. Re-runs repeat one-time side effects
 
@@ -396,7 +398,7 @@ Proposed:
 * **Integrator and code review:** list commits with a `monitor:` prefix or `Monitor-Session` trailer as monitor commits.
 * Pair with P4's credential checks.
 
-Done 2026-12-19 (monitor parts): section 0 step 7 reports the commit identity, and guardrail 8 makes `Build-Run`, `Monitor-Session` and (for owner-identity commits) `Co-authored-by` trailers required; section 7 lists monitor commits by prefix or trailer. Still open: the integrator listing monitor commits in its wave summary.
+Done 2026-12-19 (monitor parts): section 0 step 7 reports the commit identity, and guardrail 8 makes the `Build-Run` and `Monitor-Session` trailers required; section 7 lists monitor commits by prefix or trailer. Owner decision 2026-12-19: no `Co-authored-by` trailer (removed from guardrail 8 and section 0 step 7); the `monitor:` prefix and `Monitor-Session` trailer identify monitor commits. Still open: the integrator listing monitor commits in its wave summary.
 
 ## 30. Escalation channel not checked at start
 
