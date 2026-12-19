@@ -1,0 +1,119 @@
+# Plan: build ledger, monitor hand-off and framework requests (backlog 12, P5, 26, 31)
+
+**Date:** 2026-12-19
+**Status:** Approved 2026-12-19 (owner accepted the recommendation for O1-O4). Not started.
+**Backlog:** items 12, 26 and 31 in `docs/plans/2026-11-15_framework-backlog.md`; P5 in `docs/plans/2026-12-13_build-efficiency-proposals.md`. All four are confirmed adopt (2026-12-19).
+
+## Goal
+
+One derived file per build answers the questions a monitor or owner now answers by hand from gate files and chat history:
+
+1. Did the build as a whole pass, and which run passed which wave? (item 12)
+2. How many repairs and fresh runs has the build used? (item 12, P5)
+3. What does a new monitor session need to take over: branch head, open sessions, uncommitted files, open requests? (P5)
+4. Which lessons and requests are for the framework, not the project? (items 26, 31)
+
+Done when a new monitor session can take over a build from the ledger plus a short brief (goal, level, budget, hard stops), and `build_verdict` prints a build-level line.
+
+## Design
+
+### D1. Derived, not incremental
+
+`build_verdict` recomputes the ledger at the end of every run and repair from the files already under `<build_root>/<status_dir>/<run_id>/` for **every** run, plus the Jobs API. It never patches the previous ledger. So:
+
+* a run that was cancelled before `build_verdict` (or a verdict that crashed) loses nothing; the next verdict recomputes it;
+* manifest changes (archived, added or renumbered waves) take effect automatically, because only the current runnable waves are evaluated;
+* the function is pure (files and API data in, dict out), so it is unit-tested like `session_status.py`.
+
+The monitor never writes it (guardrail 2: no workspace writes); it reads it with `databricks workspace export`.
+
+### D2. Location and shape
+
+`<build_root>/<status_dir>/build_ledger.json` (next to the per-run folders, gitignored like them; same path in `workspace` mode). The current build is the manifest's runnable waves; `build` is their `build` label when all runnable waves share one, otherwise `null`.
+
+```json
+{
+  "schema_version": 1,
+  "build": "2",
+  "generated_at": "<UTC>", "generated_by_run": "<run_id>", "repair_id": "<id or null>",
+  "manifest": {"path": "...", "sha256": "...", "runnable_waves": ["2-0", "..."]},
+  "branch": {"name": "...", "last_synced_commit": "<after of the newest wave_*_sync.json>", "last_wave_commit": "<sha>"},
+  "verdict": "BUILD_COMPLETE | BUILD_INCOMPLETE",
+  "waves": [{"wave": "2-17", "status": "pass | fail | stale | not_run", "run_id": "...", "repair_id": null,
+             "checked_at": "<UTC>", "commit_sha": "...", "problems": ["verbatim, first 5"], "tried_in_runs": ["..."]}],
+  "runs": [{"run_id": "...", "start_time": "...", "end_time": "...", "result": "...", "kind": "first | fresh",
+             "waves": ["2-15", "2-16"], "repairs": [{"repair_id": "...", "start_time": "...", "rerun_from": ["w2-17_integrate"]}]}],
+  "budget": {"fresh_runs": 2, "repairs": 1, "total": 3},
+  "sessions": [{"session_id": "80", "wave": "2-17", "run_id": "...", "status": "pass", "blocking": "", "blocked_on": null,
+                "progress_next": "", "wait_id": ""}],
+  "uncommitted": [{"path": "...", "session_id": "...", "kind": "session_code | carryover | stray", "run_id": "..."}],
+  "requests": {"open": [ /* latest status of each session, to != framework */ ], "framework": [ /* all runs, deduplicated */ ]},
+  "monitor_journal": [ /* entries from <plans_dir>/monitor.journal.json at the branch head (O1) */ ],
+  "problems": ["ledger-level warnings, e.g. a run whose files could not be read"]
+}
+```
+
+### D3. Rules
+
+* **Which runs belong to the build:** runs of the build job whose status folder holds a `wave_<w>_gate_result.json` or `wave_<w>_sync.json` for a current runnable wave. The earliest is `first`; later ones are `fresh`.
+* **Latest wins per wave:** the newest gate result (by the new `checked_at`, else file mtime) decides, so a wave that passed and then failed in a later rerun is `fail`, and the build is incomplete.
+* **Stale:** a wave whose latest gate result lists a different set of sessions than the current manifest wave is `stale`, never `pass` (a wave id reused after a manifest edit).
+* **Build verdict:** `BUILD_COMPLETE` when every runnable wave's latest status is `pass`; otherwise `BUILD_INCOMPLETE: waves <ids> not passed (last tried in run <id>)`. It does **not** change the run's own result: `build_verdict` still fails the run only on this run's waves, as today.
+* **Budget:** `fresh_runs` = runs after the first; `repairs` = `REPAIR` entries in each run's `repair_history`; `total` = both. It counts every repair and fresh run, whoever started it (the Jobs API does not say who started a repair). The monitor's `max_repairs` is checked against `budget.total`; the owner raises `max_repairs` in the brief when they used some themselves. Decision O2 below.
+* **Uncommitted:** for waves not passed, the latest gate file's `carryover_files` and `stray_files`, plus each failing session's `files_changed` (credited to that session). Paths only, never contents.
+* **Requests:** `open` = requests in the latest status file of each session of a wave not passed (and `owner` requests from passed waves that the gate recorded as unresolved); `framework` = every `to: "framework"` request in any run's status files and gate files, deduplicated by `(component, change)`, keeping the first run id and a count.
+
+### D4. Framework requests (item 26)
+
+* Request schema (runner step 7, integrator skill, `docs/manifest-schema.md`): `to` may also be `framework`, with a required `component` in `planner | runner | integrator | monitor | gate | setup | docs`. `path` is the framework file when known, else empty.
+* A framework request never blocks a session (`priority` is always `normal`) and is never applied during the build: the framework is outside every `owned_paths`.
+* The integrator lists framework requests under their own heading in its wave summary. `build_verdict` prints a count (`FRAMEWORK_REQUESTS: n`) and the ledger holds them.
+* Planner rule: every build's final docs or observations session gets a framework table whose rows the gate checks against the ledger's `requests.framework` (one row per request). The owner copies those rows to the framework backlog, citing the build and run.
+* Platform-limit rows also go to the item 25 reference when it exists.
+
+### D5. Monitor hand-off and lessons (P5, item 31)
+
+* **Monitor section 0, new step:** if `build_ledger.json` exists, read it first and report one block: build verdict, waves not passed with their last run, budget used (`budget.total` of `max_repairs`), open sessions with `progress_next` / `wait_id`, uncommitted files, open requests. Then check it against the live run state (`jobs runs list`); a run newer than `generated_by_run` means the ledger is stale, so say so and read that run's files directly.
+* **Monitor budget:** read `budget.total` instead of counting from chat or memory.
+* **Lessons (item 31):** a lesson that changes how the monitor decides goes into its report as a `to: "framework", component: "monitor"` item, in the escalation that prompted it and in the final report's "Lessons" list. Private notes are a cache, never the only copy.
+* **Lessons across monitor sessions** need a file the next session can read. The monitor cannot write workspace files, so they go in a monitor journal committed to Git (decision O1): `<plans_dir>/monitor.journal.json`, append-only entries `{at, monitor_session, run_id, kind: "lesson | action", text}`, a second exception next to the grants file, committed under guardrails 4, 5 and 8. The ledger copies its entries into `monitor_journal`. After a journal push, the monitor's next repair of a run starts at `w<w>_sync`, never `w<w>_integrate`: the integrator never pulls, so its push would be rejected.
+
+## Decisions (owner, 2026-12-19: recommendation accepted for each)
+
+| # | Question | Options | Decision |
+|---|---|---|---|
+| O1 | Where do monitor lessons live between monitor sessions? | A: a monitor journal committed to Git (`<plans_dir>/monitor.journal.json`, append-only, a second exception next to the grants file; the ledger copies its entries). B: only in escalations and the final report; the owner's brief carries them to the next session | **A**, with one rule: after a journal push, the next repair of a run starts at `w<w>_sync`, never `w<w>_integrate`, because the integrator never pulls and its push would be rejected |
+| O2 | Does the owner's own repair count against the monitor's budget? | A: yes (`budget.total`, simple, conservative). B: only monitor actions, which needs the journal (O1-A) to attribute them | **A** now; revisit B once the journal (O1-A) ships |
+| O3 | Add `checked_at` to `wave_<w>_gate_result.json`? | Yes / no (mtime only) | **Yes** (phase 2): mtime changes when files are copied or restored |
+| O4 | Human-readable copy? | A: JSON only. B: also `build_ledger.md` | **A**: JSON only; the monitor renders it |
+
+## Work breakdown
+
+Each phase is one commit with tests; the framework suite must pass on a clean copy after each.
+
+| Phase | Change | Files | Tests / checks |
+|---|---|---|---|
+| 1 | `build_ledger.py`: pure `compute_ledger(manifest, status_root, runs, current_run) -> dict` and helpers (D3) | `src/notebooks/build_ledger.py` (new) | `tests/test_build_ledger.py` (new): latest wins, pass-then-fail, stale wave, archived waves ignored, unreadable files reported, budget counts, request dedupe, uncommitted credit |
+| 2 | Gate writes `checked_at` (O3) | `src/notebooks/wave_gate_check.ipynb`, `gate_helpers.py` if the result is built there | existing gate tests plus a field test |
+| 3 | `build_verdict` lists the job's runs (`jobs_api.list_runs`, new, paged), computes and writes the ledger, prints the second line and `FRAMEWORK_REQUESTS: n`; ledger errors are warnings, never a verdict change | `build_verdict.ipynb`, `jobs_api.py` | `tests/test_jobs_api.py` paging; verdict message tests |
+| 4 | `to: "framework"` request schema; integrator summary heading; planner observations-table rule | runner and integrator skills, planner skill, `docs/manifest-schema.md` | `tests/test_skill_frontmatter.py`; grep check that all three skills show the same request keys |
+| 5 | Monitor: section 0 ledger step, budget from ledger, lessons rule, O1 journal with its guardrail exception and the sync-first repair rule; ledger reads the journal into `monitor_journal` | monitor skill, `docs/prompts/repair-failed-wave.md`, `docs/plans/2026-11-03_devin-monitor-requirements.md` | monitor grant tests if the journal reuses `monitor_grants.py` validation |
+| 6 | Docs | `README.md` ("Build ledger" section), `docs/manifest-schema.md`, backlog file states, session summary | `bundle validate --strict` for the framework bundle |
+
+## Validation
+
+1. **Replay on real data (read-only, before any deploy):** run `compute_ledger` against a finished consumer build's status root and its job's run list, writing the result to `/tmp`. Compare with what the owner and monitor reported by hand: waves per run, the build verdict, repairs and fresh runs. Any difference is a bug in the rules, or a gap the plan has to name.
+2. **Scratch instance:** deploy a separate instance (`instance_suffix=-ledger-test`) from the framework working copy with a three-wave smoke manifest, then: (a) a clean pass gives `BUILD_COMPLETE` with one run; (b) a forced gate failure, then a fresh run from that wave, gives `BUILD_COMPLETE` over two runs and `fresh_runs: 1`; (c) a repair adds `repairs: 1`; (d) a session with a `to: "framework"` request shows up once in the ledger even after two runs; (e) a run cancelled before its verdict is picked up by the next verdict.
+3. **Monitor dry read:** a level 1 monitor session on the scratch instance reports the section 0 ledger block correctly and flags a stale ledger after a run it did not see.
+
+## Where and when to build it
+
+* `build_verdict.ipynb` and `wave_gate_check.ipynb` are read live from the Git folder every build instance runs from, so changing them on a branch that a running build uses changes that build mid-run. Build this in a separate Git folder of the framework repository, on its own feature branch (for example `mg-genie-build-waves-build-ledger`), and deploy the scratch instance from that folder.
+* Base the branch on `main` after the current consumer build branch (which carries batch A) is merged. If work starts earlier, base it on that branch's head and open the pull request only after that branch merges.
+* Phases 1 and 4 have no effect on running builds (new module, skill text that reaches builds only after a setup run) and can start any time in the separate folder.
+
+## Out of scope
+
+* Item 7 / P1 (repairs re-run blocked sessions): separate plan; the ledger simply reflects whatever runs happen.
+* P6 (`protected_resources`): the ledger does not enforce protections.
+* Item 32 (level 5 monitor): deferred; it depends on this work.
