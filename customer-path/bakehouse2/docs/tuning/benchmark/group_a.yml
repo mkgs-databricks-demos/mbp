@@ -1,0 +1,113 @@
+# Benchmark questions: view group A (session 10a, wave 6, build run 557758343291315)
+# Views: mv_bakehouse_retail_sales_customer_activity
+# (first half of ontology-metric-views/metric_views/manifest.json by name, names[:n//2] of 3 views,
+# aligned with group B = names[n//2:] = sales + supplier_coverage authored by session 10b).
+# Every expected_sql was rendered with docs/registration/resolved_target.json and ran read-only
+# on the target warehouse with state SUCCEEDED on 2026-12-19 (see group_a_notes.md).
+# Benchmark version 1. Splits are assigned by benchmark.assign_splits.
+questions:
+# ---------- mv_bakehouse_retail_sales_customer_activity ----------
+- id: a-001
+  question: How many distinct customers bought something from us overall?
+  expected_sql: SELECT MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity
+  tags: ['type:simple', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'tile:kpi_bakehouse_retail_sales_customer_activity', 'kpi:active_customers']
+- id: a-002
+  question: What is the total spend by our customers across all transactions?
+  expected_sql: SELECT MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity
+  tags: ['type:simple', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue']
+- id: a-003
+  question: How many transactions did customers make in total?
+  expected_sql: SELECT MEASURE(`Customer Transaction Count`) AS customer_transaction_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity
+  tags: ['type:simple', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Transaction Count']
+- id: a-004
+  question: What is the average spend per customer?
+  expected_sql: SELECT MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity
+  tags: ['type:ratio', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'kpi:revenue_per_customer']
+- id: a-005
+  question: On average, how many times did each customer purchase?
+  expected_sql: SELECT MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity
+  tags: ['type:ratio', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'kpi:purchase_frequency']
+- id: a-006
+  question: Break down the number of buying customers by customer country.
+  expected_sql: SELECT `Customer Country`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer Country']
+- id: a-007
+  question: Show customer revenue and revenue per customer by gender.
+  expected_sql: SELECT `Customer Gender`, MEASURE(`Customer Revenue`) AS customer_revenue, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Gender`
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'measure:Revenue per Customer', 'dimension:Customer Gender']
+- id: a-008
+  question: Which 5 customer states have the most active customers?
+  expected_sql: SELECT `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC LIMIT 5
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer State']
+- id: a-009
+  question: How many unique customers did each franchise store serve? List the top 10 stores.
+  expected_sql: SELECT `Franchise ID`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Franchise ID` LIMIT 10
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Franchise ID']
+- id: a-010
+  question: Show the daily trend of purchasing customers.
+  expected_sql: SELECT `Transaction Date`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Date`
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']
+- id: a-011
+  question: How did customer spend change week over week?
+  expected_sql: SELECT `Transaction Week`, MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Week`
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'dimension:Transaction Week']
+- id: a-012
+  question: How many active customers did we have each month?
+  expected_sql: SELECT `Transaction Month`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Month`
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Month']
+- id: a-013
+  question: Give me purchase frequency by month, labelled as yyyy-MM.
+  expected_sql: SELECT `Transaction Month Label`, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Month Label`
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Transaction Month Label']
+- id: a-014
+  question: What was revenue per customer by quarter?
+  expected_sql: SELECT `Transaction Quarter`, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Quarter`
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'dimension:Transaction Quarter']
+- id: a-015
+  question: How many customers bought in 2024-Q2?
+  expected_sql: SELECT MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Transaction Quarter Label` = '2024-Q2'
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Quarter Label']
+- id: a-016
+  question: How many Japanese customers made a purchase, and how much did they spend?
+  expected_sql: SELECT MEASURE(`Active Customers`) AS active_customers, MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'Japan'
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'measure:Customer Revenue', 'dimension:Customer Country']
+- id: a-017
+  question: What was the purchase frequency of female customers in Australia?
+  expected_sql: SELECT MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'Australia' AND `Customer Gender` = 'female'
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'dimension:Customer Gender']
+- id: a-018
+  question: How many customer transactions happened in the first week of May 2024 (1 to 7 May)?
+  expected_sql: SELECT MEASURE(`Customer Transaction Count`) AS customer_transaction_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Transaction Date` BETWEEN DATE'2024-05-01' AND DATE'2024-05-07'
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Transaction Count', 'dimension:Transaction Date']
+- id: a-019
+  question: What is our ARPC by customer country?
+  expected_sql: SELECT `Customer Country`, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY revenue_per_customer DESC
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'dimension:Customer Country']
+- id: a-020
+  question: How many unique buyers did we have by customer market?
+  expected_sql: SELECT `Customer Country`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Country`
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer Country']
+- id: a-021
+  question: What are the trips per buyer for each store id? Show the top 5.
+  expected_sql: SELECT `Franchise ID`, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY purchase_frequency DESC, `Franchise ID` LIMIT 5
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Franchise ID']
+- id: a-022
+  question: Show customer orders and customer spend by state for USA customers.
+  expected_sql: SELECT `Customer State`, MEASURE(`Customer Transaction Count`) AS customer_transaction_count, MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' GROUP BY ALL ORDER BY customer_revenue DESC
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Transaction Count', 'measure:Customer Revenue', 'dimension:Customer State', 'dimension:Customer Country']
+- id: a-023
+  question: How many customers bought on 31 May 2024? Return 0 if none.
+  expected_sql: SELECT COALESCE(MEASURE(`Active Customers`), 0) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Transaction Date` = DATE'2024-05-31'
+  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']
+- id: a-024
+  question: Which customer state has the lowest revenue per customer, among states with at least 5 active customers?
+  expected_sql: SELECT `Customer State`, MEASURE(`Revenue per Customer`) AS revenue_per_customer, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) >= 5 ORDER BY revenue_per_customer ASC LIMIT 1
+  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'measure:Active Customers', 'dimension:Customer State']
+- id: a-025
+  question: Compare purchase frequency for male versus female customers in each country.
+  expected_sql: SELECT `Customer Country`, `Customer Gender`, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Country`, `Customer Gender`
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'dimension:Customer Gender']
+- id: a-026
+  question: On which day did the most distinct customers shop, and how many?
+  expected_sql: SELECT `Transaction Date`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Transaction Date` LIMIT 1
+  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']

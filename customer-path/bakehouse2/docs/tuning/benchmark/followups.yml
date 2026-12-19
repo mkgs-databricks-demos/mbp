@@ -1,0 +1,84 @@
+# Follow-up chain benchmark (B38, session 10c, wave 6) for bakehouse_retail_sales.
+# Themes come from the stakeholder list in docs/research/01_domain_overview.md (no docs/evaluation/personas.md exists):
+# network_sales (franchisor leadership), store_performance (franchise owners), supplier_coverage (procurement), customer_reach (marketing).
+# Each turn's expected_sql is tokenized; every turn ran read-only with state SUCCEEDED on 2026-12-19. Turn states: followups_notes.md.
+- id: x-c01
+  question: "Network sales review: country filter must carry into the product turn, then widen back out"
+  tags: [type:followup, theme:network_sales, view:mv_bakehouse_retail_sales_sales, persona:franchisor_leadership]
+  turns:
+  - question: "What was total revenue for each store country?"
+    expected_sql: SELECT `Franchise Country` AS country, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, country
+  - question: "Focus on the top one. Which products sold best there?"
+    expected_sql: SELECT `Product` AS product, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise Country` = (SELECT `Franchise Country` FROM (SELECT `Franchise Country`, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC LIMIT 1)) GROUP BY ALL ORDER BY revenue DESC, product
+  - question: "And what share of that country's revenue did each of those products make up?"
+    expected_sql: SELECT `Product` AS product, MEASURE(`Product Sales Mix (Revenue)`) AS product_sales_mix FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise Country` = (SELECT `Franchise Country` FROM (SELECT `Franchise Country`, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC LIMIT 1)) GROUP BY ALL ORDER BY product
+  - question: "Now show the same product shares for the whole network, without the country filter."
+    expected_sql: SELECT `Product` AS product, MEASURE(`Product Sales Mix (Revenue)`) AS product_sales_mix FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY product
+- id: x-c02
+  question: "Network trend: weekly revenue, then the best week's payment mix"
+  tags: [type:followup, theme:network_sales, view:mv_bakehouse_retail_sales_sales, persona:franchisor_leadership]
+  turns:
+  - question: "Show revenue by week."
+    expected_sql: SELECT `Transaction Week` AS week, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY week
+  - question: "In the strongest of those weeks, how did the payment methods split by number of transactions?"
+    expected_sql: SELECT `Payment Method` AS payment_method, MEASURE(`Payment Method Mix (Transactions)`) AS payment_method_mix FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Transaction Week` = (SELECT week FROM (SELECT `Transaction Week` AS week, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC LIMIT 1)) GROUP BY ALL ORDER BY payment_method
+- id: x-c03
+  question: "Store performance: rank stores, drill into the leader, then compare ticket size"
+  tags: [type:followup, theme:store_performance, view:mv_bakehouse_retail_sales_sales, persona:franchise_owner]
+  turns:
+  - question: "Which five stores sold the most?"
+    expected_sql: SELECT `Franchise ID` AS franchise_id, `Franchise Name` AS store, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, franchise_id LIMIT 5
+  - question: "For the first store on that list, what was its average ticket and basket size?"
+    expected_sql: SELECT MEASURE(`Average Transaction Value`) AS average_transaction_value, MEASURE(`Units per Transaction`) AS units_per_transaction FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise ID` = (SELECT fid FROM (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, fid LIMIT 1))
+  - question: "How does that compare with the average ticket for all stores of the same size?"
+    expected_sql: SELECT `Franchise Size` AS store_size, MEASURE(`Average Transaction Value`) AS average_transaction_value FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise Size` = (SELECT `Franchise Size` FROM (SELECT `Franchise ID`, `Franchise Size`, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, `Franchise ID` LIMIT 1)) GROUP BY ALL
+- id: x-c04
+  question: "Store performance with customers: top store, its buyers, then their visit frequency"
+  tags: [type:followup, theme:store_performance, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, persona:franchise_owner]
+  turns:
+  - question: "Which store had the highest revenue?"
+    expected_sql: SELECT `Franchise ID` AS franchise_id, `Franchise Name` AS store, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, franchise_id LIMIT 1
+  - question: "How many different customers bought there?"
+    expected_sql: SELECT MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Franchise ID` = (SELECT fid FROM (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, fid LIMIT 1))
+  - question: "And how often did each of them come back on average?"
+    expected_sql: SELECT MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Franchise ID` = (SELECT fid FROM (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, fid LIMIT 1))
+- id: x-c05
+  question: "Supplier coverage review: gaps by country, then sales at the stores without suppliers"
+  tags: [type:followup, theme:supplier_coverage, view:mv_bakehouse_retail_sales_supplier_coverage, view:mv_bakehouse_retail_sales_sales, persona:procurement]
+  turns:
+  - question: "What share of franchises in each country have a supplier on file?"
+    expected_sql: SELECT `Franchise Country` AS country, MEASURE(`Supplier Record Match Rate`) AS supplier_record_match_rate FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL ORDER BY country
+  - question: "List the franchises in Japan that have no supplier record."
+    expected_sql: SELECT `Franchise ID` AS franchise_id, `Franchise Name` AS store FROM (SELECT `Franchise ID`, `Franchise Name`, MEASURE(`Franchise Count`) AS n FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Franchise Country` = 'Japan' AND `Has Supplier Record` = 'No' GROUP BY ALL) ORDER BY franchise_id
+  - question: "How much did those stores sell in total?"
+    expected_sql: SELECT MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise ID` IN (SELECT `Franchise ID` FROM (SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS n FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Franchise Country` = 'Japan' AND `Has Supplier Record` = 'No' GROUP BY ALL))
+- id: x-c06
+  question: "Supplier mix: ingredients, then approval, then switch filter from ingredient to continent"
+  tags: [type:followup, theme:supplier_coverage, view:mv_bakehouse_retail_sales_supplier_coverage, persona:procurement]
+  turns:
+  - question: "How many suppliers do we have for each ingredient?"
+    expected_sql: SELECT `Supplier Ingredient` AS ingredient, MEASURE(`Supplier Count`) AS supplier_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Supplier Ingredient` IS NOT NULL GROUP BY ALL ORDER BY supplier_count DESC, ingredient
+  - question: "How many of all those suppliers are approved, and what share is that?"
+    expected_sql: SELECT MEASURE(`Approved Supplier Count`) AS approved_supplier_count, MEASURE(`Approved Supplier Share`) AS approved_supplier_share FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  - question: "Break the supplier count down by continent instead."
+    expected_sql: SELECT `Supplier Continent` AS continent, MEASURE(`Supplier Count`) AS supplier_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Supplier Continent` IS NOT NULL GROUP BY ALL ORDER BY supplier_count DESC, continent
+- id: x-c07
+  question: "Customer reach: buyers by country, narrow to one country's states, then spend"
+  tags: [type:followup, theme:customer_reach, view:mv_bakehouse_retail_sales_customer_activity, persona:marketing]
+  turns:
+  - question: "How many customers bought from us, by customer country?"
+    expected_sql: SELECT `Customer Country` AS country, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, country
+  - question: "For the USA, which five states had the most buyers?"
+    expected_sql: SELECT `Customer State` AS state, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' GROUP BY ALL ORDER BY active_customers DESC, state LIMIT 5
+  - question: "What was spend per customer in those same states?"
+    expected_sql: SELECT `Customer State` AS state, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' AND `Customer State` IN (SELECT state FROM (SELECT `Customer State` AS state, MEASURE(`Active Customers`) AS a FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' GROUP BY ALL ORDER BY a DESC, state LIMIT 5)) GROUP BY ALL ORDER BY state
+- id: x-c08
+  question: "Customer reach repeat purchase: gender split, then frequency, then daily trend"
+  tags: [type:followup, theme:customer_reach, view:mv_bakehouse_retail_sales_customer_activity, persona:marketing]
+  turns:
+  - question: "How do purchases split between female and male customers?"
+    expected_sql: SELECT `Customer Gender` AS gender, MEASURE(`Customer Transaction Count`) AS customer_transactions FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY gender
+  - question: "Which of those groups comes back more often?"
+    expected_sql: SELECT `Customer Gender` AS gender, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY purchase_frequency DESC, gender
+  - question: "Show the daily number of buyers for that group."
+    expected_sql: SELECT `Transaction Date` AS day, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Gender` = (SELECT gender FROM (SELECT `Customer Gender` AS gender, MEASURE(`Purchase Frequency`) AS f FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY f DESC, gender LIMIT 1)) GROUP BY ALL ORDER BY day

@@ -1,0 +1,607 @@
+# View group: B (metric views: mv_bakehouse_retail_sales_sales, mv_bakehouse_retail_sales_supplier_coverage)
+# Session 10b, second half of ontology-metric-views/metric_views/manifest.json by name (names[n//2:] of 3 views).
+# Tags qualify measures and dimensions as <view>.<column> because both views share Franchise ID/Name/Country/Size.
+# KPI tiles owned here: kpi_bakehouse_retail_sales_sales (b-001), kpi_bakehouse_retail_sales_supplier_coverage (b-035).
+# expected_sql checked SUCCEEDED on 2026-12-19 (rendered tokens -> hls_fde_dev.dev_matthew_giglia_bakehouse2_ontology, read-only, warehouse 24087b85239cacac from docs/registration/resolved_target.json)
+- id: b-001
+  question: What is our total revenue across the whole franchise network?
+  expected_sql: |-
+    SELECT MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - tile:kpi_bakehouse_retail_sales_sales
+  - kpi:gross_sales_revenue
+- id: b-002
+  question: How many POS transactions did we ring up in total?
+  expected_sql: |-
+    SELECT MEASURE(`Transaction Count`) AS transaction_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - kpi:transaction_count
+- id: b-003
+  question: How many baked goods did we sell overall?
+  expected_sql: |-
+    SELECT MEASURE(`Units Sold`) AS units_sold
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - kpi:units_sold
+- id: b-004
+  question: How many stores had at least one sale?
+  expected_sql: |-
+    SELECT MEASURE(`Store Count`) AS store_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Store Count
+- id: b-005
+  question: What's our average check size?
+  expected_sql: |-
+    SELECT MEASURE(`Average Transaction Value`) AS average_transaction_value
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Transaction Value
+  - kpi:average_transaction_value
+- id: b-006
+  question: What is our UPT across all stores?
+  expected_sql: |-
+    SELECT MEASURE(`Units per Transaction`) AS units_per_transaction
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units per Transaction
+  - kpi:units_per_transaction
+- id: b-007
+  question: What's our ASP per item sold?
+  expected_sql: |-
+    SELECT MEASURE(`Average Unit Price`) AS average_unit_price
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Unit Price
+  - kpi:average_unit_price
+- id: b-008
+  question: What is the average unit volume per store?
+  expected_sql: |-
+    SELECT MEASURE(`Sales per Store`) AS sales_per_store
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Sales per Store
+  - kpi:sales_per_store
+- id: b-009
+  question: Which baked goods bring in the most revenue? Rank them.
+  expected_sql: |-
+    SELECT `Product`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY gross_sales_revenue DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-010
+  question: How many items of each product did we sell?
+  expected_sql: |-
+    SELECT `Product`, MEASURE(`Units Sold`) AS units_sold
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY units_sold DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-011
+  question: How many transactions were paid with each card type?
+  expected_sql: |-
+    SELECT `Payment Method`, MEASURE(`Transaction Count`) AS transaction_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY transaction_count DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+- id: b-012
+  question: What is the tender mix by number of transactions?
+  expected_sql: |-
+    SELECT `Payment Method`, MEASURE(`Payment Method Mix (Transactions)`) AS payment_method_mix_transactions, MEASURE(`Transaction Count`) AS transaction_count, MEASURE(`Transaction Count All Payment Methods`) AS transaction_count_all_payment_methods
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Payment Method`
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Transactions)
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count All Payment Methods
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+  - kpi:payment_method_mix
+- id: b-013
+  question: What share of sales dollars was paid by each payment method?
+  expected_sql: |-
+    SELECT `Payment Method`, MEASURE(`Payment Method Mix (Value)`) AS payment_method_mix_value, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue, MEASURE(`Gross Sales Revenue All Payment Methods`) AS gross_sales_revenue_all_payment_methods
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Payment Method`
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Value)
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Payment Methods
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+  - kpi:payment_method_mix
+- id: b-014
+  question: What percentage of revenue comes from each product?
+  expected_sql: |-
+    SELECT `Product`, MEASURE(`Product Sales Mix (Revenue)`) AS product_sales_mix_revenue, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue, MEASURE(`Gross Sales Revenue All Products`) AS gross_sales_revenue_all_products
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY product_sales_mix_revenue DESC
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Revenue)
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Products
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+  - kpi:product_sales_mix
+- id: b-015
+  question: What share of units sold is each product?
+  expected_sql: |-
+    SELECT `Product`, MEASURE(`Product Sales Mix (Units)`) AS product_sales_mix_units, MEASURE(`Units Sold`) AS units_sold, MEASURE(`Units Sold All Products`) AS units_sold_all_products
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY product_sales_mix_units DESC
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Units)
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold All Products
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+  - kpi:product_sales_mix
+- id: b-016
+  question: Show daily revenue over time.
+  expected_sql: |-
+    SELECT `Transaction Date`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Transaction Date`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Date
+- id: b-017
+  question: How many transactions did we have each week?
+  expected_sql: |-
+    SELECT `Transaction Week`, MEASURE(`Transaction Count`) AS transaction_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Transaction Week`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Week
+- id: b-018
+  question: What were monthly units sold, by month start date?
+  expected_sql: |-
+    SELECT `Transaction Month`, MEASURE(`Units Sold`) AS units_sold
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Transaction Month`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Month
+- id: b-019
+  question: Give me revenue by month in yyyy-MM format.
+  expected_sql: |-
+    SELECT `Transaction Month Label`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Transaction Month Label`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Month Label
+- id: b-020
+  question: What was the average ticket per quarter?
+  expected_sql: |-
+    SELECT `Transaction Quarter`, MEASURE(`Average Transaction Value`) AS average_transaction_value
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Transaction Quarter`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Transaction Value
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter
+- id: b-021
+  question: Show revenue by quarter labelled like 2024-Q2.
+  expected_sql: |-
+    SELECT `Transaction Quarter Label`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Transaction Quarter Label`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter Label
+- id: b-022
+  question: What was total revenue for each calendar year?
+  expected_sql: |-
+    SELECT `Transaction Year`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Transaction Year`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Year
+- id: b-023
+  question: Which 10 stores had the highest sales? Show store id and name.
+  expected_sql: |-
+    SELECT `Franchise ID`, `Franchise Name`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY gross_sales_revenue DESC LIMIT 10
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise ID
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Name
+- id: b-024
+  question: Which cities generate the most sales revenue?
+  expected_sql: |-
+    SELECT `Franchise City`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY gross_sales_revenue DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise City
+- id: b-025
+  question: How do sales per store compare by store country?
+  expected_sql: |-
+    SELECT `Franchise Country`, MEASURE(`Sales per Store`) AS sales_per_store, MEASURE(`Store Count`) AS store_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY sales_per_store DESC
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Sales per Store
+  - measure:mv_bakehouse_retail_sales_sales.Store Count
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
+- id: b-026
+  question: Does basket size differ by store size category?
+  expected_sql: |-
+    SELECT `Franchise Size`, MEASURE(`Units per Transaction`) AS units_per_transaction
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Franchise Size`
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units per Transaction
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Size
+- id: b-027
+  question: How much revenue did we make from visa payments?
+  expected_sql: |-
+    SELECT MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Payment Method` = 'visa'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+- id: b-028
+  question: How many units of Golden Gate Ginger were sold?
+  expected_sql: |-
+    SELECT MEASURE(`Units Sold`) AS units_sold
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Product` = 'Golden Gate Ginger'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-029
+  question: What were sales in US stores?
+  expected_sql: |-
+    SELECT MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Franchise Country` = 'US'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
+- id: b-030
+  question: How many transactions did XL-size stores record?
+  expected_sql: |-
+    SELECT MEASURE(`Transaction Count`) AS transaction_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Franchise Size` = 'XL'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Size
+- id: b-031
+  question: What is the value of the receipt with the largest total? Give its receipt number.
+  expected_sql: |-
+    SELECT `Transaction ID`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY gross_sales_revenue DESC, `Transaction ID` LIMIT 1
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction ID
+- id: b-032
+  question: Some store names are used by more than one franchise. List those names with sales for each franchise ID.
+  expected_sql: |-
+    SELECT `Franchise Name`, `Franchise ID`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Franchise Name` IN (SELECT `Franchise Name` FROM (SELECT `Franchise Name`, MEASURE(`Store Count`) AS n FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) WHERE n > 1)
+    GROUP BY ALL ORDER BY `Franchise Name`, `Franchise ID`
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Store Count
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Name
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise ID
+- id: b-033
+  question: Does the average selling price ever vary by product?
+  expected_sql: |-
+    SELECT `Product`, MEASURE(`Average Unit Price`) AS average_unit_price
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Product`
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Unit Price
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-034
+  question: What was the payment mix by transactions in each country?
+  expected_sql: |-
+    SELECT `Franchise Country`, `Payment Method`, MEASURE(`Payment Method Mix (Transactions)`) AS payment_method_mix_transactions
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL ORDER BY `Franchise Country`, `Payment Method`
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Transactions)
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+- id: b-035
+  question: How many franchises are in the network?
+  expected_sql: |-
+    SELECT MEASURE(`Franchise Count`) AS franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - tile:kpi_bakehouse_retail_sales_supplier_coverage
+- id: b-036
+  question: How many distinct ingredient suppliers do we work with?
+  expected_sql: |-
+    SELECT MEASURE(`Supplier Count`) AS supplier_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+- id: b-037
+  question: How many franchises have a matching supplier on file?
+  expected_sql: |-
+    SELECT MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - kpi:supplier_coverage
+- id: b-038
+  question: On average how many franchises does each supplier serve?
+  expected_sql: |-
+    SELECT MEASURE(`Supplier Coverage`) AS supplier_coverage
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - kpi:supplier_coverage
+- id: b-039
+  question: How many approved vendors do we have?
+  expected_sql: |-
+    SELECT MEASURE(`Approved Supplier Count`) AS approved_supplier_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Count
+  - kpi:approved_supplier_share
+- id: b-040
+  question: What is the supplier approval rate?
+  expected_sql: |-
+    SELECT MEASURE(`Approved Supplier Share`) AS approved_supplier_share
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
+  - kpi:approved_supplier_share
+- id: b-041
+  question: What fraction of franchises reference a supplier that actually exists in our supplier list?
+  expected_sql: |-
+    SELECT MEASURE(`Supplier Record Match Rate`) AS supplier_record_match_rate
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate
+- id: b-042
+  question: How many franchises do we have per country?
+  expected_sql: |-
+    SELECT `Franchise Country`, MEASURE(`Franchise Count`) AS franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    GROUP BY ALL ORDER BY franchise_count DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+- id: b-043
+  question: Break down the franchise count by store size.
+  expected_sql: |-
+    SELECT `Franchise Size`, MEASURE(`Franchise Count`) AS franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    GROUP BY ALL ORDER BY `Franchise Size`
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Size
+- id: b-044
+  question: How many franchises does each vendor supply?
+  expected_sql: |-
+    SELECT `Supplier Name`, MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier Name` IS NOT NULL
+    GROUP BY ALL ORDER BY supplied_franchise_count DESC
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name
+- id: b-045
+  question: Which ingredients are sourced, and from how many suppliers each?
+  expected_sql: |-
+    SELECT `Supplier Ingredient`, MEASURE(`Supplier Count`) AS supplier_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier Ingredient` IS NOT NULL
+    GROUP BY ALL ORDER BY supplier_count DESC, `Supplier Ingredient`
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Ingredient
+- id: b-046
+  question: How many suppliers are on each continent?
+  expected_sql: |-
+    SELECT `Supplier Continent`, MEASURE(`Supplier Count`) AS supplier_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier Continent` IS NOT NULL
+    GROUP BY ALL ORDER BY supplier_count DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent
+- id: b-047
+  question: What is supplier reach by supplier size category?
+  expected_sql: |-
+    SELECT `Supplier Size`, MEASURE(`Supplier Coverage`) AS supplier_coverage
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier Size` IS NOT NULL
+    GROUP BY ALL ORDER BY `Supplier Size`
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size
+- id: b-048
+  question: How many franchises have no supplier record versus one?
+  expected_sql: |-
+    SELECT `Has Supplier Record`, MEASURE(`Franchise Count`) AS franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    GROUP BY ALL ORDER BY `Has Supplier Record`
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record
+- id: b-049
+  question: List the franchises whose supplier id is missing from the supplier table.
+  expected_sql: |-
+    SELECT `Franchise ID`, `Franchise Name`
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Has Supplier Record` = 'No'
+    GROUP BY ALL ORDER BY `Franchise ID`
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Name
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record
+- id: b-050
+  question: What is the supplier record match rate by country?
+  expected_sql: |-
+    SELECT `Franchise Country`, MEASURE(`Supplier Record Match Rate`) AS supplier_record_match_rate
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    GROUP BY ALL ORDER BY supplier_record_match_rate
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+- id: b-051
+  question: How many US franchises have a supplier on file?
+  expected_sql: |-
+    SELECT MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Franchise Country` = 'US'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+- id: b-052
+  question: How many franchises are supplied from Europe?
+  expected_sql: |-
+    SELECT MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier Continent` = 'Europe'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent
+- id: b-053
+  question: What's the approved supplier share for large suppliers?
+  expected_sql: |-
+    SELECT MEASURE(`Approved Supplier Share`) AS approved_supplier_share
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier Size` = 'L'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size
+- id: b-054
+  question: What is franchises-per-supplier for franchises that have no supplier record?
+  expected_sql: |-
+    SELECT MEASURE(`Supplier Coverage`) AS supplier_coverage, MEASURE(`Franchise Count`) AS franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Has Supplier Record` = 'No'
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record

@@ -4,6 +4,9 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-19 | [W6-10c Benchmark Questions: Cross-View](2026-12-19_w6-10c-cross-view-followup-benchmark.md) | Wave 6, session 10c, mode edit, status pass (run 557758343291315): 54 cross-view questions, 8 follow-up chains (24 turns), routing skipped (no router); 78/78 expected_sql SUCCEEDED |
+| 2026-12-19 | [W6-10b Benchmark Questions: View Group B](2026-12-19_w6-10b-benchmark-group-b.md) | Wave 6, session 10b, mode edit, status pass (run 557758343291315): 54 questions for sales + supplier_coverage, 2 KPI tiles tagged; 54/54 expected_sql SUCCEEDED |
+| 2026-12-19 | [W6-10a Benchmark Questions: View Group A](2026-12-19_w6-10a-benchmark-group-a.md) | Wave 6, session 10a, mode edit, status pass (run 557758343291315): 26 questions for customer_activity, 1 KPI tile tagged; 26/26 expected_sql SUCCEEDED |
 | 2026-12-19 | [W5-09 Genie Agent Deployment & Probe](2026-12-19_w5-09-agent-deployment-run-557758343291315.md) | Wave 5, session 09, mode edit, status pass (run 557758343291315): one dev deploy 17:50Z, space 01f1fbd4a723131597ab3ba313b0fddd, dashboard 01f1fbd4a70d1adb8d3b06c3c698f213; agent probe SUCCEEDED, dashboard probe 6/6 |
 | 2026-12-19 | [W5-09 Genie Agent Deployment & Probe](2026-12-19_w5-09-agent-deployment.md) | Wave 5, session 09, mode edit, status blocked (run 872999132933741): not deployed; ontology-genie-agents resources/dashboards.yml has no bakehouse_retail_sales entry and databricks.yml lacks the **/*.lvdash.json sync exclude |
 | 2026-12-19 | [W4b-08c Sub-agent Router Curation](2026-12-19_w4b-08c-router-curation.md) | Wave 4b, session 08c, mode edit, status pass (run 872999132933741): skip path, subagents_mode off and 1 agent, no router file; both bundles validate |
