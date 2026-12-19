@@ -4,6 +4,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-19 | [W4b-08c Sub-agent Router Curation](2026-12-19_w4b-08c-router-curation.md) | Wave 4b, session 08c, mode edit, status pass (run 872999132933741): skip path, subagents_mode off and 1 agent, no router file; both bundles validate |
 | 2026-12-19 | [W4-08b Companion Dashboard Curation (SDK 0.2.1)](2026-12-19_w4-08b-companion-dashboard-sdk-0.2.1.md) | Wave 4, session 08b, mode edit, status pass (run 872999132933741): tokenized bakehouse_retail_sales.lvdash.json, 6 datasets, validate 0 errors, EXPLAIN 6/6 |
 | 2026-12-19 | [W4-08 Genie Agent Curation (SDK 0.2.1)](2026-12-19_w4-08-agent-curation-sdk-0.2.1.md) | Wave 4, session 08, mode edit, status pass (run 872999132933741): SDK 0.2.1 regeneration byte-identical, no file changes, both bundles validate |
 | 2026-12-19 | [W4-07b UC Wikis](2026-12-19_w4-07b-uc-wikis.md) | Wave 4, session 07b, mode edit, status pass (run 872999132933741): wikis off re-validated |
