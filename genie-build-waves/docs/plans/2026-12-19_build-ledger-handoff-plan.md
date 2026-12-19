@@ -112,6 +112,22 @@ Each phase is one commit with tests; the framework suite must pass on a clean co
 * Base the branch on `main` after the current consumer build branch (which carries batch A) is merged. If work starts earlier, base it on that branch's head and open the pull request only after that branch merges.
 * Phases 1 and 4 have no effect on running builds (new module, skill text that reaches builds only after a setup run) and can start any time in the separate folder.
 
+## Replay results (2026-12-19, validation step 1)
+
+The D3 rules were run read-only (scratch Python, output in `/tmp` only) against a consumer build's status root (6 run folders, 20 runnable waves, 30 archived) and the build job's run list (17 runs, 6 of them in this build).
+
+* **Verdict:** `BUILD_INCOMPLETE: waves 2-18, 2-19 not passed (never run)`; waves 2-0 to 2-17 latest `pass`. Matches the owner's and monitor's state.
+* **Waves per run:** each of the five waves that needed a second run (2-0, 2-4, 2-12, 2-15, 2-17) shows history `fail, pass` across two runs, with the passing run and commit. Matches the gate files read by hand.
+* **Budget:** 5 fresh runs + 4 repairs = 9. A hand count in a hand-off brief the same day said 8, and the monitor's own count earlier in the build skipped the owner's first fresh run. This is the error D3 and O2 remove.
+* **No unreadable files, no stale waves, no framework requests** (expected: the request type does not exist yet).
+
+Amendments found by the replay (fold into the phases):
+
+1. **A repair can skip `build_verdict`.** The last repair re-ran a wave through `w<w>_gate_check` but not `build_verdict`, so the run kept its original FAILED verdict (and `build_verdict.json` its old message) although the wave's gate now passes. A ledger written only by `build_verdict` would be stale after such a repair. Change: `w<w>_gate_check` also rewrites the ledger (as P5 first proposed), and the ledger records `generated_by_task`. The monitor treats a gate result newer than the ledger as "stale ledger", and the repair guide says to include `build_verdict` in every repair (phase 3, phase 5).
+2. **String requests.** Two session status files hold `requests` entries that are plain strings, not objects. The ledger keeps them as `{to: "owner", change: <string>}` and adds a ledger problem; the runner and integrator skills should say requests are always objects (phase 1, phase 4).
+3. **A pass without a commit.** One wave passed with `commit_sha: ""` (nothing to commit). The ledger stores `null` and does not treat it as a failure (phase 1 test).
+4. **mtime ordering was right here** because repairs rewrite gate files in place; `checked_at` (O3) is still needed for copied or restored folders.
+
 ## Out of scope
 
 * Item 7 / P1 (repairs re-run blocked sessions): separate plan; the ledger simply reflects whatever runs happen.
