@@ -33,11 +33,14 @@ include:
 # always installed where deploys run (see docs/distribution/README.md). build/ and
 # dist/ are removed first: setuptools reuses a stale build/lib (workspace file
 # timestamps), which shipped old module copies in the first 0.1.1 build.
+# SOURCE_DATE_EPOCH (1980-01-01, the earliest zip date) fixes the zip entry
+# timestamps, so rebuilding the same source gives a byte-identical wheel and the
+# sdk_release "a published version is never changed" check accepts a redeploy.
 artifacts:
   sdk_wheel:
     type: whl
     path: .
-    build: rm -rf build dist && python -m pip wheel --no-deps --no-build-isolation -w dist .
+    build: rm -rf build dist && SOURCE_DATE_EPOCH=315532800 python -m pip wheel --no-deps --no-build-isolation -w dist .
 
 # Sync only the bundle's own files (the SDK package, its metadata and the
 # sdk_smoke notebook). The built wheel is uploaded as an artifact; dist/ and

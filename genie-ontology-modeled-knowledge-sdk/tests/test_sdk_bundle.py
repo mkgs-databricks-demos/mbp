@@ -56,6 +56,8 @@ def test_wheel_artifact(bundle):
     art = bundle["artifacts"]["sdk_wheel"]
     assert art["type"] == "whl" and art["path"] == "."
     assert "wheel" in art["build"] and "dynamic_version" not in art
+    # Reproducible build: a redeploy of an unchanged version must give the same bytes (sdk_release check).
+    assert "SOURCE_DATE_EPOCH=315532800 " in art["build"]
 
 
 def test_artifact_path_is_sdk_volume(bundle):
