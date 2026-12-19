@@ -4,6 +4,10 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-19 | [W4-08b Companion Dashboard Curation (SDK 0.2.1)](2026-12-19_w4-08b-companion-dashboard-sdk-0.2.1.md) | Wave 4, session 08b, mode edit, status pass (run 872999132933741): tokenized bakehouse_retail_sales.lvdash.json, 6 datasets, validate 0 errors, EXPLAIN 6/6 |
+| 2026-12-19 | [W4-08 Genie Agent Curation (SDK 0.2.1)](2026-12-19_w4-08-agent-curation-sdk-0.2.1.md) | Wave 4, session 08, mode edit, status pass (run 872999132933741): SDK 0.2.1 regeneration byte-identical, no file changes, both bundles validate |
+| 2026-12-19 | [W4-07b UC Wikis](2026-12-19_w4-07b-uc-wikis.md) | Wave 4, session 07b, mode edit, status pass (run 872999132933741): wikis off re-validated |
+| 2026-12-19 | [W4-07 UC Pages Registration](2026-12-19_w4-07-uc-pages.md) | Wave 4, session 07, mode edit, status pass (run 872999132933741): SDK 0.2.1 upsert, 22 DRAFT pages unchanged, verified via GET |
 | 2026-12-19 | [Owner: SDK 0.2.1 for Run 1](2026-12-19_owner-sdk-0.2.1.md) | Owner fix after run 776400573968368 stopped at wave 4: SDK 0.2.1 fixes the 08b dashboard defects; project SDK pins and rendered plan versions moved to 0.2.1; run 1 continues with a fresh run from `w4_sync` |
 | 2026-12-19 | [W4-08b Companion Dashboard Curation](2026-12-19_w4-08b-companion-dashboard.md) | Wave 4, session 08b, mode edit, status blocked (run 776400573968368): SDK 0.2.0 dashboard output rejected (2 widget names over 63 chars, counter widgets lack spec.data.queryName); no dashboard file written, owner SDK fix needed |
 | 2026-12-19 | [W4-08 Genie Agent Curation](2026-12-19_w4-08-agent-curation.md) | Wave 4, session 08, mode edit, status pass (run 776400573968368): 1 tokenized agent over 3 registered views, genie_agents.yml entry, domain_manifest.yml, both bundles validate |

@@ -1,0 +1,594 @@
+{
+  "datasets": [
+    {
+      "name": "ds_bakehouse_retail_sales_customer_activity",
+      "displayName": "mv_bakehouse_retail_sales_customer_activity",
+      "queryLines": [
+        "SELECT `Franchise ID` AS franchise_id, MEASURE(`Active Customers`) AS active_customers, MEASURE(`Customer Transaction Count`) AS customer_transaction_count, MEASURE(`Customer Revenue`) AS customer_revenue, MEASURE(`Revenue per Customer`) AS revenue_per_customer\n",
+        "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_bakehouse_retail_sales_sales",
+      "displayName": "mv_bakehouse_retail_sales_sales",
+      "queryLines": [
+        "SELECT `Franchise ID` AS franchise_id, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue, MEASURE(`Transaction Count`) AS transaction_count, MEASURE(`Units Sold`) AS units_sold, MEASURE(`Average Transaction Value`) AS average_transaction_value\n",
+        "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_bakehouse_retail_sales_supplier_coverage",
+      "displayName": "mv_bakehouse_retail_sales_supplier_coverage",
+      "queryLines": [
+        "SELECT `Franchise ID` AS franchise_id, MEASURE(`Franchise Count`) AS franchise_count, MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count, MEASURE(`Supplier Count`) AS supplier_count, MEASURE(`Supplier Coverage`) AS supplier_coverage\n",
+        "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_bakehouse_retail_sales_customer_activity_kpi",
+      "displayName": "mv_bakehouse_retail_sales_customer_activity (Active Customers)",
+      "queryLines": [
+        "SELECT MEASURE(`Active Customers`) AS active_customers\n",
+        "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+      ]
+    },
+    {
+      "name": "ds_bakehouse_retail_sales_sales_kpi",
+      "displayName": "mv_bakehouse_retail_sales_sales (Gross Sales Revenue)",
+      "queryLines": [
+        "SELECT MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\n",
+        "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+      ]
+    },
+    {
+      "name": "ds_bakehouse_retail_sales_supplier_coverage_kpi",
+      "displayName": "mv_bakehouse_retail_sales_supplier_coverage (Franchise Count)",
+      "queryLines": [
+        "SELECT MEASURE(`Franchise Count`) AS franchise_count\n",
+        "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+      ]
+    }
+  ],
+  "relationshipGraphs": [
+    {
+      "sources": [
+        {
+          "name": "mv_bakehouse_retail_sales_customer_activity",
+          "datasetName": "ds_bakehouse_retail_sales_customer_activity"
+        },
+        {
+          "name": "mv_bakehouse_retail_sales_sales",
+          "datasetName": "ds_bakehouse_retail_sales_sales"
+        },
+        {
+          "name": "mv_bakehouse_retail_sales_supplier_coverage",
+          "datasetName": "ds_bakehouse_retail_sales_supplier_coverage"
+        }
+      ],
+      "relationships": [
+        {
+          "name": "customer_activity_to_supplier_coverage_by_franchise",
+          "from": "mv_bakehouse_retail_sales_customer_activity",
+          "to": "mv_bakehouse_retail_sales_supplier_coverage",
+          "on": "`mv_bakehouse_retail_sales_customer_activity`.`franchise_id` = `mv_bakehouse_retail_sales_supplier_coverage`.`franchise_id`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        },
+        {
+          "name": "sales_to_supplier_coverage_by_franchise",
+          "from": "mv_bakehouse_retail_sales_sales",
+          "to": "mv_bakehouse_retail_sales_supplier_coverage",
+          "on": "`mv_bakehouse_retail_sales_sales`.`franchise_id` = `mv_bakehouse_retail_sales_supplier_coverage`.`franchise_id`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "kpi_overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "kpi_bakehouse_retail_sales_customer_activity",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_customer_activity_kpi",
+                  "fields": [
+                    {
+                      "name": "active_customers",
+                      "expression": "`active_customers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Active Customers",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "active_customers",
+                  "displayName": "Active Customers"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_bakehouse_retail_sales_sales",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_sales_kpi",
+                  "fields": [
+                    {
+                      "name": "gross_sales_revenue",
+                      "expression": "`gross_sales_revenue`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Gross Sales Revenue",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "gross_sales_revenue",
+                  "displayName": "Gross Sales Revenue"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 0,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_bakehouse_retail_sales_supplier_coverage",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_supplier_coverage_kpi",
+                  "fields": [
+                    {
+                      "name": "franchise_count",
+                      "expression": "`franchise_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Franchise Count",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "franchise_count",
+                  "displayName": "Franchise Count"
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 2,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "customer",
+      "displayName": "Customer",
+      "layout": [
+        {
+          "widget": {
+            "name": "ds_bakehouse_retail_sales_customer_activity_active_customers",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_customer_activity",
+                  "fields": [
+                    {
+                      "name": "franchise_id",
+                      "expression": "`franchise_id`"
+                    },
+                    {
+                      "name": "sum(active_customers)",
+                      "expression": "SUM(`active_customers`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Active Customers by Franchise ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "franchise_id",
+                  "displayName": "Franchise ID",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(active_customers)",
+                  "displayName": "Active Customers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_bakehouse_retail_sales_customer_activity_customer_t_7fd5dd70",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_customer_activity",
+                  "fields": [
+                    {
+                      "name": "franchise_id",
+                      "expression": "`franchise_id`"
+                    },
+                    {
+                      "name": "sum(customer_transaction_count)",
+                      "expression": "SUM(`customer_transaction_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Customer Transaction Count by Franchise ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "franchise_id",
+                  "displayName": "Franchise ID",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(customer_transaction_count)",
+                  "displayName": "Customer Transaction Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "sales",
+      "displayName": "Sales",
+      "layout": [
+        {
+          "widget": {
+            "name": "ds_bakehouse_retail_sales_sales_gross_sales_revenue",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_sales",
+                  "fields": [
+                    {
+                      "name": "franchise_id",
+                      "expression": "`franchise_id`"
+                    },
+                    {
+                      "name": "sum(gross_sales_revenue)",
+                      "expression": "SUM(`gross_sales_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Gross Sales Revenue by Franchise ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "franchise_id",
+                  "displayName": "Franchise ID",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(gross_sales_revenue)",
+                  "displayName": "Gross Sales Revenue",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_bakehouse_retail_sales_sales_transaction_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_sales",
+                  "fields": [
+                    {
+                      "name": "franchise_id",
+                      "expression": "`franchise_id`"
+                    },
+                    {
+                      "name": "sum(transaction_count)",
+                      "expression": "SUM(`transaction_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Transaction Count by Franchise ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "franchise_id",
+                  "displayName": "Franchise ID",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(transaction_count)",
+                  "displayName": "Transaction Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "supply",
+      "displayName": "Supply",
+      "layout": [
+        {
+          "widget": {
+            "name": "ds_bakehouse_retail_sales_supplier_coverage_franchise_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_supplier_coverage",
+                  "fields": [
+                    {
+                      "name": "franchise_id",
+                      "expression": "`franchise_id`"
+                    },
+                    {
+                      "name": "sum(franchise_count)",
+                      "expression": "SUM(`franchise_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Franchise Count by Franchise ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "franchise_id",
+                  "displayName": "Franchise ID",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(franchise_count)",
+                  "displayName": "Franchise Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ds_bakehouse_retail_sales_supplier_coverage_supplied_f_65190c0a",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_bakehouse_retail_sales_supplier_coverage",
+                  "fields": [
+                    {
+                      "name": "franchise_id",
+                      "expression": "`franchise_id`"
+                    },
+                    {
+                      "name": "sum(supplied_franchise_count)",
+                      "expression": "SUM(`supplied_franchise_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Supplied Franchise Count by Franchise ID",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "franchise_id",
+                  "displayName": "Franchise ID",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(supplied_franchise_count)",
+                  "displayName": "Supplied Franchise Count",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 **wikis off**
 
-Session 07b, wave 4, build run 776400573968368.
+Session 07b, wave 4, build run 776400573968368; re-validated in build run 872999132933741 (inputs unchanged: requested `off`, effective `off`).
 
 ## Mode resolution
 
