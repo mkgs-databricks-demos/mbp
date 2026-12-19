@@ -4,45 +4,54 @@
 **Date:** 2026-11-15 (items first reported 2026-10-31 by a consumer project's fourth build; see `docs/sessions/2026-11-15_framework-backlog.md` for the source)
 **Scope:** framework changes found by running real builds. Each item is independent; pick and order them.
 
-State on `main` is as of the date above.
+The **State** column is the state of the branch that holds this file, as of its last update (2026-12-19). Items 1-13 and P1-P8 were written on `main`. Items 14-32 and the 2026-12-19 batch A changes were made on a consumer build branch while that build was paused, and reach `main` with that branch's pull request; until then `main` still shows items 13, 14, 15, 19, 20, 21, 23, 24, 27, 28, 29 and 30 as open. Session summary: `docs/sessions/2026-12-19_backlog-batch-a.md`.
 
 ## Summary
 
-| # | Item | State on `main` | Proposed | Before a new level 4 project? |
+| # | Item | State | Decision | Before a new level 4 project? |
 |---|---|---|---|---|
 | 1 | Freshness is measured from the run start | Planner rule done 2026-11-15; gate change open | Adopt | Done (planner) |
 | 2 | Tracked gate waivers and gate preconditions | Planner guidance done 2026-11-15; `waivers` block open | Adopt (planner guidance now, `waivers` block later) | Done (planner) |
 | 3 | Owner-interactive steps | Planner list done 2026-11-15; `owner_steps` field open | Adopt (planner list now, `owner_steps` field later) | Done (planner) |
-| 4 | Sessions cannot edit dashboard objects | Open | Adopt (planner guidance) | Only if the project has dashboards |
+| 4 | Sessions cannot edit dashboard objects | Open (evidence added 2026-12-18) | Proposed: adopt (planner guidance) | Only if the project has dashboards |
 | 5 | One request schema and routing to later sessions | Schema and grouping done 2026-11-15; warn/fail option open | Adopt | Done (schema) |
-| 6 | Non-standard session status values | Partly | Adopt (small) | Optional |
+| 6 | Non-standard session status values | Runner skill lists the allowed values 2026-12-19; integrator hint open | Adopt (confirmed 2026-12-19) | Done (runner) |
 | 7 | Failed or blocked sessions end SUCCESS | Documented; design note; monitor handles it with fresh runs (2026-11-25) | **Adopt** (raised 2026-11-25 after a consumer build: biggest remaining monitor-autonomy gap). Amended 2026-12-15 by [P1](2026-12-13_build-efficiency-proposals.md#p1-blocked-on-an-unowned-file-must-be-re-runnable-by-a-repair): `blocked_on: unowned_path` must also fail the iteration; interim skip-passed fresh-run mode | No, but next framework build |
-| 8 | Error patterns that match the redaction placeholder | Open | Adopt (planner note) | Only if telemetry gates are used |
+| 8 | Error patterns that match the redaction placeholder | Open | Proposed: adopt (planner note) | Only if telemetry gates are used |
 | 9 | Tooling versions (CLI, Node) | Partly | Defer | Only for JS projects |
-| 10 | Owner decisions recorded in Git (added 2026-11-25) | Open | Adopt (design) | No |
-| 11 | Machine-checked wave preconditions (added 2026-11-25) | Open | Adopt (design) | No |
-| 12 | No build-level verdict across runs (added 2026-11-25) | Open | Adopt; build together with [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
-| 13 | Repair guide still says a repair reruns a failed session (added 2026-11-25) | Open | Adopt (small, docs) | Yes: it contradicts the monitor skill |
-| 14 | A fresh run discards finished, freshness-checked evidence (added 2026-12-18) | Open | Adopt (monitor rule now; gate `fresh_since` with item 1) | Yes: the monitor rule |
-| 15 | Long external work outlives a session (added 2026-12-18) | Open | Adopt (runner and planner rules now; poll task later) | Only if the project runs long evals or jobs |
-| 16 | Tests that list registered items block the session that adds one (added 2026-12-18) | Open | Adopt (extends P2) | No |
-| 17 | Owner commits during a run race the integrator (added 2026-12-18) | Open | Adopt (design) | No |
-| 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Adopt (warning) | No |
-| 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Open | Adopt (planner rules) | Yes (planner docs, small) |
-| 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Open | Adopt (extends P4) | Yes (small) |
-| 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Open | Adopt (planner and runner rules now; prior-status input with P1) | Yes, if sessions publish or release |
-| 22 | SDK and library build practices (added 2026-12-19) | Planner section drafted ("SDK and library builds"); validator and gate support open | Adopt (planner section now; `release` manifest block and checks later) | Yes, for any project that ships a versioned package (planner section only) |
-| 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Open | Adopt (runner and planner docs) | Yes (small) |
-| 24 | Self-checks that read a parallel session's files see mid-edit snapshots (added 2026-12-19) | Open | Adopt (planner rule; validator warning later) | No |
-| 25 | No reference for known platform limits (added 2026-12-19) | Open | Adopt (reference file and planner step) | No |
-| 26 | Build lessons reach the framework only by hand (added 2026-12-19) | Open | Adopt (planner rule and request routing) | No |
-| 27 | Plan text and authorizations are checked in one direction only (added 2026-12-19) | Open | Adopt (setup warning) | No |
-| 28 | Monitor test edits that change what a test asserts (added 2026-12-19) | Open | Adopt (monitor skill rule) | Yes (small) |
-| 29 | Monitor commits carry the owner's identity (added 2026-12-19) | Open | Adopt (required trailer and start check) | Yes (small) |
-| 30 | Escalation channel not checked at start (added 2026-12-19) | Open | Adopt (start check and reminder) | Yes (small) |
-| 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Adopt (with P5 and item 26) | No |
-| 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Defer: shadow mode first, after the prerequisites below | No |
+| 10 | Owner decisions recorded in Git (added 2026-11-25) | Open | Proposed: adopt (design; absorbs item 2's `waivers`) | No |
+| 11 | Machine-checked wave preconditions (added 2026-11-25) | Open | Proposed: adopt (design; with item 22's `requires_release`) | No |
+| 12 | No build-level verdict across runs (added 2026-11-25) | Open | Proposed: adopt; build together with item 31 and [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
+| 13 | Repair guide still says a repair reruns a failed session (added 2026-11-25) | Done 2026-12-19 (repair guide rows split) | Adopt (confirmed 2026-12-19) | Done |
+| 14 | A fresh run discards finished, freshness-checked evidence (added 2026-12-18) | Monitor rule and repair guide done 2026-12-19 (keep-the-run path untested); gate `fresh_since` open | Adopt (confirmed 2026-12-19; gate part with item 1) | Done (monitor rule); test the path on a scratch instance |
+| 15 | Long external work outlives a session (added 2026-12-18) | Runner and planner rules done 2026-12-19 (`progress.wait_id`); poll task open | Adopt (confirmed 2026-12-19; poll task deferred) | Done (rules) |
+| 16 | Tests that list registered items block the session that adds one (added 2026-12-18) | Open (planner SDK section has the rule) | Proposed: adopt (extends P2) | No |
+| 17 | Owner commits during a run race the integrator (added 2026-12-18) | Open | Proposed: adopt (design) | No |
+| 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Proposed: adopt (warning) | No |
+| 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Done 2026-12-19 (planner gate rules) | Adopt (confirmed 2026-12-19) | Done |
+| 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Monitor start report done 2026-12-19; exact scopes and grants open (cause unconfirmed) | Adopt (confirmed 2026-12-19) | Done (report) |
+| 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Runner and planner rules done 2026-12-19; `prior_status` input open | Adopt (confirmed 2026-12-19; input with P1) | Done (rules) |
+| 22 | SDK and library build practices (added 2026-12-19) | Planner section done ("SDK and library builds"); `release` block and gate helpers open | Proposed: adopt (`release` block and checks later) | Done (planner section) |
+| 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Done 2026-12-19 (runner "Which rule wins", planner rule) | Adopt (confirmed 2026-12-19) | Done |
+| 24 | Self-checks that read a parallel session's files see mid-edit snapshots (added 2026-12-19) | Planner rule done 2026-12-19; validator warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
+| 25 | No reference for known platform limits (added 2026-12-19) | Open | Proposed: adopt (reference file and planner step) | No |
+| 26 | Build lessons reach the framework only by hand (added 2026-12-19) | Open | Proposed: adopt (planner rule and request routing; with item 31) | No |
+| 27 | Plan text and authorizations are checked in one direction only (added 2026-12-19) | Planner rule done 2026-12-19; setup warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
+| 28 | Monitor test edits that change what a test asserts (added 2026-12-19) | Done 2026-12-19 (monitor section 6 test-edit classes, section 7 listing) | Adopt (confirmed 2026-12-19) | Done |
+| 29 | Monitor commits carry the owner's identity (added 2026-12-19) | Monitor trailers and start check done 2026-12-19; integrator listing open | Adopt (confirmed 2026-12-19) | Done (monitor) |
+| 30 | Escalation channel not checked at start (added 2026-12-19) | Done 2026-12-19 (start report, test post, poll reminder) | Adopt (confirmed 2026-12-19) | Done |
+| 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Proposed: adopt (with P5, items 12 and 26) | No |
+| 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Proposed: defer (shadow mode first, after the prerequisites below) | No |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
+
+Items that should be built together (each section also says so):
+
+* **2 and 10:** item 10's owner decisions file absorbs item 2's `waivers` block.
+* **7 / P1, 13, 14 and 21:** once a repair re-runs blocked sessions (7 / P1), item 13's first row and item 14's keep-the-run path become a plain repair, and item 21's `prior_status` input rides on P1's interim mode.
+* **12, P5 and 31:** one build ledger and monitor hand-off file (results, repair and fresh-run budget, uncommitted files, lessons).
+* **16 and P2:** registry and pin tests extend P2's unowned-test warning (`shared_test_paths`).
+* **11 and 22:** `requires_release` is one kind of machine-checked wave precondition.
+* **26 and 31:** framework-tagged requests and monitor lessons use the same `to: "framework"` route.
 
 ## 1. Freshness is measured from the run start
 
@@ -63,6 +72,8 @@ Proposed:
 
 * **Now (planner):** write the precondition into the gate line ("if X, then Y; otherwise evidence Z") and a fallback evidence path in the plan. Never gate on a job with no known-good run.
 * **Later:** a manifest `waivers` block (`wave`, `gate_line` or target, `waived_by`, `reason`, `request_id`, `expires`) that the gate applies and reports as `waived`, not `pass`, in the gate file and the build verdict.
+
+Related: item 10 folds this `waivers` block into owner decisions recorded in Git; build them together.
 
 ## 3. Owner-interactive steps
 
@@ -95,6 +106,8 @@ Proposed:
 Sessions sometimes write `done` or `completed`. Only `pass`, `fail`, `blocked` and `error` are final (`session_outcome` in `session_status.py`); anything else counts as incomplete, so a continuation pass re-runs the session, and if it is still not final the gate reports it as `error`. That is safe but costs a session run.
 
 Proposed: the runner skill states the allowed values explicitly next to its status example; optionally the integrator names the fix ("use `pass`") when it sees `done` or `completed`.
+
+Done 2026-12-19 (runner skill, step 7): the allowed values are listed (`pass`, `fail`, `blocked`, `error`, and `in_progress` as the only non-final value), with when to use `blocked` versus `fail`. Still open: the integrator naming the fix when it sees another value.
 
 ## 7. Failed or blocked sessions end SUCCESS
 
@@ -144,6 +157,8 @@ Proposed:
 * The monitor's decision table gets a row: a failed precondition is an owner step (escalate with the hint), or, when the owner then fixes it, a repair from `w<w>_preconditions` (no session ran, so a repair is enough).
 * Values that must not be committed (catalog names, schema names) are read from the files the check names, so manifests stay workspace-neutral.
 
+Related: item 22's `requires_release` is one more check kind for this list; build them together.
+
 ## 12. No build-level verdict across runs
 
 `build_verdict` judges only the waves in its own run. A build that needs a fresh run reports, at the end, something like `BUILD_PASSED: 3 wave gate(s) passed (8 disabled wave(s) skipped: 0-0 ... 0-7)`: it is true for that run, but nothing states that the build as a whole passed, or which run passed which wave. In a 2026-11-25 consumer build the 11 waves passed across three runs and one repair, and the monitor had to assemble the build-level answer from each run's gate files by hand.
@@ -158,6 +173,8 @@ Proposed:
 
 Evidence (2026-12-18, consumer build 2): the build had five runs by wave 2-15. The monitor skill treats `max_repairs` as a total, but each fresh run starts with an empty repair history in the job, so the remaining budget lived only in the monitor's chat and the owner's messages, and was stated per run more than once. Proposed addition: the ledger (with P5) counts repairs **and** fresh runs per build, and the monitor reads its remaining budget from it.
 
+Related: P5 (monitor hand-off file) and item 31 (monitor lessons) use the same ledger; build them as one file.
+
 ## 13. Repair guide still says a repair reruns a failed session
 
 `docs/prompts/repair-failed-wave.md`, "Which tasks to rerun", row "A session (code, plan, or manifest fixed)", says to repair with `rerun_tasks` `w<w>_sessions`, `w<w>_integrate`, `w<w>_gate`. A session's `for_each` iteration ends SUCCESS even when its status is `blocked` or `fail` (item 7), and a repair keeps SUCCESS iterations, so that repair reruns no session: the integrator and gate re-read the same status and the wave fails again, using a repair. The monitor skill (section 5 note, section 8 step 4, section 4 owner-fix row) already says to start a fresh run from `w<w>_sync` instead; following the repair guide, an owner gave exactly this instruction in a 2026-11-25 consumer build and the monitor had to stop and ask.
@@ -168,6 +185,8 @@ Proposed (docs only; adopt now, before item 7 changes the behavior):
 * Add the owner-decision case: a status file set to `pass` by the owner (no session needs to run again) -> repair from `w<w>_integrate`.
 * Point to the monitor skill's "Goal over mechanism" rule so owners describe the outcome they want.
 * When item 7 ships (failed iterations fail), switch the first row back to a plain repair and update the monitor skill in the same change.
+
+Done 2026-12-19: `docs/prompts/repair-failed-wave.md` "Which tasks to rerun" now has three rows for sessions (`fail` / `blocked` -> fresh run from `w<w>_sync`; `error` or a failed iteration -> repair from `w<w>_sessions`; owner set the status to `pass` -> repair from `w<w>_integrate`), explains why, and points to "Goal over mechanism". Switch the first row back when item 7 ships.
 
 ## 14. A fresh run discards finished, freshness-checked evidence
 
@@ -181,6 +200,8 @@ Proposed:
 
 Second instance (2026-12-18, same build, wave 2-17): a session published a release, then was blocked on unowned version pins. The monitor's fresh run re-ran the session, which rebuilt and re-released the same version; the release check refused the rebuild. See item 21.
 
+Done 2026-12-19 (the "now" part): monitor skill section 8 step 4 "Fresh evidence first" (escalate with the evidence and the keep-the-run option instead of starting the fresh run on its own) and the repair guide's "Keep the run when it holds fresh evidence". The keep-the-run path (status `in_progress`, repair from `w<w>_sync`) is still untested; try it on a scratch instance before relying on it. Still open: the gate's `fresh_since`.
+
 ## 15. Long external work outlives a session
 
 A session that starts long external work (a Genie evaluation of 251 questions at about one per minute, a long job run, a pipeline full refresh) can run out of session time while the work is still running. In the 2026-12-18 build the session wrote `blocked`, and its `progress.next` said "poll the same eval run, then score". `blocked` is in `FINAL_STATUSES` (`session_status.py`), and the continuation pass (`find_incomplete_sessions`) resumes only non-final statuses, so the resume plan the session wrote was never used.
@@ -193,6 +214,8 @@ Proposed:
 
 Confirmed (2026-12-18): in the next run the same session, at its budget, wrote `in_progress` with `progress.next` naming the eval run. `w<w>_continue` resumed it, polled the eval to `DONE`, scored it, and the wave passed. The runner rule needs no job change; only the runner skill text is missing.
 
+Done 2026-12-19 (the "now" part): runner skill "All modes: waiting on external work" (write `in_progress` with the new optional `progress.wait_id` and `progress.next`; a resumed session polls the id first), and the planner rules "Estimate and split" and "Waiting is `in_progress`". `session_status.py` already treats `in_progress` as non-final, so no job change was needed. A session still `in_progress` after its last continuation pass is reported by the gate as stopped early, as before. Still open: the poll task.
+
 ## 16. Tests that list registered items block the session that adds one
 
 P2's warning (done) matches tests to owned source **by name**. It does not catch tests that list or count registered items, which was the most common blocker in the 2026-12-18 build: four sessions were blocked by such a test owned by another session. One added a seventh skill, but a skills-publish test expected six; one added two run-kit plans, but a test requires every plan to be referenced by a manifest a later session owns; and one added a config block, but an example-config test pinned the old file. Each cost a failed gate, an owner or monitor commit, and a repair or a new run.
@@ -204,6 +227,8 @@ Proposed:
 * Optional: P2's `shared_test_paths` covers registry tests by default, with the integrator reporting the edit.
 
 Fifth instance (2026-12-18): the release session bumped the package version, but two older version pins (a bundle template default and a config test) belonged to other sessions. The release passed every other check and was blocked; the monitor bumped the pins in a commit. A version pin is a registry-test case: `registry_tests` should accept `pins: <version source>` as well as `lists: <glob>`.
+
+Related: extends P2's name-based warning; P2's planned `shared_test_paths` would cover registry tests by default.
 
 ## 17. Owner commits during a run race the integrator
 
@@ -237,6 +262,8 @@ Proposed (planner skill and gate guidance):
 * "One row per X" also states the expected count or requires at least one X. A rate or ratio over zero items is reported as "not tested", never as a pass.
 * When a feature spans sessions, one session owns an end-to-end acceptance test on the example data, and its gate names that test.
 
+Done 2026-12-19: planner skill Step 3 gate rules "No checks that pass on nothing", "Registered state after registration" and "One end-to-end test per cross-session feature" (the same rules were already in the planner's SDK section; they now apply to every project).
+
 ## 20. Monitor cannot read its UC skill, silently
 
 In the 2026-12-15 consumer build the level-4 monitor could not read the monitor skill published to Unity Catalog, and it followed the repository copy instead. The run went on, but the owner could not tell which skill version the monitor was following, and the cause (the OAuth secret's scopes or the service principal's UC grants) is still unconfirmed.
@@ -245,6 +272,8 @@ Proposed (extends P4's start checks):
 
 * Section 0 of the monitor skill also reads the published skill (and its version or commit) at start, and reports in the first message which copy is in effect: `UC skill <name>@<version>`, or `repository copy at <commit>: UC read failed with <error>`.
 * The requirements doc lists the exact scopes and grants the monitor's principal needs to read UC skills, and the setup or credential check verifies them.
+
+Done 2026-12-19 (first bullet): monitor skill section 0 step 6 reports which copy is in effect (UC skill matching or differing from the repository at a commit, or the repository copy with the exact UC read error). Still open (second bullet): the exact scopes and grants, because the cause in the 2026-12-15 build (OAuth secret scopes or UC grants) is still unconfirmed.
 
 ## 21. Re-runs repeat one-time side effects
 
@@ -255,6 +284,8 @@ Proposed:
 * **Runner skill (now):** before any side effect (publish, release, register, deploy, start an eval), check whether the target already holds the result, and record each completed side effect in `progress.done` with its evidence (path, version, sha, run id).
 * **Planner skill (now):** plans for publish or release steps say how a repeat is detected ("already published with identical content") and require such guards to compare content, not bytes, unless the build is proven byte-reproducible (fixed `SOURCE_DATE_EPOCH`, pinned build backend).
 * **Job (with P1's interim mode):** a fresh run passes each re-running session the prior run's status file (`prior_status` input, for example from `skip_passed_from_run=<run_id>`), so `blocked` sessions resume from `progress.done` instead of from scratch, and passed sessions are skipped.
+
+Done 2026-12-19 (runner and planner parts): runner skill "All modes: one-time side effects" (check the target first, reuse instead of repeating, compare contents not bytes, record evidence in `progress.done`) and planner tip "One-time side effects are guarded". Still open: the `prior_status` input, with P1's interim mode.
 
 ## 22. SDK and library build practices
 
@@ -285,6 +316,8 @@ Proposed:
 * **Runner skill:** state the precedence. An owner authorization that names the exact objects (or a pattern scoped to this build's own resources) overrides a general guardrail for those objects only. General or unnamed wording never does, and hard platform protections (`protected_resources`, P6) always win.
 * **Planner skill:** destructive authorizations name the objects (list, or schema plus prefix created by a named earlier session) and say why. The session records each object it acted on in `assets_changed`.
 
+Done 2026-12-19: runner skill "Which rule wins" paragraph (guardrail 2 and the Approvals paragraph now point to it) and planner tip "Destructive authorizations name the objects". There is no `protected_resources` field yet (P6); until then "protected" means what the manifest or plan marks protected, plus production targets, permissions, grants and secrets.
+
 ## 24. Self-checks that read a parallel session's files see mid-edit snapshots
 
 In a 2026-12-18 build, a session's own pytest run read the manifest file of a scaffolded kit that a parallel session in the same wave was editing. It failed on a wave title the other session had just changed. On an earlier copy it also warned about a missing run approval, a warning that did not come back on a fresh copy (probably a mid-edit snapshot). The session spent time on a failure that was not its own, and recorded requests for the parallel session.
@@ -293,6 +326,8 @@ Proposed:
 
 * **Planner rule:** a session's self-checks read only its owned paths, or files no session in the same wave edits. Tests whose inputs a parallel session owns run in the wave gate, after integration, not in the session.
 * **Validator (later, with P2 and item 16):** warn when a session in a wave owns tests that read files owned by another session in the same wave (by name or by an explicit `test_inputs` field).
+
+Done 2026-12-19 (planner rule): planner tip "Self-checks read only stable files". Still open: the validator warning.
 
 ## 25. No reference for known platform limits
 
@@ -321,6 +356,8 @@ Proposed:
 * **Planner rule:** every build plans a final observations session whose file has a framework tag (or a separate framework table) and a gate that checks one row per reported item. The owner copies framework rows to this backlog, citing the build.
 * Platform-limit rows also go to the item 25 reference.
 
+Related: item 31 sends monitor lessons through the same `to: "framework"` route.
+
 ## 27. Plan text and authorizations are checked in one direction only
 
 Setup warns when a plan's scope mentions a run with no `jobs.run_now` authorization. It does not warn in the other direction. In a 2026-12-18 build a plan's scope said "files only, deployment happens in another session", while the manifest gave that session `bundle.deploy`, and a session in the next wave had to point out the mismatch.
@@ -329,6 +366,8 @@ Proposed:
 
 * **Setup warning:** for each session with a side-effect authorization (`bundle.deploy`, `jobs.run_now`, `uc_skills.publish`, destructive actions), warn when the plan's Scope or Tasks never mention that action or its target, or say the opposite ("files only", "no deploy").
 * **Planner rule:** a plan's Scope names every side effect its authorizations allow, and nothing more.
+
+Done 2026-12-19 (planner rule): planner tip "Scope names every side effect, and only those". Still open: the setup warning.
 
 ## 28. Monitor test edits that change what a test asserts
 
@@ -344,6 +383,8 @@ Proposed (monitor skill, section 6):
 * Removing a check without a replacement is a stop condition (guardrail 9): escalate with the diff.
 * Code review (section 7) lists assertion changes separately from other monitor commits.
 
+Done 2026-12-19: monitor skill section 6 step 2 "Test edits" (pin update vs assertion change; removing a check without a replacement is a stop condition) and section 7 lists assertion changes separately.
+
 ## 29. Monitor commits carry the owner's identity
 
 Both monitor commits in the 2026-12-18 build were authored as the owner. Only the `monitor:` message prefix marks them. Guardrail 8 asks for the monitor's own Git identity "if you have one" and a `Build-Run:` trailer, but nothing checks either, so `git log --author` and blame credit the owner with changes the owner never reviewed.
@@ -355,6 +396,8 @@ Proposed:
 * **Integrator and code review:** list commits with a `monitor:` prefix or `Monitor-Session` trailer as monitor commits.
 * Pair with P4's credential checks.
 
+Done 2026-12-19 (monitor parts): section 0 step 7 reports the commit identity, and guardrail 8 makes `Build-Run`, `Monitor-Session` and (for owner-identity commits) `Co-authored-by` trailers required; section 7 lists monitor commits by prefix or trailer. Still open: the integrator listing monitor commits in its wave summary.
+
 ## 30. Escalation channel not checked at start
 
 The monitor skill already supports out-of-band escalation (`escalation_channel` with `owner_slack_user_id`: the report is posted in a Slack thread mentioning the owner, in `native_sync` or `poll` mode). In the 2026-12-18 build, an escalation posted at 18:23 UTC had no owner response for about five hours, and the build stood still. Whether that build's monitor had an escalation channel configured was not checked. Either way, nothing at start tells the owner whether escalations will reach them outside the session chat.
@@ -364,6 +407,8 @@ Proposed:
 * **Section 0 (start):** state the escalation route in the first message: `Escalations: Slack <channel> mentioning <owner>` or `Escalations: session chat only (no escalation_channel)`, and post a test message to the channel when one is set.
 * **Level 4 without a channel:** warn in the first message that unanswered escalations will stall the build, and recommend setting one.
 * **Reminder:** in `poll` mode, one reminder mention after a set time (for example half of `max_wait_hours`) with the same options.
+
+Done 2026-12-19: section 0 step 8 reports the escalation route and posts a test message when a channel is set; guardrail 10 adds the level 4 no-channel warning and, in `poll` mode, one reminder at half of `max_wait_hours`.
 
 ## 31. Monitor lessons stay in the monitor's own notes
 
@@ -376,6 +421,8 @@ Proposed:
   * into the escalation thread or final report as a `to: "framework"` request (item 26), so the owner can turn it into a skill change.
 * Private notes are fine as a cache, never as the only copy.
 * The final report lists lessons learned during the build.
+
+Related: build with item 12 and P5 (one hand-off file) and item 26 (`to: "framework"` route).
 
 ## 32. Level 5 monitor: decide for the owner within a written policy
 
@@ -424,3 +471,10 @@ Prerequisites, because each one is a level-4 gap that level 5 would make more co
 ## Done when
 
 The owner has confirmed adopt / defer / drop for each item, with a branch or plan for the adopted ones.
+
+Decision state (2026-12-19):
+
+* **Confirmed adopt, done or partly done:** 1, 2, 3, 5 (planner parts, 2026-11-15); P2, P4, P8 (2026-12-15); 6, 13, 14, 15, 19, 20, 21, 23, 24, 27, 28, 29, 30 (batch A, 2026-12-19: the owner asked for them to be built).
+* **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6; and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint).
+* **Confirmed defer:** 9, P7.
+* **Still to confirm:** 4, 8, 10, 11, 12, 16, 17, 18, 22 (`release` block and gate helpers), 25, 26, 31 (proposed adopt) and 32 (proposed defer).

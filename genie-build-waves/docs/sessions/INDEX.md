@@ -1,5 +1,11 @@
 # Session Summaries — genie-build-waves
 
+## 2026-12-19
+
+| Session | Summary |
+|---|---|
+| [backlog-batch-a](2026-12-19_backlog-batch-a.md) | Backlog batch A (doc and skill rules only, made on a consumer build branch while its build was paused): repair guide rows split (13) plus a converge-repair correction, keep-the-run path for fresh evidence (14, untested), runner status values (6), `in_progress` while waiting with `progress.wait_id` (15), one-time side-effect guards (21), named authorizations vs guardrails (23), planner gate and scope rules (19, 24, 27), monitor start checks for skill copy, commit identity and escalation route (20, 29, 30) and test-edit classes (28). Backlog file: state column, decisions, build-together list. 238 pass. |
+
 ## 2026-12-15
 
 | Session | Summary |

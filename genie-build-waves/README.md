@@ -281,7 +281,9 @@ Which tasks to name in `rerun_tasks`:
 | What failed | `rerun_tasks` |
 |---|---|
 | The branch sync, or a fix was pushed to the build branch from outside the `build_root` Git folder | `wN_sync` |
-| A session (code, plan or manifest fixed) | `wN_sessions`, `wN_integrate`, `wN_gate` |
+| A session that ended `fail` or `blocked` and must run again (code, plan or manifest fixed) | None: start a fresh run from `wN_sync` (see **Why not repair?** below) |
+| A session that ended `error`, timed out or crashed (its iteration FAILED) | `wN_sessions`, `wN_integrate`, `wN_gate` |
+| An owner decision: the owner set the session's status file to `pass`, no session runs again | `wN_integrate`, `wN_gate` |
 | Only the integrator (sessions passed) | `wN_integrate`, `wN_gate` |
 | Only the gate verdict (e.g. stray files committed by hand, runtime soak) | `wN_gate` |
 
@@ -295,9 +297,9 @@ Keep `rerun_dependent_tasks=True` in every case. Without it, nothing after the n
 
 **Inherited files.** When the failed session itself reruns in the new run, it keeps its earlier changes and lists them in `files_changed`, even though none of this run's attempts touched them. The gate (`src/notebooks/session_status.py`) and the integrator credit such a file as **inherited** when the same session's status file from another run lists it and it is inside the session's `owned_paths` (and not its `exclude_paths`). For converge sessions, `files_changed` must equal the inherited files plus the union of the attempts' `files_changed`. Inherited files are committed with the session and recorded in the gate's `carryover_files` as `kind: "inherited"`.
 
-**Why not repair?** A session that ends `blocked` or `fail` still finishes its `for_each` iteration as SUCCESS, so repairing from `<wave>_sessions` re-runs nothing. After fixing the cause, start a new run from that wave (above).
+**Why not repair?** A session that ends `blocked` or `fail` still finishes its `for_each` iteration as SUCCESS, so repairing from `<wave>_sessions` re-runs nothing. After fixing the cause, start a new run from that wave (above). Exception: when the failed wave already holds finished evidence that must be newer than the run start (for example a long evaluation that finished after the session stopped), a fresh run throws it away; see "Keep the run when it holds fresh evidence" in `docs/prompts/repair-failed-wave.md` (untested). A session that is waiting on external work it started should write `in_progress`, not `blocked`, so the continuation pass resumes it in the same run (runner skill, step 4).
 
-A convergence wave can commit (its session passed) and still fail on `runtime_gate` (e.g. the app crashed during the soak). The commit is kept as progress; repair re-runs the converge session, which starts from the committed code.
+A convergence wave can commit (its session passed) and still fail on `runtime_gate` (e.g. the app crashed during the soak). The commit is kept as progress. If the cause was external and is gone, repair from `wN_gate`. If the code must change, the converge session's iteration ended SUCCESS, so a repair from `wN_sessions` does not re-run it: start a fresh run from `wN_sync`, and the session starts from the committed code.
 
 ### Retarget after merge
 

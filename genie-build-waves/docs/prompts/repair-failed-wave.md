@@ -61,11 +61,23 @@ In the UI: choose **Repair run** and select the failed wave's tasks **and** ever
 | What failed | `rerun_tasks` |
 |---|---|
 | The branch sync (`branch sync failed` in the verdict), or a fix was pushed to the build branch from outside the `build_root` Git folder | `w[wave_number]_sync` (its dependents re-run the whole wave) |
-| A session (code, plan, or manifest fixed) | `w[wave_number]_sessions`, `w[wave_number]_integrate`, `w[wave_number]_gate` |
+| A session that ended `fail` or `blocked` and must run again (code, plan, or manifest fixed) | None: a repair keeps that session's SUCCESS iteration and re-runs nothing. Start a **fresh run** from `w[wave_number]_sync` (Step 3, `only` = this wave's tasks, every later wave's tasks and `build_verdict`). First read **Keep the run when it holds fresh evidence** below |
+| A session that ended `error`, timed out or crashed (its iteration FAILED) | `w[wave_number]_sessions`, `w[wave_number]_integrate`, `w[wave_number]_gate` |
+| An owner decision, no session needs to run again (the owner set the session's status file to `pass` with an `owner_note`) | `w[wave_number]_integrate`, `w[wave_number]_gate` |
 | Only the integrator (sessions passed) | `w[wave_number]_integrate`, `w[wave_number]_gate` |
 | Only the gate verdict (e.g. stray files, runtime soak) | `w[wave_number]_gate` |
 
 Keep `rerun_dependent_tasks=True` in every case. Without it, nothing after the named tasks runs.
+
+Why the split: a session that writes `fail` or `blocked` still ends its `for_each` iteration SUCCESS, and a repair keeps SUCCESS iterations (backlog item 7 in `docs/plans/2026-11-15_framework-backlog.md`). Repairing `w[wave_number]_sessions` then re-reads the same status file, and the wave fails again. When item 7 ships, the first row goes back to a plain repair.
+
+Describe the outcome you want, not the mechanism ("session 23 must run again with the fixed test"). A monitor following `src/skills/genie-build-monitor/SKILL.md` ("Goal over mechanism") picks the path that reaches it.
+
+#### Keep the run when it holds fresh evidence
+
+A fresh run measures freshness from its own start. Before starting one, check whether the failed wave already holds finished evidence that a freshness rule ties to this run: gate text such as "an evaluation started after the build run started", or a `require_fresh_deployment` runtime target that this run deployed or wrote. A fresh run throws that evidence away, and the session repeats the work (a long evaluation can take hours). It can also repeat one-time side effects such as a release.
+
+If the wave holds such evidence, prefer keeping the run: set the blocked session's status file to `status: "in_progress"` with `progress.next` naming the remaining step (and `progress.wait_id` for the finished run or eval), then repair from `w[wave_number]_sync`. The repaired `w[wave_number]_find_incomplete` lists the session and `w[wave_number]_continue` resumes it in the same run. This needs `continuation_passes` of 1 or more. **This path is untested**: try it on a scratch instance before relying on it in a real build, and name the evidence and the trade-off when you ask the owner to choose.
 
 In `git` / `hybrid` workflows each wave starts with `w[wave_number]_sync`, which pulls the build branch into the Git folder before the sessions (see Branch Sync in `docs/manifest-schema.md`). The integrator never pulls, so a fix committed from another clone is only picked up when the repair starts at `w[wave_number]_sync`; otherwise the integrator's push is rejected. Push such fixes only while no run is active. A sync that fails on conflicting files means the fix touched a file that a session left uncommitted in the folder: commit or discard that file in the Git folder first, or move the fix out of the session's `owned_paths`.
 
@@ -122,7 +134,7 @@ Earlier waves show as SKIPPED. Files left in the working tree by the earlier run
 
 ### Step 5: Convergence wave failures
 
-A convergence wave can commit (its session passed) and still fail on `runtime_gate` (e.g. the app crashed during the soak). The commit is kept as progress; repair re-runs the converge session, which starts from the committed code.
+A convergence wave can commit (its session passed) and still fail on `runtime_gate` (e.g. the app crashed during the soak). The commit is kept as progress. If the cause was external and is gone, repair from `w[wave_number]_gate`. If the code must change, the converge session's iteration ended SUCCESS, so a repair from `w[wave_number]_sessions` does not re-run it: start a fresh run from `w[wave_number]_sync` (Step 3), and the session starts from the committed code.
 
 ### External monitor
 
