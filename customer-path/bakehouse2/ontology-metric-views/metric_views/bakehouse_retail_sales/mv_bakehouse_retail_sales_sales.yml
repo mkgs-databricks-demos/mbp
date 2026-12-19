@@ -127,7 +127,7 @@ dimensions:
   # tuning iteration 2 (ladder step 6): supplier ingredient at transaction grain via the snowflake join, so sales by supplier ingredient answer from this one view
   - name: Supplier Ingredient
     expr: franchise.supplier.ingredient
-    comment: "Ingredient provided by the store's supplier (one per supplier); NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier ingredient"
+    comment: "Ingredient provided by the store's supplier (one per supplier); NULL when the store's supplierID has no supplier record. Breakdowns by supplier ingredient cover stores with a supplier on file: filter Has Supplier Record = 'Yes' (equivalently Supplier Ingredient IS NOT NULL) to exclude stores with no supplier on file"
     synonyms:
       - ingredient
       - supplier ingredient
@@ -243,7 +243,7 @@ measures:
       type: percentage
   - name: Payment Method Mix (Value)
     expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Payment Methods`)
-    comment: "Fraction 0-1 of gross sales revenue paid with the payment method, within the other grouped dimensions (sales-value basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly. Usually reported next to Gross Sales Revenue"
+    comment: "Fraction 0-1 of gross sales revenue paid with the payment method, within the other grouped dimensions (sales-value basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly. Usually reported next to Gross Sales Revenue and Gross Sales Revenue All Payment Methods"
     synonyms:
       - payment value share
       - share of sales dollars by payment method
@@ -264,7 +264,7 @@ measures:
         range: all
   - name: Product Sales Mix (Revenue)
     expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Products`)
-    comment: "Fraction 0-1 of gross sales revenue from the product, within the other grouped dimensions (revenue basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly for 'percentage / share of revenue by product' questions"
+    comment: "Fraction 0-1 of gross sales revenue from the product, within the other grouped dimensions (revenue basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly for 'percentage / share of revenue by product' questions. Usually reported next to Gross Sales Revenue and Gross Sales Revenue All Products"
     synonyms:
       - product mix
       - sales mix
@@ -275,7 +275,7 @@ measures:
       type: percentage
   - name: Product Sales Mix (Units)
     expr: MEASURE(`Units Sold`) / MEASURE(`Units Sold All Products`)
-    comment: "Fraction 0-1 of units sold that are the product, within the other grouped dimensions (units basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly for 'share of units by product' questions"
+    comment: "Fraction 0-1 of units sold that are the product, within the other grouped dimensions (units basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly for 'share of units by product' questions. Usually reported next to Units Sold and Units Sold All Products"
     synonyms:
       - product unit mix
       - share of units sold by product

@@ -237,5 +237,95 @@
       "correct": 81,
       "n": 101
     }
+  },
+  {
+    "benchmark_version": 1,
+    "changes": [
+      {
+        "change": "comment: Supplier Ingredient filter guidance (Has Supplier Record = Yes to exclude no-supplier stores)",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "comment: Payment Method Mix (Value) usually reported next to Gross Sales Revenue and Gross Sales Revenue All Payment Methods",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "comment: Product Sales Mix (Revenue) usually reported next to Gross Sales Revenue and Gross Sales Revenue All Products",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "comment: Product Sales Mix (Units) usually reported next to Units Sold and Units Sold All Products",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "comment: Supplier Coverage usually reported next to Franchise Count",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_supplier_coverage"
+      },
+      {
+        "change": "instruction: cross-view CTE join pattern (exhaustion record: steps 1-8 tried/NA)",
+        "layer": "agent",
+        "step": 9,
+        "view": "bakehouse_retail_sales_agent"
+      },
+      {
+        "change": "instruction: top-N ORDER BY + LIMIT, no RANK (exhaustion record: steps 1-8 tried/NA)",
+        "layer": "agent",
+        "step": 9,
+        "view": "bakehouse_retail_sales_agent"
+      }
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.8148148148148148,
+        "correct": 44,
+        "n": 54
+      },
+      "holdout": {
+        "accuracy": 0.6666666666666666,
+        "correct": 6,
+        "n": 9
+      },
+      "tuning": {
+        "accuracy": 0.8444444444444444,
+        "correct": 38,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fbf32a9b17a6b2ed79e54ea83ac2",
+    "followup": {
+      "chains": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8484848484848485,
+      "correct": 28,
+      "n": 33
+    },
+    "iteration": 3,
+    "label": "iteration_03",
+    "started_at": "2026-12-19T21:28:43.459040Z",
+    "tuning": {
+      "accuracy": 0.8811881188118812,
+      "correct": 89,
+      "n": 101
+    }
   }
 ]

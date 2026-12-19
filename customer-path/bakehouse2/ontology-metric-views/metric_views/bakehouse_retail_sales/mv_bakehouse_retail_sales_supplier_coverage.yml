@@ -79,7 +79,7 @@ measures:
       - vendor count
   - name: Supplier Coverage
     expr: TRY_DIVIDE(MEASURE(`Supplied Franchise Count`), MEASURE(`Supplier Count`))
-    comment: "Franchises served per supplier (supplied franchises divided by suppliers; a count ratio, not a percentage). Franchises without a supplier record are excluded from the numerator; NULL for a group with no supplier record"
+    comment: "Franchises served per supplier (supplied franchises divided by suppliers; a count ratio, not a percentage). Franchises without a supplier record are excluded from the numerator; NULL for franchises with no supplier record. Usually reported next to Franchise Count"
     synonyms:
       - franchises per supplier
       - supplier reach

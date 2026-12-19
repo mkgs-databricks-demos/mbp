@@ -11,7 +11,9 @@
 
 **Asymptote:** not reached (2 plans applied, 3 required). Last deltas [7.92, 2.97] pp; holdout gap 3.03pp (above the 2.0pp tolerance; watch for overfitting: if holdout falls again while tuning rises, revert the newest agent-layer change first).
 
-**Status:** planned
+**Status:** applied (iteration 03, eval `01f1fbf32a9b17a6b2ed79e54ea83ac2`)
+**After iteration 03:** tuning 88.1% (89/101), holdout 84.8% (28/33)
+**Delta (iteration 03):** +7.9pp tuning (+8 net: 13 fixed, 5 regressed), +3.0pp holdout (+1)
 
 
 ## Two metrics from two views, agent answers one (9 questions)
@@ -27,7 +29,7 @@
 
 **Expected effect:** the agent returns every metric the question names, combining a CTE per view on the shared dimension (Franchise Country / Franchise ID / Transaction Month Label)
 
-**Status:** planned
+**Status:** applied — 6/9 fixed (x-016, x-025, x-042, x-015, x-014, x-038 now correct); x-037, x-050, x-054 still failing
 
 - `x-016`, `x-025`, `x-042`, `x-015`, `x-014`, `x-038`: question asks for a supplier_coverage measure (franchise network count, supplier coverage, approved suppliers, match rate) and a sales measure; agent returns only one view's measure.
 - `x-037`: spend per customer (customer_activity) and average ticket (sales); agent returns only spend per customer.
@@ -65,7 +67,7 @@ Instruction text (one): "When a question asks for metrics that live in different
 
 **Expected effect:** exact N rows for 'top N' / 'which N' / 'the most' questions
 
-**Status:** planned
+**Status:** applied — 4/5 fixed (x-008, x-039, b-023, x-048 now correct); a-008 still failing
 
 Exhaustion record:
 
@@ -97,7 +99,7 @@ Instruction text (one): "For 'top N', 'which N' or 'the most' questions, ORDER B
 
 **Expected effect:** the step-1 'usually reported next to' comment fixed b-012 in iteration 02; apply the same pattern to the remaining ratios
 
-**Status:** planned
+**Status:** applied — 1/4 fixed (b-013 now correct); b-014, b-015, b-054 still failing (candidates for benchmark_defect review)
 
 - `b-013`: Payment Method Mix (Value): comment to name both Gross Sales Revenue and Gross Sales Revenue All Payment Methods as the usual companions.
 - `b-014` / `b-015`: Product Sales Mix (Revenue) / (Units): comments "Usually reported next to Gross Sales Revenue and Gross Sales Revenue All Products" / "next to Units Sold and Units Sold All Products".
@@ -118,4 +120,4 @@ Instruction text (one): "For 'top N', 'which N' or 'the most' questions, ORDER B
 
 **Expected effect:** the agent now uses Supplier Ingredient on the sales view (single view); compare the agent's rows with the expected two-view result (inner join on Franchise ID drops stores without a supplier record, so the NULL ingredient group is absent from the expectation). Comment on Supplier Ingredient: "to exclude stores with no supplier on file, filter Has Supplier Record = 'Yes'". Verify by re-running both SQLs before applying.
 
-**Status:** planned
+**Status:** applied — 2/2 fixed (x-020, x-046 now correct)
