@@ -1,0 +1,215 @@
+# subdomain: sales
+# Transaction-grain POS sales metrics. One row of source = one POS transaction (sales_transactions, 3,333 rows).
+# owner decision pending: Payment Method Mix basis (transaction count vs sales value); both exposed.
+# owner decision pending: Product Sales Mix basis (revenue vs units); both exposed.
+version: 1.1
+comment: "Point-of-sale sales of the bakehouse franchise chain at transaction grain: revenue, transactions, units, ticket and basket size, product and payment mix and store sales, by product, payment method, franchise geography and time. unitPrice is constant (3) in the source, so revenue moves with quantity."
+
+source: ${source_catalog}.${source_schema}.sales_transactions
+
+joins:
+  # verified: sales_transactions -> sales_franchises on franchiseID = franchiseID, orphan_rate 0.0
+  - name: franchise
+    source: ${source_catalog}.${source_schema}.sales_franchises
+    on: source.franchiseID = franchise.franchiseID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+
+dimensions:
+  - name: Transaction ID
+    expr: source.transactionID
+    comment: "POS transaction identifier (primary key of the fact)"
+    synonyms:
+      - receipt number
+      - ticket id
+  - name: Transaction Date
+    expr: CAST(source.dateTime AS DATE)
+    comment: "Calendar date of the POS transaction"
+    synonyms:
+      - sale date
+      - day
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Week
+    expr: DATE_TRUNC('WEEK', source.dateTime)
+    comment: "Week (starting Monday) of the POS transaction"
+  - name: Transaction Month
+    expr: DATE_TRUNC('MONTH', source.dateTime)
+    comment: "First day of the month of the POS transaction"
+  - name: Transaction Month Label
+    expr: DATE_FORMAT(source.dateTime, 'yyyy-MM')
+    comment: "Month of the POS transaction as yyyy-MM"
+    synonyms:
+      - month
+  - name: Transaction Quarter
+    expr: DATE_TRUNC('QUARTER', source.dateTime)
+    comment: "First day of the quarter of the POS transaction"
+  - name: Transaction Quarter Label
+    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
+    comment: "Quarter of the POS transaction as yyyy-Qn"
+    synonyms:
+      - quarter
+  - name: Transaction Year
+    expr: YEAR(source.dateTime)
+    comment: "Calendar year of the POS transaction"
+  - name: Product
+    expr: source.product
+    comment: "Baked good sold (6 products)"
+    synonyms:
+      - SKU
+      - item
+      - baked good
+  - name: Payment Method
+    expr: source.paymentMethod
+    comment: "Card scheme used to pay (amex, mastercard, visa)"
+    synonyms:
+      - tender
+      - payment type
+      - card type
+  - name: Franchise ID
+    expr: source.franchiseID
+    comment: "Franchise store identifier"
+    synonyms:
+      - store id
+  - name: Franchise Name
+    expr: franchise.name
+    comment: "Franchise store name (2 names are shared by 2 franchises each; use Franchise ID to tell them apart)"
+    synonyms:
+      - store
+      - outlet
+      - franchise location
+  - name: Franchise City
+    expr: franchise.city
+    comment: "City of the franchise store"
+    synonyms:
+      - store city
+  - name: Franchise Country
+    expr: franchise.country
+    comment: "Country of the franchise store as recorded in sales_franchises (mixed codes such as US, Japan, Australia; not conformed with customer country)"
+    synonyms:
+      - store country
+  - name: Franchise Size
+    expr: franchise.size
+    comment: "Franchise store size category (S, M, L, XL, XXL); a category, not square footage"
+    synonyms:
+      - store size
+
+measures:
+  - name: Gross Sales Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Total value of POS transactions (sum of totalPrice = quantity x unitPrice) in source currency units; no discounts or returns in the data, so gross equals net"
+    synonyms:
+      - revenue
+      - sales
+      - total sales
+    format:
+      type: number
+  - name: Transaction Count
+    expr: COUNT(DISTINCT source.transactionID)
+    comment: "Number of distinct POS transactions"
+    synonyms:
+      - number of transactions
+      - ticket count
+      - orders
+  - name: Units Sold
+    expr: SUM(source.quantity)
+    comment: "Total quantity of baked goods sold, in units"
+    synonyms:
+      - quantity sold
+      - items sold
+      - volume
+  - name: Average Transaction Value
+    expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Transaction Count`)
+    comment: "Gross sales revenue per POS transaction in source currency units"
+    synonyms:
+      - average ticket
+      - average check
+      - ATV
+      - average order value
+      - AOV
+  - name: Units per Transaction
+    expr: MEASURE(`Units Sold`) / MEASURE(`Transaction Count`)
+    comment: "Units sold per POS transaction (basket size), in units"
+    synonyms:
+      - UPT
+      - basket size
+      - items per sale
+  - name: Average Unit Price
+    expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Units Sold`)
+    comment: "Gross sales revenue per unit sold in source currency units; constant 3 in this data because unitPrice is constant"
+    synonyms:
+      - average selling price
+      - ASP
+      - price per item
+  - name: Store Count
+    expr: COUNT(DISTINCT source.franchiseID)
+    comment: "Number of distinct franchise stores with at least one transaction"
+    synonyms:
+      - number of stores
+      - selling stores
+  - name: Sales per Store
+    expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Store Count`)
+    comment: "Gross sales revenue divided by the number of selling franchise stores, in source currency units; equals the store's sales when grouped by Franchise ID"
+    synonyms:
+      - store sales
+      - average unit volume
+      - AUV
+      - franchise sales
+  - name: Gross Sales Revenue All Payment Methods
+    expr: SUM(source.totalPrice)
+    comment: "Gross sales revenue across all payment methods in the same query group (denominator of Payment Method Mix (Value))"
+    window:
+      - order: Payment Method
+        range: all
+  - name: Transaction Count All Payment Methods
+    expr: COUNT(DISTINCT source.transactionID)
+    comment: "Transactions across all payment methods in the same query group (denominator of Payment Method Mix (Transactions))"
+    window:
+      - order: Payment Method
+        range: all
+  - name: Payment Method Mix (Transactions)
+    expr: MEASURE(`Transaction Count`) / MEASURE(`Transaction Count All Payment Methods`)
+    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis)"
+    synonyms:
+      - tender mix
+      - payment mix
+      - payment type share
+    format:
+      type: percentage
+  - name: Payment Method Mix (Value)
+    expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Payment Methods`)
+    comment: "Fraction 0-1 of gross sales revenue paid with the payment method, within the other grouped dimensions (sales-value basis)"
+    synonyms:
+      - payment value share
+    format:
+      type: percentage
+  - name: Gross Sales Revenue All Products
+    expr: SUM(source.totalPrice)
+    comment: "Gross sales revenue across all products in the same query group (denominator of Product Sales Mix (Revenue))"
+    window:
+      - order: Product
+        range: all
+  - name: Units Sold All Products
+    expr: SUM(source.quantity)
+    comment: "Units sold across all products in the same query group (denominator of Product Sales Mix (Units))"
+    window:
+      - order: Product
+        range: all
+  - name: Product Sales Mix (Revenue)
+    expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Products`)
+    comment: "Fraction 0-1 of gross sales revenue from the product, within the other grouped dimensions (revenue basis)"
+    synonyms:
+      - product mix
+      - sales mix
+      - category mix
+    format:
+      type: percentage
+  - name: Product Sales Mix (Units)
+    expr: MEASURE(`Units Sold`) / MEASURE(`Units Sold All Products`)
+    comment: "Fraction 0-1 of units sold that are the product, within the other grouped dimensions (units basis)"
+    synonyms:
+      - product unit mix
+    format:
+      type: percentage

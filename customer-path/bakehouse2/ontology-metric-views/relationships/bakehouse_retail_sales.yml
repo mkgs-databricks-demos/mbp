@@ -1,0 +1,31 @@
+# Relationship model for domain bakehouse_retail_sales (B19, D2, D3).
+# Single source of truth for the UC metric view relationships and the dashboard relationship model;
+# render both with genie_ontology_modeled_knowledge_sdk.relationships, never by hand.
+# Built from the `## Relationship candidates` table in docs/data_profiles/data_model_summary.md.
+version: 1
+domain: bakehouse_retail_sales
+relationships:
+  - name: sales_to_supplier_coverage_by_franchise
+    from: mv_bakehouse_retail_sales_sales
+    to: mv_bakehouse_retail_sales_supplier_coverage
+    from_subdomain: sales
+    to_subdomain: supply
+    cardinality: many_to_one
+    using:
+      - Franchise ID
+    source: eda
+    evidence: "data_model_summary.md Relationship candidates: sales_transactions -> sales_franchises on franchiseID (franchiseID unique in sales_franchises, 48 distinct = 48 rows)"
+    orphan_rate: 0.0
+    comment: "Each transaction belongs to one franchise; supplier_coverage is at franchise grain"
+  - name: customer_activity_to_supplier_coverage_by_franchise
+    from: mv_bakehouse_retail_sales_customer_activity
+    to: mv_bakehouse_retail_sales_supplier_coverage
+    from_subdomain: customer
+    to_subdomain: supply
+    cardinality: many_to_one
+    using:
+      - Franchise ID
+    source: eda
+    evidence: "data_model_summary.md Relationship candidates: sales_transactions -> sales_franchises on franchiseID (franchiseID unique in sales_franchises, 48 distinct = 48 rows)"
+    orphan_rate: 0.0
+    comment: "Customer transactions belong to one franchise; supplier_coverage is at franchise grain"

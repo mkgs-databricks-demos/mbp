@@ -1,0 +1,100 @@
+# subdomain: supply
+# Franchise-grain supplier coverage metrics. One row of source = one franchise (sales_franchises, 48 rows).
+# 21 of 48 franchises reference a supplierID missing from sales_suppliers (orphan_rate 0.4375); the metric view join is a LEFT OUTER join, so those franchises stay in the view with null supplier attributes.
+version: 1.1
+comment: "Supplier coverage of the bakehouse franchise network at franchise grain: franchises, suppliers, franchises served per supplier and approved supplier share, by franchise geography and supplier attributes. 21 of 48 franchises have no matching supplier record."
+
+source: ${source_catalog}.${source_schema}.sales_franchises
+
+joins:
+  # verified: sales_franchises -> sales_suppliers on supplierID = supplierID, orphan_rate 0.4375
+  - name: supplier
+    source: ${source_catalog}.${source_schema}.sales_suppliers
+    on: source.supplierID = supplier.supplierID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+
+dimensions:
+  - name: Franchise ID
+    expr: source.franchiseID
+    comment: "Franchise store identifier"
+    synonyms:
+      - store id
+  - name: Franchise Name
+    expr: source.name
+    comment: "Franchise store name"
+    synonyms:
+      - store
+      - outlet
+  - name: Franchise Country
+    expr: source.country
+    comment: "Country of the franchise store as recorded in sales_franchises"
+    synonyms:
+      - store country
+  - name: Franchise Size
+    expr: source.size
+    comment: "Franchise store size category (S, M, L, XL, XXL)"
+    synonyms:
+      - store size
+  - name: Supplier Name
+    expr: supplier.name
+    comment: "Ingredient supplier name; null when the franchise's supplierID has no supplier record"
+    synonyms:
+      - vendor
+      - ingredient supplier
+  - name: Supplier Ingredient
+    expr: supplier.ingredient
+    comment: "Ingredient the supplier provides (one per supplier)"
+    synonyms:
+      - ingredient
+  - name: Supplier Continent
+    expr: supplier.continent
+    comment: "Continent of the supplier"
+  - name: Supplier Size
+    expr: supplier.size
+    comment: "Supplier size category (S, M, L, XL, XXL)"
+  - name: Has Supplier Record
+    expr: CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
+    comment: "Yes when the franchise's supplierID matches a row in sales_suppliers"
+
+measures:
+  - name: Franchise Count
+    expr: COUNT(DISTINCT source.franchiseID)
+    comment: "Number of distinct franchise stores, including those without a supplier record"
+    synonyms:
+      - number of franchises
+      - store count
+  - name: Supplied Franchise Count
+    expr: COUNT(DISTINCT source.franchiseID) FILTER (WHERE supplier.supplierID IS NOT NULL)
+    comment: "Franchise stores whose supplierID matches a supplier record"
+    synonyms:
+      - franchises with supplier
+  - name: Supplier Count
+    expr: COUNT(DISTINCT supplier.supplierID)
+    comment: "Number of distinct suppliers serving at least one franchise in the query group"
+    synonyms:
+      - number of suppliers
+      - vendor count
+  - name: Supplier Coverage
+    expr: TRY_DIVIDE(MEASURE(`Supplied Franchise Count`), MEASURE(`Supplier Count`))
+    comment: "Franchises served per supplier (supplied franchises divided by suppliers; a count ratio, not a percentage). Franchises without a supplier record are excluded from the numerator; NULL for a group with no supplier record"
+    synonyms:
+      - franchises per supplier
+      - supplier reach
+  - name: Approved Supplier Count
+    expr: COUNT(DISTINCT supplier.supplierID) FILTER (WHERE supplier.approved = 'Y')
+    comment: "Suppliers with approval flag 'Y' (every supplier in the data is 'Y')"
+  - name: Approved Supplier Share
+    expr: TRY_DIVIDE(MEASURE(`Approved Supplier Count`), MEASURE(`Supplier Count`))
+    comment: "Fraction 0-1 of suppliers holding approval flag 'Y'; 1.0 in this data because approved is constant; NULL for a group with no supplier record"
+    synonyms:
+      - supplier approval rate
+      - approved vendor share
+    format:
+      type: percentage
+  - name: Supplier Record Match Rate
+    expr: MEASURE(`Supplied Franchise Count`) / MEASURE(`Franchise Count`)
+    comment: "Fraction 0-1 of franchises whose supplierID matches a supplier record (data quality signal; 27/48 = 0.5625 overall)"
+    format:
+      type: percentage

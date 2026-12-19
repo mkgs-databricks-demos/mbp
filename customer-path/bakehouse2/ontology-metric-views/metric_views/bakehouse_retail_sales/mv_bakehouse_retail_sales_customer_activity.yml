@@ -1,0 +1,92 @@
+# subdomain: customer
+# Customer reach and frequency metrics at transaction grain (sales_transactions joined to sales_customers).
+# Personal data (names, email, phone, address, city, postal code) is deliberately not exposed; only aggregate geography and gender.
+version: 1.1
+comment: "Customer reach, spend and purchase frequency of bakehouse franchise customers, by customer country, state, gender, franchise and time. Built on POS transactions; customer personal data is not exposed."
+
+source: ${source_catalog}.${source_schema}.sales_transactions
+
+joins:
+  # verified: sales_transactions -> sales_customers on customerID = customerID, orphan_rate 0.0
+  - name: customer
+    source: ${source_catalog}.${source_schema}.sales_customers
+    on: source.customerID = customer.customerID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+
+dimensions:
+  - name: Transaction Date
+    expr: CAST(source.dateTime AS DATE)
+    comment: "Calendar date of the POS transaction"
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Week
+    expr: DATE_TRUNC('WEEK', source.dateTime)
+    comment: "Week (starting Monday) of the POS transaction"
+  - name: Transaction Month
+    expr: DATE_TRUNC('MONTH', source.dateTime)
+    comment: "First day of the month of the POS transaction"
+  - name: Transaction Month Label
+    expr: DATE_FORMAT(source.dateTime, 'yyyy-MM')
+    comment: "Month of the POS transaction as yyyy-MM"
+    synonyms:
+      - month
+  - name: Transaction Quarter
+    expr: DATE_TRUNC('QUARTER', source.dateTime)
+    comment: "First day of the quarter of the POS transaction"
+  - name: Transaction Quarter Label
+    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
+    comment: "Quarter of the POS transaction as yyyy-Qn"
+    synonyms:
+      - quarter
+  - name: Customer Country
+    expr: customer.country
+    comment: "Country of the customer (Australia, USA, Japan); 1:1 with continent, so continent is not exposed"
+    synonyms:
+      - customer market
+  - name: Customer State
+    expr: customer.state
+    comment: "State or region of the customer"
+  - name: Customer Gender
+    expr: customer.gender
+    comment: "Gender of the customer as recorded (female, male)"
+  - name: Franchise ID
+    expr: source.franchiseID
+    comment: "Franchise store where the customer transacted"
+    synonyms:
+      - store id
+
+measures:
+  - name: Active Customers
+    expr: COUNT(DISTINCT source.customerID)
+    comment: "Number of distinct customers with at least one transaction in the query group"
+    synonyms:
+      - purchasing customers
+      - unique customers
+      - buyers
+  - name: Customer Transaction Count
+    expr: COUNT(DISTINCT source.transactionID)
+    comment: "Number of distinct POS transactions by customers in the query group"
+    synonyms:
+      - customer orders
+  - name: Customer Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Gross sales revenue (sum of totalPrice) from customers in the query group, in source currency units"
+    synonyms:
+      - customer spend
+  - name: Revenue per Customer
+    expr: MEASURE(`Customer Revenue`) / MEASURE(`Active Customers`)
+    comment: "Gross sales revenue per active customer in source currency units"
+    synonyms:
+      - average revenue per customer
+      - ARPC
+      - spend per customer
+  - name: Purchase Frequency
+    expr: MEASURE(`Customer Transaction Count`) / MEASURE(`Active Customers`)
+    comment: "Transactions per active customer in the query group (a count ratio, not a percentage)"
+    synonyms:
+      - visit frequency
+      - trips per buyer
+      - orders per customer
