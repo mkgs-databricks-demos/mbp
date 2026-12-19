@@ -1,0 +1,15 @@
+domains:
+- name: bakehouse_retail_sales
+  subdomains:
+  - name: customer
+    metric_views:
+    - mv_bakehouse_retail_sales_customer_activity
+    agent: bakehouse_retail_sales_agent
+  - name: sales
+    metric_views:
+    - mv_bakehouse_retail_sales_sales
+    agent: bakehouse_retail_sales_agent
+  - name: supply
+    metric_views:
+    - mv_bakehouse_retail_sales_supplier_coverage
+    agent: bakehouse_retail_sales_agent

@@ -34,4 +34,12 @@
 # every agent here; never give a router its own permissions list. Subagents are attached in the
 # Genie UI (no bundle field yet); re-check them after a redeploy that changes the router file.
 resources:
-  genie_spaces: {}
+  genie_spaces:
+    bakehouse_retail_sales_agent:
+      title: Bakehouse Retail Sales Agent
+      description: Genie Agent over the domain metric views registered by the ontology-metric-views bundle.
+      warehouse_id: ${var.warehouse_id}
+      parent_path: ${var.genie_parent_path}
+      file_path: ../.rendered/bakehouse_retail_sales_agent.geniespace.json
+      # var.agent_permissions: none beyond the deploying developer in dev, CAN_RUN for `account users` elsewhere.
+      permissions: ${var.agent_permissions}

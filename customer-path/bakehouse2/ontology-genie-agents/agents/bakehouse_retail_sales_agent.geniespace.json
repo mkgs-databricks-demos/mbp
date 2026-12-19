@@ -1,0 +1,99 @@
+{
+  "config": {
+    "sample_questions": [
+      {
+        "id": "0bbf3ce04bd853c58a0ce616255aaade",
+        "question": [
+          "How many active customers did we have by customer country, and what was revenue per customer?"
+        ]
+      },
+      {
+        "id": "1b42e0ce2cef5730a90b9059f4624046",
+        "question": [
+          "How many franchises does each supplier serve, by supplier continent?"
+        ]
+      },
+      {
+        "id": "25fe77e6ce575d9d8257efa571aeff85",
+        "question": [
+          "What is the product sales mix by revenue for each franchise country?"
+        ]
+      },
+      {
+        "id": "2f55d30912a558bba860285a5a6603d5",
+        "question": [
+          "What were the top 5 products by gross sales revenue?"
+        ]
+      },
+      {
+        "id": "65a2e425639259a890a75949babf2e1b",
+        "question": [
+          "What is the average transaction value and units per transaction by payment method?"
+        ]
+      },
+      {
+        "id": "7144f1165f3e5f7a8d4b7ebb7f852664",
+        "question": [
+          "What share of transactions used each payment method?"
+        ]
+      },
+      {
+        "id": "91bb2ae97bb35e499f8cfe9c62cdae60",
+        "question": [
+          "How did gross sales revenue change week over week?"
+        ]
+      },
+      {
+        "id": "b01c37e5023e509e836cb2fd9d24a630",
+        "question": [
+          "What is the approved supplier share by supplier ingredient?"
+        ]
+      },
+      {
+        "id": "ba97383246ed5080827fbc5a841e7c9b",
+        "question": [
+          "What is the purchase frequency of customers by customer state?"
+        ]
+      },
+      {
+        "id": "eabbaccee56d5563a4ec69b0a1d9b91f",
+        "question": [
+          "What was gross sales revenue by franchise city?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "description": [
+          "Customer reach, spend and purchase frequency of bakehouse franchise customers, by customer country, state, gender, franchise and time. Built on POS transactions; customer personal data is not exposed."
+        ],
+        "identifier": "${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "description": [
+          "Point-of-sale sales of the bakehouse franchise chain at transaction grain: revenue, transactions, units, ticket and basket size, product and payment mix and store sales, by product, payment method, franchise geography and time. unitPrice is constant (3) in the source, so revenue moves with quantity."
+        ],
+        "identifier": "${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "description": [
+          "Supplier coverage of the bakehouse franchise network at franchise grain: franchises, suppliers, franchises served per supplier and approved supplier share, by franchise geography and supplier attributes. 21 of 48 franchises have no matching supplier record."
+        ],
+        "identifier": "${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+      }
+    ]
+  },
+  "instructions": {
+    "text_instructions": [
+      {
+        "content": [
+          "The sales data covers 2024-05-01 to 2024-05-17 only. Interpret relative periods such as 'last week' or 'this month' against the latest dates in the data, not today's date, and say so in the answer."
+        ],
+        "id": "e389eb9e31c95a50b0ace6804236ea08"
+      }
+    ]
+  },
+  "version": 2
+}
