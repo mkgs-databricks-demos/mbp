@@ -4,5 +4,8 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-19 | [W1-04 Deep EDA & Join Cardinality](2026-12-19_w1-04-deep-eda.md) | Wave 1, session 04, mode edit, status pass (run 776400573968368): 4 table profiles + data_model_summary, 3/3 joins with verified_cardinality |
+| 2026-12-19 | [W1-03 Supplemental Context Extraction](2026-12-19_w1-03-supplemental-context.md) | Wave 1, session 03, mode edit, status pass (run 776400573968368): no supplemental inputs provided |
+| 2026-12-19 | [W1-02 Domain Research & Glossary](2026-12-19_w1-02-domain-research.md) | Wave 1, session 02, mode edit, status pass (run 776400573968368): research docs 01-05, 22 glossary terms parse |
 | 2026-12-19 | [W0-01 Inputs Check & Report](2026-12-19_w0-01-inputs-check.md) | Wave 0, session 01, mode edit, status pass (run 776400573968368): validate_config 0 errors, 4 source tables, access problems none |
 | 2026-12-19 | [Owner Setup (Run 1, Previews Off)](2026-12-19_owner-setup-run-1.md) | Owner steps before build run 1: own Discover domain, guided notebook (0 config errors, 0 access problems), scaffold `e5009d0`, instance `-bakehouse2` deployed, setup passed (0 manifest errors). Previews off |
