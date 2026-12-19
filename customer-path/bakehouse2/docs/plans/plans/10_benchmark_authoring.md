@@ -5,7 +5,7 @@ Write the `bakehouse_retail_sales` benchmark question set in three parallel sess
 
 ## Context
 * Skill: `ontology-tuning`, loaded by its Unity Catalog id from `sdk_config.json` `skills` (`<catalog>.<schema>.ontology_tuning`; B11: `readSkillFile("skills/<catalog>.<schema>.ontology_tuning/SKILL.md")`; setup's `check_prereqs` `skill_load` check proved that one id loads as the build identity); if it is not in the session's skill list, read `skills/ontology-tuning/SKILL.md` from the SDK checkout and say in the summary which source you used. Follow its question tags, splits and coverage rules.
-* SDK (installed wheel `0.2.0`): `genie_ontology_modeled_knowledge_sdk.benchmark` `load_questions`, `load_question_set`, `coverage(questions, mv_yaml_paths)`.
+* SDK (installed wheel `0.2.1`): `genie_ontology_modeled_knowledge_sdk.benchmark` `load_questions`, `load_question_set`, `coverage(questions, mv_yaml_paths)`.
 * Coverage targets for the whole set (checked by the wave gate over all three files): 100-498 questions, at least 12 per metric view, every measure and dimension tagged at least once, at least 25% cross-view.
 * Follow-up chains (B38): `type:followup` questions with 2-4 `turns`, each turn with tokenized `expected_sql`; tag `theme:<persona_theme>` from the persona list (`docs/evaluation/personas.md` when present, else the personas in `docs/research/**`). Chains are scored per turn and per chain, outside the gate and outside the coverage totals.
 * Every question starts at benchmark version 1 (no `benchmark_version` key needed).
