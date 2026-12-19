@@ -4,6 +4,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-19 | [W5-09 Genie Agent Deployment & Probe](2026-12-19_w5-09-agent-deployment-run-557758343291315.md) | Wave 5, session 09, mode edit, status pass (run 557758343291315): one dev deploy 17:50Z, space 01f1fbd4a723131597ab3ba313b0fddd, dashboard 01f1fbd4a70d1adb8d3b06c3c698f213; agent probe SUCCEEDED, dashboard probe 6/6 |
 | 2026-12-19 | [W5-09 Genie Agent Deployment & Probe](2026-12-19_w5-09-agent-deployment.md) | Wave 5, session 09, mode edit, status blocked (run 872999132933741): not deployed; ontology-genie-agents resources/dashboards.yml has no bakehouse_retail_sales entry and databricks.yml lacks the **/*.lvdash.json sync exclude |
 | 2026-12-19 | [W4b-08c Sub-agent Router Curation](2026-12-19_w4b-08c-router-curation.md) | Wave 4b, session 08c, mode edit, status pass (run 872999132933741): skip path, subagents_mode off and 1 agent, no router file; both bundles validate |
 | 2026-12-19 | [W4-08b Companion Dashboard Curation (SDK 0.2.1)](2026-12-19_w4-08b-companion-dashboard-sdk-0.2.1.md) | Wave 4, session 08b, mode edit, status pass (run 872999132933741): tokenized bakehouse_retail_sales.lvdash.json, 6 datasets, validate 0 errors, EXPLAIN 6/6 |
