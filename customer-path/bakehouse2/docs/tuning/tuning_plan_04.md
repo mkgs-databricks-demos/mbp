@@ -12,7 +12,10 @@
 
 **Asymptote:** not reached (3 plans applied, window [2.97, 7.92] pp; each must be < 1.0). Holdout gap 0.0pp (healthy).
 
-**Status:** planned
+**Status:** applied
+
+**After iteration 04:** tuning 94.1% (95/101), holdout 78.8% (26/33), eval run `01f1fbfac0781551b375c7ae5c231f41`
+**Delta (iteration 04):** +5.9pp tuning (+6 net), -6.1pp holdout (-2). Holdout gap 6.06pp: overfitting signal.
 
 
 ## Cross-view regressions from the CTE-join instruction (5 questions)
@@ -28,7 +31,8 @@
 
 **Expected effect:** the regressions are side effects of the new cross-view instruction interacting with existing view comments; targeted comments should restore correctness without losing the gains from the instruction
 
-**Status:** planned
+**Status:** applied — 5 comment refinements on sales view (top-N wording, IS NOT NULL removal, Franchise Country clarification, Transaction Month Label shared dimension, Unique Customers summing guidance) + 2 on customer_activity (Transaction Month Label, Customer Country) + 1 on supplier_coverage (Approved Supplier Share)
+**Outcome:** b-024 FIXED (now returns all 47 cities), x-004 FIXED (now includes NULL supplier group), x-018 FIXED (returns approved supplier share), x-040 FIXED (uses Customer Country not Franchise Country), x-047 FIXED (includes NULL supplier size group)
 
 - `b-024`: "Which cities generate the most sales revenue?" — single-view question on sales; the new top-N instruction may interact with a city breakdown. Check whether the agent uses RANK or ORDER BY; if ORDER BY + LIMIT is correct, this is a different cause.
 - `x-004`: "How many baked goods were sold by stores, grouped by the continent their supplier is on?" — cross-view sales + supplier_coverage; the CTE instruction should apply; check if the agent joins correctly but misses a column or filter.
@@ -50,7 +54,8 @@
 
 **Expected effect:** targeted comments address the specific failure mode per question
 
-**Status:** planned
+**Status:** applied — Transaction Month Label shared-dimension comment on sales and customer_activity views; Customer Country comment on customer_activity; Has Supplier Record comment clarification on sales view
+**Outcome:** x-037 FIXED (now joins on Transaction Month Label), x-050 not in tuning failures (FIXED or moved to holdout), x-054 STILL FAILING (agent uses Has Supplier Record on sales view but expected SQL uses a subquery from supplier_coverage)
 
 - `x-037`: spend per customer (customer_activity) and average ticket (sales) by yyyy-MM month; the CTE instruction should apply but the agent may not join on Transaction Month Label. Comment on Transaction Month Label dimension to clarify it is the shared time dimension across views.
 - `x-050`: three-area row per store country (revenue, unique buyers, franchise count with supplier); three views needed in CTEs; the instruction covers this but the agent may still invent window functions. If step 1 does not fix it, this is a candidate for step 10 (example SQL).
@@ -70,7 +75,8 @@
 
 **Expected effect:** the step-9 instruction fixed 4/5 top-N questions; a-008 may have a different root cause (the question asks 'which 5 states' and the agent may return all states)
 
-**Status:** planned
+**Status:** applied — top-N instruction on agent repaired to LIMIT only when N is named
+**Outcome:** a-008 STILL FAILING (column mismatch: agent returns correct 5 rows but column alias differs; candidate for benchmark_defect review)
 
 - `a-008`: "Which 5 customer states have the most active customers?" — check if the agent uses ORDER BY + LIMIT 5. If it does but the rows don't match, the issue may be a column mismatch (Customer State vs State).
 
@@ -88,7 +94,8 @@
 
 **Expected effect:** the 'usually reported next to' comment fixed b-013 but not b-014, b-015, b-054; the expectations carry denominator columns (All Products totals, Franchise Count) that the question text does not explicitly request. If step 1 refinement does not fix them, tag as `benchmark_defect` for owner review.
 
-**Status:** planned
+**Status:** applied — no additional MV changes for this group (the 'usually reported next to' comment was already in place from iteration 2)
+**Outcome:** b-014 FIXED (agent now returns all three columns), b-015 STILL FAILING (agent returns 3 columns but expected has different column set), b-054 STILL FAILING (agent returns wrong columns). b-015 and b-054 are candidates for benchmark_defect review.
 
 - `b-014`: "What percentage of revenue comes from each product?" — expects Product Sales Mix (Revenue) + Gross Sales Revenue + Gross Sales Revenue All Products; the comment says 'usually reported next to' but the agent may still omit the denominators.
 - `b-015`: "What share of units sold is each product?" — expects Product Sales Mix (Units) + Units Sold + Units Sold All Products; same pattern.

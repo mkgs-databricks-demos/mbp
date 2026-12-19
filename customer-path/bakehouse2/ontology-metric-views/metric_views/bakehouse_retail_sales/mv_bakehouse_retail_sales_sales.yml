@@ -3,7 +3,7 @@
 # owner decision pending: Payment Method Mix basis (transaction count vs sales value); both exposed.
 # owner decision pending: Product Sales Mix basis (revenue vs units); both exposed.
 version: 1.1
-comment: "Point-of-sale sales of the bakehouse franchise chain at transaction grain: revenue, transactions, units, ticket and basket size, product and payment mix and store sales, by product, payment method, franchise geography and time. unitPrice is constant (3) in the source, so revenue moves with quantity. Supplier size, continent and ingredient of each store are dimensions of this view, so store sales by supplier attribute need no join to the supplier coverage view. For 'top N' / 'which N' / 'the most' questions, ORDER BY the measure DESC and LIMIT N; do not use RANK or other window functions, which return extra rows on ties."
+comment: "Point-of-sale sales of the bakehouse franchise chain at transaction grain: revenue, transactions, units, ticket and basket size, product and payment mix and store sales, by product, payment method, franchise geography and time. unitPrice is constant (3) in the source, so revenue moves with quantity. Supplier size, continent and ingredient of each store are dimensions of this view, so store sales by supplier attribute need no join to the supplier coverage view. When the question names a number N ('top 5', 'which 10'), ORDER BY the measure DESC and LIMIT N; do not use RANK or other window functions, which return extra rows on ties. When it names no number ('which cities generate the most sales'), return every group ordered by the measure DESC with no LIMIT. Do not add WHERE <dimension> IS NOT NULL to breakdowns unless the question excludes the unknown group: NULL supplier attributes are stores with no supplier on file and belong in the answer."
 
 source: ${source_catalog}.${source_schema}.sales_transactions
 
@@ -49,7 +49,7 @@ dimensions:
     comment: "First day of the month of the POS transaction"
   - name: Transaction Month Label
     expr: DATE_FORMAT(source.dateTime, 'yyyy-MM')
-    comment: "Month of the POS transaction as yyyy-MM"
+    comment: "Month of the POS transaction as yyyy-MM. Shared time dimension with the customer activity view (same name and format): for metrics from both views by yyyy-MM month (for example average ticket here and spend per customer there), compute each in its own CTE grouped by Transaction Month Label and join on it, returning both metrics"
     synonyms:
       - month
   - name: Transaction Quarter
@@ -104,7 +104,7 @@ dimensions:
       - store city
   - name: Franchise Country
     expr: franchise.country
-    comment: "Country of the franchise store as recorded in sales_franchises. Exact values: Australia, Canada, France, Germany, Italy, Japan, Netherlands, Sweden, US. Filter with equality (US stores: = 'US'); never ILIKE '%US%', which also matches Australia. Not conformed with customer country (USA)"
+    comment: "Country of the franchise store as recorded in sales_franchises. Exact values: Australia, Canada, France, Germany, Italy, Japan, Netherlands, Sweden, US. Filter with equality (US stores: = 'US'); never ILIKE '%US%', which also matches Australia. Not conformed with customer country (USA). This is where the store is; 'customers from each country' means Customer Country of the customer activity view, not this dimension"
     synonyms:
       - store country
   - name: Franchise Size
@@ -114,13 +114,13 @@ dimensions:
       - store size
   - name: Supplier Size
     expr: franchise.supplier.size
-    comment: "Size category (S, M, L, XL, XXL) of the store's ingredient supplier; NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier"
+    comment: "Size category (S, M, L, XL, XXL) of the store's ingredient supplier; NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier size: do not filter Supplier Size IS NOT NULL, the NULL row (stores with no supplier on file) is part of the answer"
     synonyms:
       - supplier size
       - vendor size
   - name: Supplier Continent
     expr: franchise.supplier.continent
-    comment: "Continent of the store's ingredient supplier; NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier"
+    comment: "Continent of the store's ingredient supplier; NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier continent: do not filter Supplier Continent IS NOT NULL, the NULL row (stores with no supplier on file) is part of the answer"
     synonyms:
       - supplier continent
       - supplier region
@@ -188,7 +188,7 @@ measures:
       - price per item
   - name: Unique Customers
     expr: COUNT(DISTINCT source.customerID)
-    comment: "Number of distinct customers with at least one transaction in the query group (every transaction has a customer, so this equals Active Customers of the customer activity view)"
+    comment: "Number of distinct customers with at least one transaction in the query group (every transaction has a customer, so this equals Active Customers of the customer activity view). Counts a customer once per query group; for 'unique buyers summed by store' or 'store customer count' group by Franchise ID first and SUM the per-store counts"
     synonyms:
       - unique customers
       - distinct customers

@@ -88,7 +88,7 @@ measures:
     comment: "Suppliers with approval flag 'Y' (every supplier in the data is 'Y')"
   - name: Approved Supplier Share
     expr: TRY_DIVIDE(MEASURE(`Approved Supplier Count`), MEASURE(`Supplier Count`))
-    comment: "Fraction 0-1 of suppliers holding approval flag 'Y'; 1.0 in this data because approved is constant; NULL for a group with no supplier record"
+    comment: "Fraction 0-1 of suppliers holding approval flag 'Y'; 1.0 in this data because approved is constant; NULL for a group with no supplier record. For a store country picked by a sales metric ('in the store country with the highest sales'), find that country in the sales view first (ORDER BY Gross Sales Revenue DESC LIMIT 1), then return this measure for it from this view, filtering Franchise Country to that country; answer with the share, not only the country"
     synonyms:
       - supplier approval rate
       - approved vendor share

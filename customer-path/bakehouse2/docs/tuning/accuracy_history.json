@@ -327,5 +327,121 @@
       "correct": 89,
       "n": 101
     }
+  },
+  {
+    "benchmark_version": 1,
+    "changes": [
+      {
+        "change": "view comment: top-N LIMIT only when N named; do not add IS NOT NULL to supplier breakdowns",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "Supplier Size comment: keep NULL group explicitly",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "Supplier Continent comment: keep NULL group explicitly",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "Transaction Month Label comment: shared time dimension with customer_activity",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "Franchise Country comment: clarify store country vs customer country",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "Unique Customers comment: per-store summing guidance",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "Transaction Month Label comment: shared time dimension with sales view",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "change": "Customer Country comment: customer spend by supplier continent join guidance",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "change": "Approved Supplier Share comment: how to find the top-selling country first",
+        "iteration": 4,
+        "layer": "metric_view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_supplier_coverage"
+      },
+      {
+        "change": "top-N instruction: LIMIT only when question names N; no LIMIT when it does not",
+        "iteration": 4,
+        "layer": "agent",
+        "step": 9,
+        "view": "bakehouse_retail_sales_agent"
+      }
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.8888888888888888,
+        "correct": 48,
+        "n": 54
+      },
+      "holdout": {
+        "accuracy": 0.5555555555555556,
+        "correct": 5,
+        "n": 9
+      },
+      "tuning": {
+        "accuracy": 0.9555555555555556,
+        "correct": 43,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fbfac0781551b375c7ae5c231f41",
+    "followup": {
+      "chains": {
+        "correct_turns": 0,
+        "n": 0,
+        "turns": 0
+      },
+      "note": {
+        "text": "expected_sql tokens not rendered (owner request open)"
+      }
+    },
+    "holdout": {
+      "accuracy": 0.7878787878787878,
+      "correct": 26,
+      "n": 33
+    },
+    "iteration": 4,
+    "label": "iteration_04",
+    "started_at": "2026-12-19T22:23:01+00:00",
+    "tuning": {
+      "accuracy": 0.9405940594059405,
+      "correct": 95,
+      "n": 101
+    }
   }
 ]

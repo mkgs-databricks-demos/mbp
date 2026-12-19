@@ -38,7 +38,7 @@ dimensions:
     comment: "First day of the month of the POS transaction"
   - name: Transaction Month Label
     expr: DATE_FORMAT(source.dateTime, 'yyyy-MM')
-    comment: "Month of the POS transaction as yyyy-MM"
+    comment: "Month of the POS transaction as yyyy-MM. Shared time dimension with the sales view (same name and format): when a question asks for spend per customer and the average ticket (Average Transaction Value, sales view) by yyyy-MM month, compute each in its own CTE grouped by Transaction Month Label and join on it, returning both metrics"
     synonyms:
       - month
   - name: Transaction Quarter
@@ -55,7 +55,7 @@ dimensions:
       - quarter label
   - name: Customer Country
     expr: customer.country
-    comment: "Home country of the customer (exact values: Australia, Japan, USA); 1:1 with continent, so continent is not exposed. Not the store's country: for 'stores in <country>' use Franchise Country"
+    comment: "Home country of the customer (exact values: Australia, Japan, USA); 1:1 with continent, so continent is not exposed. Not the store's country: for 'stores in <country>' use Franchise Country. 'How much did customers from each country spend' is Customer Revenue by this dimension; to break it down by the store's supplier continent, group this view by Franchise ID and Customer Country in one CTE, the supplier coverage view by Franchise ID and Supplier Continent in another, and join on Franchise ID"
     synonyms:
       - customer market
   - name: Customer State
