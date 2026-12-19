@@ -8,7 +8,8 @@ This project stands up modeled knowledge for `bakehouse_retail_sales`. It takes 
 
 ## Status
 
-* Phase: **scaffolded, no build run yet.**
+* Phase: **owner setup done (2026-12-19), build run 1 not started.** Scaffold committed, genie-build-waves instance deployed, setup passed with 0 manifest errors. Run 1 uses every preview `off`; run 2 repeats with previews on. Details and IDs: `docs/sessions/2026-12-19_owner-setup-run-1.md`.
+* Pages go to this project's own Discover domain (`sdk_config.json` `pages_domain_id`), so page titles need no project prefix.
 * Bundle target: `dev`. Build branch: `genie-build-bakehouse2`. SDK: `0.2.0` (`sdk_config.json` `sdk_distribution`).
 * History: see `docs/sessions/INDEX.md`.
 
