@@ -34,14 +34,14 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 22 | SDK and library build practices (added 2026-12-19) | Planner section done ("SDK and library builds"); `release` block and gate helpers open | Proposed: adopt (`release` block and checks later) | Done (planner section) |
 | 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Done 2026-12-19 (runner "Which rule wins", planner rule) | Adopt (confirmed 2026-12-19) | Done |
 | 24 | Self-checks that read a parallel session's files see mid-edit snapshots (added 2026-12-19) | Planner rule done 2026-12-19; validator warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
-| 25 | No reference for known platform limits (added 2026-12-19) | Open | Proposed: adopt (reference file and planner step) | No |
-| 26 | Build lessons reach the framework only by hand (added 2026-12-19) | Open | Proposed: adopt (planner rule and request routing; with item 31) | No |
+| 25 | No reference for known platform limits (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; reference file and planner step) | No |
+| 26 | Build lessons reach the framework only by hand (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; planner rule and request routing; with item 31) | No |
 | 27 | Plan text and authorizations are checked in one direction only (added 2026-12-19) | Planner rule done 2026-12-19; setup warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
 | 28 | Monitor test edits that change what a test asserts (added 2026-12-19) | Done 2026-12-19 (monitor section 6 test-edit classes, section 7 listing) | Adopt (confirmed 2026-12-19) | Done |
 | 29 | Monitor commits carry the owner's identity (added 2026-12-19) | Monitor trailers and start check done 2026-12-19; integrator listing open | Adopt (confirmed 2026-12-19) | Done (monitor) |
 | 30 | Escalation channel not checked at start (added 2026-12-19) | Done 2026-12-19 (start report, test post, poll reminder) | Adopt (confirmed 2026-12-19) | Done |
-| 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Proposed: adopt (with P5, items 12 and 26) | No |
-| 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Proposed: defer (shadow mode first, after the prerequisites below) | No |
+| 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; with P5, items 12 and 26) | No |
+| 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Defer (confirmed 2026-12-19): shadow mode first, after the prerequisites below | No |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 Items that should be built together (each section also says so):
@@ -475,6 +475,8 @@ The owner has confirmed adopt / defer / drop for each item, with a branch or pla
 Decision state (2026-12-19):
 
 * **Confirmed adopt, done or partly done:** 1, 2, 3, 5 (planner parts, 2026-11-15); P2, P4, P8 (2026-12-15); 6, 13, 14, 15, 19, 20, 21, 23, 24, 27, 28, 29, 30 (batch A, 2026-12-19: the owner asked for them to be built).
-* **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6; and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint).
-* **Confirmed defer:** 9, P7.
-* **Still to confirm:** 4, 8, 10, 11, 12, 16, 17, 18, 22 (`release` block and gate helpers), 25, 26, 31 (proposed adopt) and 32 (proposed defer).
+* **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6, 25, 26, 31 (confirmed 2026-12-19); and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint).
+* **Confirmed defer:** 9, P7, 32 (confirmed 2026-12-19: shadow mode first, after its prerequisites).
+* **Still to confirm (all proposed adopt):** 4, 8, 10, 11, 12, 16, 17, 18 and 22 (`release` block and gate helpers).
+
+The owner confirmed items 23-32 on 2026-12-19: 23, 24, 27, 28, 29, 30 (already built in batch A), 25, 26, 31 (adopt) and 32 (defer).
