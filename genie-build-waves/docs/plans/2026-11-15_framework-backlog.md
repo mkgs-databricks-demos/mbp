@@ -31,6 +31,17 @@ State on `main` is as of the date above.
 | 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Open | Adopt (planner rules) | Yes (planner docs, small) |
 | 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Open | Adopt (extends P4) | Yes (small) |
 | 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Open | Adopt (planner and runner rules now; prior-status input with P1) | Yes, if sessions publish or release |
+| 22 | SDK and library build practices (added 2026-12-19) | Planner section drafted ("SDK and library builds"); validator and gate support open | Adopt (planner section now; `release` manifest block and checks later) | Yes, for any project that ships a versioned package (planner section only) |
+| 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Open | Adopt (runner and planner docs) | Yes (small) |
+| 24 | Self-checks that read a parallel session's files see mid-edit snapshots (added 2026-12-19) | Open | Adopt (planner rule; validator warning later) | No |
+| 25 | No reference for known platform limits (added 2026-12-19) | Open | Adopt (reference file and planner step) | No |
+| 26 | Build lessons reach the framework only by hand (added 2026-12-19) | Open | Adopt (planner rule and request routing) | No |
+| 27 | Plan text and authorizations are checked in one direction only (added 2026-12-19) | Open | Adopt (setup warning) | No |
+| 28 | Monitor test edits that change what a test asserts (added 2026-12-19) | Open | Adopt (monitor skill rule) | Yes (small) |
+| 29 | Monitor commits carry the owner's identity (added 2026-12-19) | Open | Adopt (required trailer and start check) | Yes (small) |
+| 30 | Escalation channel not checked at start (added 2026-12-19) | Open | Adopt (start check and reminder) | Yes (small) |
+| 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Adopt (with P5 and item 26) | No |
+| 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Defer: shadow mode first, after the prerequisites below | No |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 ## 1. Freshness is measured from the run start
@@ -244,6 +255,171 @@ Proposed:
 * **Runner skill (now):** before any side effect (publish, release, register, deploy, start an eval), check whether the target already holds the result, and record each completed side effect in `progress.done` with its evidence (path, version, sha, run id).
 * **Planner skill (now):** plans for publish or release steps say how a repeat is detected ("already published with identical content") and require such guards to compare content, not bytes, unless the build is proven byte-reproducible (fixed `SOURCE_DATE_EPOCH`, pinned build backend).
 * **Job (with P1's interim mode):** a fresh run passes each re-running session the prior run's status file (`prior_status` input, for example from `skip_passed_from_run=<run_id>`), so `blocked` sessions resume from `progress.done` instead of from scratch, and passed sessions are skipped.
+
+## 22. SDK and library build practices
+
+Projects that ship a versioned package (a wheel, a CLI, templates or skills that other projects install) hit the same failures in one consumer SDK build: a version bump blocked by pins in other sessions' files (five registry or pin tests in one build), a release check that refused an identical rebuild because the wheel build was not byte-reproducible, a fresh run that repeated a publish, a cross-session feature whose parts passed separately while the whole did not work, and an evaluation that outlived its session. Items 14, 15, 16, 19 and 21 cover the framework mechanics; this item collects the planning rules and adds the release-specific checks no other item has.
+
+Proposed:
+
+* **Now (planner skill, drafted):** the "SDK and library builds" section of `src/skills/genie-build-planner/SKILL.md`. It covers:
+  * versions and releases: one version source, reproducible builds, publish once with content-based repeat checks, test the published artifact, one release session, recorded side effects;
+  * tests and ownership: registry tests go with the items they list, default-on generator features prove the old output when switched off, clean test copies;
+  * features across sessions: one end-to-end acceptance test, no checks that pass on nothing, registered state after registration;
+  * evaluations: estimate and split, waiting is `in_progress`, versioned benchmarks;
+  * running and distributing: repair over fresh run, consumers wait for the release, outputs tools cannot write.
+* **Later (manifest and validator):** an optional `release` block, for example `{"version_source": "pyproject.toml", "version_pins": ["<glob or path>", ...], "session": "<release session id>", "artifact": "<build output glob>"}`. `validate_manifest` warns when a file in `version_pins` is owned by a session other than the release session, or when the release session does not own `version_source`.
+* **Later (gate helpers):** two built-in checks the release wave's gate can name:
+  * `version_consistent`: every pin equals `version_source`;
+  * `artifact_reproducible`: build the artifact twice in a clean copy and compare bytes, or contents when the project opts out of byte reproducibility.
+* **Later (consumer waves):** a consumer wave (a child build, an example install) can declare `requires_release: "<version>"`, checked before its sessions start. Build it with item 11 (machine-checked wave preconditions).
+
+Not proposed: a framework-owned release job. Release steps stay in the project (its own bundle and checks); the framework only plans, checks and records them.
+
+## 23. Owner authorizations vs runner guardrails: which wins
+
+The runner skill forbids dropping objects the session did not create. In a 2026-12-15 build, a spike session's owner authorization explicitly approved dropping 51 named scratch views created earlier in the same build. The session followed the object-specific approval and limited the DDL to exactly those views, but recorded the tension and asked the framework to state which rule wins.
+
+Proposed:
+
+* **Runner skill:** state the precedence. An owner authorization that names the exact objects (or a pattern scoped to this build's own resources) overrides a general guardrail for those objects only. General or unnamed wording never does, and hard platform protections (`protected_resources`, P6) always win.
+* **Planner skill:** destructive authorizations name the objects (list, or schema plus prefix created by a named earlier session) and say why. The session records each object it acted on in `assets_changed`.
+
+## 24. Self-checks that read a parallel session's files see mid-edit snapshots
+
+In a 2026-12-18 build, a session's own pytest run read the manifest file of a scaffolded kit that a parallel session in the same wave was editing. It failed on a wave title the other session had just changed. On an earlier copy it also warned about a missing run approval, a warning that did not come back on a fresh copy (probably a mid-edit snapshot). The session spent time on a failure that was not its own, and recorded requests for the parallel session.
+
+Proposed:
+
+* **Planner rule:** a session's self-checks read only its owned paths, or files no session in the same wave edits. Tests whose inputs a parallel session owns run in the wave gate, after integration, not in the session.
+* **Validator (later, with P2 and item 16):** warn when a session in a wave owns tests that read files owned by another session in the same wave (by name or by an explicit `test_inputs` field).
+
+## 25. No reference for known platform limits
+
+Planners and sessions rediscover the same platform limits build after build, and the limits change under them. Examples from builds 1 and 2:
+
+* The Databricks CLI cannot run from serverless notebook shells (web terminal only).
+* Session tools cannot write dashboard `.lvdash.json` objects in a Git folder (item 4).
+* `bundle destroy` and deletes are blocked for unattended sessions.
+* An unchanged Genie agent file is not rewritten on deploy.
+* A Genie evaluation runs about one question per minute (item 15).
+* The Genie agent data-source limit was documented as 30 in a template README when it is 50. A session found it, and the owner corrected it.
+
+Proposed:
+
+* A framework reference file (for example `docs/design/platform-limits.md`): one row per limit with what it blocks, the workaround, the planning rule, and the date and build that last verified it.
+* **Planner step:** before writing plans, read the reference and copy the rows that apply into `context_files` or the plans. Limits older than a set age, or used for a gate, are re-verified by a spike session.
+* Build observations of type "platform limit" are copied into the reference (item 26).
+
+## 26. Build lessons reach the framework only by hand
+
+A consumer build records skill gaps, template fixes and platform limits in its own observations file, and a final docs session consolidates them. Lessons that belong to the framework (planner, runner, integrator, monitor, job notebooks) reach this backlog only if the owner triages them by hand. In build 2 that took several owner passes and added backlog items 14 to 22. Session requests have no target for "the framework".
+
+Proposed:
+
+* **Request schema (item 5):** allow `to: "framework"` with a `component` (planner, runner, integrator, monitor, job). The integrator lists framework requests in its wave summary, and `build_verdict` (with the item 12 ledger) collects them for the build.
+* **Planner rule:** every build plans a final observations session whose file has a framework tag (or a separate framework table) and a gate that checks one row per reported item. The owner copies framework rows to this backlog, citing the build.
+* Platform-limit rows also go to the item 25 reference.
+
+## 27. Plan text and authorizations are checked in one direction only
+
+Setup warns when a plan's scope mentions a run with no `jobs.run_now` authorization. It does not warn in the other direction. In a 2026-12-18 build a plan's scope said "files only, deployment happens in another session", while the manifest gave that session `bundle.deploy`, and a session in the next wave had to point out the mismatch.
+
+Proposed:
+
+* **Setup warning:** for each session with a side-effect authorization (`bundle.deploy`, `jobs.run_now`, `uc_skills.publish`, destructive actions), warn when the plan's Scope or Tasks never mention that action or its target, or say the opposite ("files only", "no deploy").
+* **Planner rule:** a plan's Scope names every side effect its authorizations allow, and nothing more.
+
+## 28. Monitor test edits that change what a test asserts
+
+In the 2026-12-18 build the level-4 monitor unblocked a session with a commit to a test file no session owned. It replaced an assertion that a build-1 example config has no `features` block with a narrower conditional check (if the block exists, a named preview must not be `apply`), and dropped `cfg.features is None` from another assertion. The change was reasonable and the build continued. But only guardrail 5 ("smallest change") governed it, and a monitor that makes a failing test pass by weakening it is the failure mode the owner most needs to see. A second monitor commit only bumped two version pins, a different kind of test edit.
+
+Proposed (monitor skill, section 6):
+
+* Classify every test edit:
+  * **pin update**: a literal that tracks a value the build changed on purpose (a version, a count after an item was added);
+  * **assertion change**: what the test checks is different.
+* A pin update is a normal level 3-4 fix.
+* An assertion change quotes the old and new assertion in the report and the commit message, says why the old check no longer holds, and keeps an equal or stronger replacement check.
+* Removing a check without a replacement is a stop condition (guardrail 9): escalate with the diff.
+* Code review (section 7) lists assertion changes separately from other monitor commits.
+
+## 29. Monitor commits carry the owner's identity
+
+Both monitor commits in the 2026-12-18 build were authored as the owner. Only the `monitor:` message prefix marks them. Guardrail 8 asks for the monitor's own Git identity "if you have one" and a `Build-Run:` trailer, but nothing checks either, so `git log --author` and blame credit the owner with changes the owner never reviewed.
+
+Proposed:
+
+* **Section 0 (start):** report which author name and email commits will use. When it is the owner's, say so in the first message.
+* **Guardrail 8:** make the trailers required: `Build-Run: <run_id> wave <w>` and `Monitor-Session: <id>`, plus `Co-authored-by` when the author is the owner.
+* **Integrator and code review:** list commits with a `monitor:` prefix or `Monitor-Session` trailer as monitor commits.
+* Pair with P4's credential checks.
+
+## 30. Escalation channel not checked at start
+
+The monitor skill already supports out-of-band escalation (`escalation_channel` with `owner_slack_user_id`: the report is posted in a Slack thread mentioning the owner, in `native_sync` or `poll` mode). In the 2026-12-18 build, an escalation posted at 18:23 UTC had no owner response for about five hours, and the build stood still. Whether that build's monitor had an escalation channel configured was not checked. Either way, nothing at start tells the owner whether escalations will reach them outside the session chat.
+
+Proposed:
+
+* **Section 0 (start):** state the escalation route in the first message: `Escalations: Slack <channel> mentioning <owner>` or `Escalations: session chat only (no escalation_channel)`, and post a test message to the channel when one is set.
+* **Level 4 without a channel:** warn in the first message that unanswered escalations will stall the build, and recommend setting one.
+* **Reminder:** in `poll` mode, one reminder mention after a set time (for example half of `max_wait_hours`) with the same options.
+
+## 31. Monitor lessons stay in the monitor's own notes
+
+Twice in the 2026-12-18 build the monitor said it had saved a lesson ("prefer a repair over a fresh run when a gate needs an artifact started after the run start") in its own notes. Neither the owner nor the next monitor session can read those notes. The lesson reached the framework only because the owner wrote it into this backlog (item 14).
+
+Proposed:
+
+* **Monitor skill:** a lesson that changes how the monitor decides goes:
+  * into the hand-off file (P5), so the next monitor session reads it;
+  * into the escalation thread or final report as a `to: "framework"` request (item 26), so the owner can turn it into a skill change.
+* Private notes are fine as a cache, never as the only copy.
+* The final report lists lessons learned during the build.
+
+## 32. Level 5 monitor: decide for the owner within a written policy
+
+Levels 1-4 grow the monitor's **actions** (report, repair, fix, run). Most escalations in the 2026-12-18 build were not missing actions but owner **decisions**:
+
+* accept a published artifact whose contents match the source;
+* add a clarifying note to a plan;
+* re-run setup after a committed manifest edit;
+* run a named registration job;
+* clear an owner stop whose precondition is met;
+* choose among design options.
+
+Level 5 would let the monitor make some of these decisions under a written policy, without widening its permissions.
+
+Proposed:
+
+* **Decision policy in the manifest** (for example `owner_policy`), a list of allowed decision kinds, each with a limit per build:
+  * `accept_identical_artifact`: content-identical republish;
+  * `plan_clarification`: plan or manifest text edits that do not change `owned_paths`, scope, waves or authorizations;
+  * `rerender_setup`: setup that only re-renders committed changes;
+  * `run_named_job`: jobs listed by name;
+  * `clear_owner_stop`: an owner stop whose precondition is machine-checked (items 11, 22);
+  * `default_after_hours`: take the recommended option after N hours without an owner answer.
+  * Anything not listed escalates as at level 4.
+* **Only reversible decisions default.** Each decision kind is marked reversible or not. A timeout default applies only to reversible kinds, and design choices default only when the policy names them.
+* **Decision log in Git** (with item 10): every level-5 decision records the options, the evidence (file and line), the option taken, and how to undo it. It is posted to the escalation channel (item 30) so the owner can veto after the fact.
+* **Limits that stay at level 5:**
+  * no merge or push to `main`;
+  * no destroy or recreate;
+  * no permissions, grants, secrets or groups;
+  * no production targets;
+  * no assertion removed without a replacement (item 28);
+  * the build-level budget (item 12).
+* **Shadow mode first:** at level 4, the monitor also writes what it would have decided at level 5 for each escalation. The owner compares those with their actual decisions over at least one build before enabling level 5.
+
+Prerequisites, because each one is a level-4 gap that level 5 would make more costly:
+
+* item 7 / P1: a repair re-runs blocked sessions;
+* items 14 and 21: a fresh run keeps finished evidence and does not repeat side effects;
+* item 12 / P5: build ledger and budget;
+* item 23: authorization precedence;
+* item 28: test edits;
+* item 30: escalation reach;
+* P6: `protected_resources`.
 
 ## Done when
 

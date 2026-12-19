@@ -291,3 +291,40 @@ Then verify the manifest is valid JSON and all plan files referenced in it exist
 - **Owner-only steps.** Genie Code's tools may block `bundle destroy` and file or folder deletes (full list: "Operations unattended sessions cannot do"). Write those as owner steps in runbooks and plans, with the exact commands, rather than session tasks.
 - **Repo-root files nobody owns.** An untracked file at the project root (for example a starter notebook kept for terminal compute) is reported by the integrator as a stray. Commit it before the build or add it to `.gitignore`.
 - **Migrations need convergence.** If an edit wave touches database migrations, SQL DDL, or schema files, the next wave must include either a `table` runtime target check (for `workspace` mode) or a converge wave that deploys and exercises the schema. Static gates (bundle validate, file existence) do not catch runtime schema bugs like missing columns or wrong references.
+
+## SDK and library builds
+
+Use these rules when the project ships a versioned package (a wheel, a CLI, templates or skills that other projects install). They come from SDK builds where each rule's absence cost a failed gate, a repair or a fresh run. Framework support that is still open is noted with its backlog item (`docs/plans/2026-11-15_framework-backlog.md`).
+
+### Versions and releases
+
+- **One version source.** The version is written in one place (`pyproject.toml` `[project] version` or equivalent). Template defaults, example configs and tests read it or are checked against it by one test. List every remaining pin in the release session's plan, and give that session every file that holds one. A version bump that meets a pin in another session's file ends `blocked` with everything else passing.
+- **Reproducible builds.** The artifact build sets a fixed `SOURCE_DATE_EPOCH` (for example `315532800`, 1980-01-01), removes `build/` and `dist/` first (setuptools can reuse a stale `build/lib` on workspace files and ship old modules), and runs with pinned build backend versions. Plan a test that the build command keeps these settings. Without them every deploy produces a different file for the same source.
+- **Publish once; repeats are no-ops.** A release step copies the build to an immutable versioned location and never replaces a published version. Its "already published" check compares entry names and contents, not whole-file bytes, unless the build is proven byte-reproducible: identical contents count as already published, and different contents fail. Changing a published artifact means a version bump.
+- **Test what was published.** Smoke tests, consumer installs and skills publish read the published artifact (the versioned location), not `dist/` or the source tree. Add a check that the published artifact matches the source of the release commit (module by module).
+- **One release session, last in its wave.** It owns the version bump, the changelog, the release record and the pins. The release record (version, artifact hash, checks, run ids) goes in a session summary, not in committed bundle files.
+- **Record one-time side effects.** For each publish, release, registration or deploy, the session records the result and evidence in `progress.done` and checks the target before repeating it. A re-run that starts from the plan repeats side effects otherwise (backlog item 21).
+
+### Tests and ownership
+
+- **Registry tests go with the items they list.** Tests that list, count or pin the project's items (skills, plans, templates, example configs, "every plan is referenced") are owned by the session that adds an item, or the plan records the test change as a request for the owning session. Name-based unowned-test warnings (P2) do not catch these (backlog item 16).
+- **Default-on generator features prove the old output.** When a session adds an output that is on by default (a page, a field, a file), plan a test that the feature switched off reproduces the previous output exactly. Compare golden fixtures as parsed data (JSON, YAML), not text, and document the command that regenerates them.
+- **Clean test copies.** Run the full suite in a clean copy of the tree (`/tmp`), never in the build folder, and point it at the framework checkout the tests need (P3).
+
+### Features across sessions
+
+- **One end-to-end acceptance test per feature.** When a feature spans sessions (a generator, a reader, benchmark questions), one session owns a test that runs the whole path on the example domain, and its gate names that test. Separately built parts with no joining test passed their own checks while the feature did not work.
+- **No checks that pass on nothing.** "One row per X" also states the expected count or requires at least one X, and a rate or ratio over zero items is reported as "not tested" (backlog item 19).
+- **Registered state after registration.** A gate that queries registered or deployed objects (views, jobs, dashboards) comes after the session that registers them, or the wave registers first, or the check reads the committed definitions.
+
+### Evaluations and long external work
+
+- **Estimate and split.** Estimate eval or job duration in the plan (questions x observed rate from the last build's history). When it exceeds about half a session's budget, one session starts the work and records its id, and a later session or wave collects and scores it.
+- **Waiting is `in_progress`.** A session near its budget while external work it started is still running writes `in_progress` with `progress.next` naming the id; `w<w>_continue` resumes it in the same run. `blocked` is final and is never used for waiting (backlog item 15).
+- **Version benchmarks.** Keep benchmark versions and an append-only accuracy history with the eval id, start time and scoring basis, so a later build can tell a regression from a benchmark change.
+
+### Running and distributing
+
+- **Prefer a repair over a fresh run** when the failed wave already holds finished, freshness-checked evidence or one-time side effects (backlog item 14).
+- **Consumers wait for the release.** A downstream build or example that installs the package (a child build, a template smoke test) is an owner stop or a later wave with a precondition that the version is published, not a session in the release wave.
+- **Outputs tools cannot write.** Plan an owner step or an approved import path for artifacts the session tools cannot write in a Git folder (dashboard `.lvdash.json` objects; backlog item 4).
