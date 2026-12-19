@@ -20,4 +20,12 @@
 # A bundle deploy always publishes the dashboard (D5): there is no publish setting. Data access
 # (viewer by default), run-as identity and grants are per-target variables in databricks.yml.
 resources:
-  dashboards: {}
+  dashboards:
+    bakehouse_retail_sales:
+      display_name: Bakehouse Retail Sales
+      file_path: ../.rendered/bakehouse_retail_sales.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}
+      embed_credentials: ${var.dashboard_data_access.embed_credentials}
+      permissions: ${var.dashboard_permissions}
