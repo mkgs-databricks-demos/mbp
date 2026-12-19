@@ -13,25 +13,25 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 1 | Freshness is measured from the run start | Planner rule done 2026-11-15; gate change open | Adopt | Done (planner) |
 | 2 | Tracked gate waivers and gate preconditions | Planner guidance done 2026-11-15; `waivers` block open | Adopt (planner guidance now, `waivers` block later) | Done (planner) |
 | 3 | Owner-interactive steps | Planner list done 2026-11-15; `owner_steps` field open | Adopt (planner list now, `owner_steps` field later) | Done (planner) |
-| 4 | Sessions cannot edit dashboard objects | Open (evidence added 2026-12-18) | Proposed: adopt (planner guidance) | Only if the project has dashboards |
+| 4 | Sessions cannot edit dashboard objects | Open (evidence added 2026-12-18) | Adopt (confirmed 2026-12-19; planner guidance) | Only if the project has dashboards |
 | 5 | One request schema and routing to later sessions | Schema and grouping done 2026-11-15; warn/fail option open | Adopt | Done (schema) |
 | 6 | Non-standard session status values | Runner skill lists the allowed values 2026-12-19; integrator hint open | Adopt (confirmed 2026-12-19) | Done (runner) |
 | 7 | Failed or blocked sessions end SUCCESS | Documented; design note; monitor handles it with fresh runs (2026-11-25) | **Adopt** (raised 2026-11-25 after a consumer build: biggest remaining monitor-autonomy gap). Amended 2026-12-15 by [P1](2026-12-13_build-efficiency-proposals.md#p1-blocked-on-an-unowned-file-must-be-re-runnable-by-a-repair): `blocked_on: unowned_path` must also fail the iteration; interim skip-passed fresh-run mode | No, but next framework build |
-| 8 | Error patterns that match the redaction placeholder | Open | Proposed: adopt (planner note) | Only if telemetry gates are used |
+| 8 | Error patterns that match the redaction placeholder | Open | Adopt (confirmed 2026-12-19; planner note) | Only if telemetry gates are used |
 | 9 | Tooling versions (CLI, Node) | Partly | Defer | Only for JS projects |
-| 10 | Owner decisions recorded in Git (added 2026-11-25) | Open | Proposed: adopt (design; absorbs item 2's `waivers`) | No |
-| 11 | Machine-checked wave preconditions (added 2026-11-25) | Open | Proposed: adopt (design; with item 22's `requires_release`) | No |
-| 12 | No build-level verdict across runs (added 2026-11-25) | Open | Proposed: adopt; build together with item 31 and [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
+| 10 | Owner decisions recorded in Git (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19; design; absorbs item 2's `waivers`) | No |
+| 11 | Machine-checked wave preconditions (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19; design; with item 22's `requires_release`) | No |
+| 12 | No build-level verdict across runs (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19); build together with item 31 and [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
 | 13 | Repair guide still says a repair reruns a failed session (added 2026-11-25) | Done 2026-12-19 (repair guide rows split) | Adopt (confirmed 2026-12-19) | Done |
 | 14 | A fresh run discards finished, freshness-checked evidence (added 2026-12-18) | Monitor rule and repair guide done 2026-12-19 (keep-the-run path untested); gate `fresh_since` open | Adopt (confirmed 2026-12-19; gate part with item 1) | Done (monitor rule); test the path on a scratch instance |
 | 15 | Long external work outlives a session (added 2026-12-18) | Runner and planner rules done 2026-12-19 (`progress.wait_id`); poll task open | Adopt (confirmed 2026-12-19; poll task deferred) | Done (rules) |
-| 16 | Tests that list registered items block the session that adds one (added 2026-12-18) | Open (planner SDK section has the rule) | Proposed: adopt (extends P2) | No |
-| 17 | Owner commits during a run race the integrator (added 2026-12-18) | Open | Proposed: adopt (design) | No |
-| 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Proposed: adopt (warning) | No |
+| 16 | Tests that list registered items block the session that adds one (added 2026-12-18) | Open (planner SDK section has the rule) | Adopt (confirmed 2026-12-19; extends P2) | No |
+| 17 | Owner commits during a run race the integrator (added 2026-12-18) | Open | Adopt (confirmed 2026-12-19; design) | No |
+| 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Adopt (confirmed 2026-12-19; warning) | No |
 | 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Done 2026-12-19 (planner gate rules) | Adopt (confirmed 2026-12-19) | Done |
 | 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Monitor start report done 2026-12-19; exact scopes and grants open (cause unconfirmed) | Adopt (confirmed 2026-12-19) | Done (report) |
 | 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Runner and planner rules done 2026-12-19; `prior_status` input open | Adopt (confirmed 2026-12-19; input with P1) | Done (rules) |
-| 22 | SDK and library build practices (added 2026-12-19) | Planner section done ("SDK and library builds"); `release` block and gate helpers open | Proposed: adopt (`release` block and checks later) | Done (planner section) |
+| 22 | SDK and library build practices (added 2026-12-19) | Planner section done ("SDK and library builds"); `release` block and gate helpers open | Adopt (confirmed 2026-12-19; `release` block and checks later) | Done (planner section) |
 | 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Done 2026-12-19 (runner "Which rule wins", planner rule) | Adopt (confirmed 2026-12-19) | Done |
 | 24 | Self-checks that read a parallel session's files see mid-edit snapshots (added 2026-12-19) | Planner rule done 2026-12-19; validator warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
 | 25 | No reference for known platform limits (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; reference file and planner step) | No |
@@ -475,8 +475,8 @@ The owner has confirmed adopt / defer / drop for each item, with a branch or pla
 Decision state (2026-12-19):
 
 * **Confirmed adopt, done or partly done:** 1, 2, 3, 5 (planner parts, 2026-11-15); P2, P4, P8 (2026-12-15); 6, 13, 14, 15, 19, 20, 21, 23, 24, 27, 28, 29, 30 (batch A, 2026-12-19: the owner asked for them to be built).
-* **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6, 25, 26, 31 (confirmed 2026-12-19); and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint).
+* **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6, 25, 26, 31, and 8, 10, 11, 12, 16, 17, 18 (confirmed 2026-12-19); the planner guidance in 4 (evidence only so far); and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint, item 22's `release` block and gate helpers).
 * **Confirmed defer:** 9, P7, 32 (confirmed 2026-12-19: shadow mode first, after its prerequisites).
-* **Still to confirm (all proposed adopt):** 4, 8, 10, 11, 12, 16, 17, 18 and 22 (`release` block and gate helpers).
+* **Still to confirm:** none. Every item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
 
-The owner confirmed items 23-32 on 2026-12-19: 23, 24, 27, 28, 29, 30 (already built in batch A), 25, 26, 31 (adopt) and 32 (defer).
+The owner confirmed items 23-32 on 2026-12-19: 23, 24, 27, 28, 29, 30 (already built in batch A), 25, 26, 31 (adopt) and 32 (defer). The same day the owner confirmed adopt for the remaining proposed items: 4, 8, 10, 11, 12, 16, 17, 18 and 22.

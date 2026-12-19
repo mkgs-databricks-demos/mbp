@@ -29,7 +29,7 @@ The framework backlog (`docs/plans/2026-11-15_framework-backlog.md`) had grown t
 ## Decisions
 
 * The owner asked for batch A to be built, which confirms adopt for items 6, 13, 14, 15, 19, 20, 21, 23, 24, 27, 28, 29 and 30. Items 4, 8, 10, 11, 12, 16, 17, 18, 22, 25, 26, 31 (adopt) and 32 (defer) are now marked "Proposed" until the owner confirms them.
-* Follow-up the same day: the owner confirmed items 23-32. Items 25, 26 and 31 are now confirmed adopt (not started) and 32 confirmed defer; items 4, 8, 10, 11, 12, 16, 17, 18 and 22 remain proposed.
+* Follow-up the same day: the owner confirmed items 23-32. Items 25, 26 and 31 are now confirmed adopt (not started) and 32 confirmed defer; items 4, 8, 10, 11, 12, 16, 17, 18 and 22 were then confirmed adopt as well, so every backlog item now has an owner decision.
 * Item 20's second half (exact scopes and grants for the monitor's UC skill read) stays open: the cause in the 2026-12-15 build is still unconfirmed.
 * Item 23 refers to "protected" objects without a `protected_resources` field (P6, not built): until then it means what the manifest or plan marks protected, plus production targets, permissions, grants and secrets.
 * The keep-the-run path (item 14) is documented as untested and must be tried on a scratch instance before a real build relies on it.
