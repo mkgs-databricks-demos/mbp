@@ -30,6 +30,7 @@ State on `main` is as of the date above.
 | 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Adopt (warning) | No |
 | 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Open | Adopt (planner rules) | Yes (planner docs, small) |
 | 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Open | Adopt (extends P4) | Yes (small) |
+| 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Open | Adopt (planner and runner rules now; prior-status input with P1) | Yes, if sessions publish or release |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 ## 1. Freshness is measured from the run start
@@ -167,6 +168,8 @@ Proposed:
 * **Later (gate):** apply item 1's `fresh_since` (`run_start` | `wave_start` | build start from the item 12 ledger) to gate-text freshness too, with the gate session given the value instead of computing "run start" itself.
 * Becomes simple once item 7 / P1 ship: a repair then re-runs blocked sessions in the same run.
 
+Second instance (2026-12-18, same build, wave 2-17): a session published a release, then was blocked on unowned version pins. The monitor's fresh run re-ran the session, which rebuilt and re-released the same version; the release check refused the rebuild. See item 21.
+
 ## 15. Long external work outlives a session
 
 A session that starts long external work (a Genie evaluation of 251 questions at about one per minute, a long job run, a pipeline full refresh) can run out of session time while the work is still running. In the 2026-12-18 build the session wrote `blocked`, and its `progress.next` said "poll the same eval run, then score". `blocked` is in `FINAL_STATUSES` (`session_status.py`), and the continuation pass (`find_incomplete_sessions`) resumes only non-final statuses, so the resume plan the session wrote was never used.
@@ -177,6 +180,8 @@ Proposed:
 * **Planner skill (now):** estimate external durations in the plan (for example eval questions x observed seconds per question, from the last build's `accuracy_history`). When the estimate exceeds about half the session budget, split the work: one session starts it and records the id, and a later session or wave collects and scores it.
 * **Later (job):** an optional non-LLM poll task per session (`wait_for: {kind: genie_eval | job_run | pipeline_update, id_from: status.progress.wait_id, timeout_s}`) between `w<w>_sessions` and the continuation pass, so waiting costs no session time.
 
+Confirmed (2026-12-18): in the next run the same session, at its budget, wrote `in_progress` with `progress.next` naming the eval run. `w<w>_continue` resumed it, polled the eval to `DONE`, scored it, and the wave passed. The runner rule needs no job change; only the runner skill text is missing.
+
 ## 16. Tests that list registered items block the session that adds one
 
 P2's warning (done) matches tests to owned source **by name**. It does not catch tests that list or count registered items, which was the most common blocker in the 2026-12-18 build: four sessions were blocked by such a test owned by another session. One added a seventh skill, but a skills-publish test expected six; one added two run-kit plans, but a test requires every plan to be referenced by a manifest a later session owns; and one added a config block, but an example-config test pinned the old file. Each cost a failed gate, an owner or monitor commit, and a repair or a new run.
@@ -186,6 +191,8 @@ Proposed:
 * Planner skill: list the project's **registry tests** in the manifest (`registry_tests: [{path, lists: "skills/*/SKILL.md" | "plans/**/*.md" | <glob>}]`). A session whose `owned_paths` can add a file matching `lists` must own that test, or its plan names the test change as a request for the owning session.
 * `validate_manifest` (warning, like P2): for each registry test, warn when a session can add a matching file and neither owns the test nor has a recorded request for it.
 * Optional: P2's `shared_test_paths` covers registry tests by default, with the integrator reporting the edit.
+
+Fifth instance (2026-12-18): the release session bumped the package version, but two older version pins (a bundle template default and a config test) belonged to other sessions. The release passed every other check and was blocked; the monitor bumped the pins in a commit. A version pin is a registry-test case: `registry_tests` should accept `pins: <version source>` as well as `lists: <glob>`.
 
 ## 17. Owner commits during a run race the integrator
 
@@ -227,6 +234,16 @@ Proposed (extends P4's start checks):
 
 * Section 0 of the monitor skill also reads the published skill (and its version or commit) at start, and reports in the first message which copy is in effect: `UC skill <name>@<version>`, or `repository copy at <commit>: UC read failed with <error>`.
 * The requirements doc lists the exact scopes and grants the monitor's principal needs to read UC skills, and the setup or credential check verifies them.
+
+## 21. Re-runs repeat one-time side effects
+
+A fresh run (item 13) or a re-run session starts again from the plan, and the runner skill has no input for what an earlier run of the same session already did. In the 2026-12-18 build a release session published version 0.2.0, then ended `blocked` on two unowned version pins (item 16). The fresh run re-ran the session from the start: it redeployed, which rebuilt the wheel with new zip timestamps (the build was not byte-reproducible), and ran the release job again. The job's "a published version is never changed" check compares whole-file sha256, so it refused the identical-content rebuild, and the wave failed a second time. An earlier session in the same build improvised the missing step and read the earlier run's status by hand ("prior run read").
+
+Proposed:
+
+* **Runner skill (now):** before any side effect (publish, release, register, deploy, start an eval), check whether the target already holds the result, and record each completed side effect in `progress.done` with its evidence (path, version, sha, run id).
+* **Planner skill (now):** plans for publish or release steps say how a repeat is detected ("already published with identical content") and require such guards to compare content, not bytes, unless the build is proven byte-reproducible (fixed `SOURCE_DATE_EPOCH`, pinned build backend).
+* **Job (with P1's interim mode):** a fresh run passes each re-running session the prior run's status file (`prior_status` input, for example from `skip_passed_from_run=<run_id>`), so `blocked` sessions resume from `progress.done` instead of from scratch, and passed sessions are skipped.
 
 ## Done when
 
