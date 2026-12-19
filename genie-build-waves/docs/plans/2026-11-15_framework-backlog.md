@@ -29,7 +29,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 17 | Owner commits during a run race the integrator (added 2026-12-18) | Open | Adopt (confirmed 2026-12-19; design) | No |
 | 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Adopt (confirmed 2026-12-19; warning) | No |
 | 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Done 2026-12-19 (planner gate rules) | Adopt (confirmed 2026-12-19) | Done |
-| 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Monitor start report done 2026-12-19; cause found 2026-12-19 (CLI path without `dbfs:`), command fixed in the monitor skill; scopes and grants list open | Adopt (confirmed 2026-12-19) | Done (report) |
+| 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Monitor start report done 2026-12-19; both causes found 2026-12-19 (CLI path without `dbfs:`, fixed in the monitor skill; CLI profile without the `files` OAuth scope, fixed in the monitor's profile); requirements doc updated 2026-12-19 (profile scope, error texts, `dbfs:` command, acceptance check 8); automated scope check open | Adopt (confirmed 2026-12-19) | Done (report) |
 | 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Runner and planner rules done 2026-12-19; `prior_status` input open | Adopt (confirmed 2026-12-19; input with P1) | Done (rules) |
 | 22 | SDK and library build practices (added 2026-12-19) | Planner section done ("SDK and library builds"); `release` block and gate helpers open | Adopt (confirmed 2026-12-19; `release` block and checks later) | Done (planner section) |
 | 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Done 2026-12-19 (runner "Which rule wins", planner rule) | Adopt (confirmed 2026-12-19) | Done |
@@ -266,16 +266,21 @@ Done 2026-12-19: planner skill Step 3 gate rules "No checks that pass on nothing
 
 ## 20. Monitor cannot read its UC skill, silently
 
-In the 2026-12-15 consumer build the level-4 monitor could not read the monitor skill published to Unity Catalog, and it followed the repository copy instead. The run went on, but the owner could not tell which skill version the monitor was following, and the cause (the OAuth secret's scopes or the service principal's UC grants) is still unconfirmed.
+In the 2026-12-15 consumer build the level-4 monitor could not read the monitor skill published to Unity Catalog, and it followed the repository copy instead. The run went on, but the owner could not tell which skill version the monitor was following, and the cause was unconfirmed at the time (found 2026-12-19: the CLI path and the profile's OAuth scopes, not the UC grants; see below).
 
 Proposed (extends P4's start checks):
 
 * Section 0 of the monitor skill also reads the published skill (and its version or commit) at start, and reports in the first message which copy is in effect: `UC skill <name>@<version>`, or `repository copy at <commit>: UC read failed with <error>`.
 * The requirements doc lists the exact scopes and grants the monitor's principal needs to read UC skills, and the setup or credential check verifies them.
 
-Done 2026-12-19 (first bullet): monitor skill section 0 step 6 reports which copy is in effect (UC skill matching or differing from the repository at a commit, or the repository copy with the exact UC read error). Still open (second bullet): the exact scopes and grants list.
+Done 2026-12-19 (first bullet): monitor skill section 0 step 6 reports which copy is in effect (UC skill matching or differing from the repository at a commit, or the repository copy with the exact UC read error). Done 2026-12-19 (second bullet, docs): `docs/plans/2026-11-03_devin-monitor-requirements.md` now says the CLI profile needs `files` whenever setup publishes the monitor skill, gives the `dbfs:` read command and both failure texts in the grants row, and adds acceptance check 8 (the skill read succeeds at start). Still open: no setup or credential check verifies the scope automatically (pair with P4).
 
-Cause found 2026-12-19: not scopes or grants. The monitor's principal held `USE CATALOG`, `USE SCHEMA` and `READ_VOLUME` on the skill (effective permissions), but the skill's own command `databricks fs cat /Skills/<catalog>/<schema>/genie_build_monitor/SKILL.md` has no `dbfs:` prefix, so the CLI read `/Skills/...` as a local path and failed with `file does not exist`. The same command with `dbfs:/Skills/...` returns the file. The monitor skill (intro and section 0 step 6) now uses the `dbfs:` form.
+Causes found 2026-12-19 (two, the first hiding the second):
+
+1. **Path.** The skill's own command `databricks fs cat /Skills/<catalog>/<schema>/genie_build_monitor/SKILL.md` had no `dbfs:` prefix, so the CLI read `/Skills/...` as a local path and failed with `file does not exist` before any API call. The monitor skill (intro and section 0 step 6) now uses `dbfs:/Skills/...`.
+2. **OAuth scope.** With the `dbfs:` form, the read reached the Files API and returned HTTP 403 Forbidden: the monitor's CLI profile requested `scopes = jobs,workspace`, without `files`. Adding `files` (`scopes = jobs,workspace,files`, same principal and secret) made the read succeed; `databricks current-user me` still returned the monitor principal.
+
+The grants were never the problem: the monitor's principal held `USE CATALOG`, `USE SCHEMA` and `READ_VOLUME` on the skill (effective permissions) throughout. The monitor skill intro already said the read "needs the `files` OAuth scope", but the path error hid the missing scope.
 
 ## 21. Re-runs repeat one-time side effects
 
