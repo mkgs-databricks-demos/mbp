@@ -23,6 +23,13 @@ State on `main` is as of the date above.
 | 11 | Machine-checked wave preconditions (added 2026-11-25) | Open | Adopt (design) | No |
 | 12 | No build-level verdict across runs (added 2026-11-25) | Open | Adopt; build together with [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
 | 13 | Repair guide still says a repair reruns a failed session (added 2026-11-25) | Open | Adopt (small, docs) | Yes: it contradicts the monitor skill |
+| 14 | A fresh run discards finished, freshness-checked evidence (added 2026-12-18) | Open | Adopt (monitor rule now; gate `fresh_since` with item 1) | Yes: the monitor rule |
+| 15 | Long external work outlives a session (added 2026-12-18) | Open | Adopt (runner and planner rules now; poll task later) | Only if the project runs long evals or jobs |
+| 16 | Tests that list registered items block the session that adds one (added 2026-12-18) | Open | Adopt (extends P2) | No |
+| 17 | Owner commits during a run race the integrator (added 2026-12-18) | Open | Adopt (design) | No |
+| 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Adopt (warning) | No |
+| 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Open | Adopt (planner rules) | Yes (planner docs, small) |
+| 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Open | Adopt (extends P4) | Yes (small) |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 ## 1. Freshness is measured from the run start
@@ -59,6 +66,8 @@ Proposed:
 A `.lvdash.json` stored as a dashboard workspace object cannot be edited as a file, and a Lakeview API write replaces the whole definition.
 
 Proposed (planner): dashboard edits are owner steps, or one dedicated session with an approved API path. The integrator notes requests that target a dashboard object.
+
+Evidence (2026-12-18, consumer build 2): a session that generates a dashboard could not write the rendered `.lvdash.json` into its Git folder: `dashboards_write` rejects token SQL (`${...}`), file tools cannot edit the object, and a Lakeview `PATCH` does not change the Git file. The owner imported the file with the workspace import API (format `AUTO`), which reads back byte for byte, twice in that build. Proposed addition: either a session authorization for a workspace import of a named `.lvdash.json` path, or an integrator step that imports rendered dashboard files listed in a session's status.
 
 ## 5. One request schema and routing to later sessions
 
@@ -135,6 +144,8 @@ Proposed:
 * The monitor's final report and the PR description quote the build verdict, not a single run's.
 * Edge cases to decide: a wave that passed in an earlier run but whose later rerun failed (latest wins, so the build is incomplete); ledger location in `workspace` mode; concurrent repairs (one run at a time already).
 
+Evidence (2026-12-18, consumer build 2): the build had five runs by wave 2-15. The monitor skill treats `max_repairs` as a total, but each fresh run starts with an empty repair history in the job, so the remaining budget lived only in the monitor's chat and the owner's messages, and was stated per run more than once. Proposed addition: the ledger (with P5) counts repairs **and** fresh runs per build, and the monitor reads its remaining budget from it.
+
 ## 13. Repair guide still says a repair reruns a failed session
 
 `docs/prompts/repair-failed-wave.md`, "Which tasks to rerun", row "A session (code, plan, or manifest fixed)", says to repair with `rerun_tasks` `w<w>_sessions`, `w<w>_integrate`, `w<w>_gate`. A session's `for_each` iteration ends SUCCESS even when its status is `blocked` or `fail` (item 7), and a repair keeps SUCCESS iterations, so that repair reruns no session: the integrator and gate re-read the same status and the wave fails again, using a repair. The monitor skill (section 5 note, section 8 step 4, section 4 owner-fix row) already says to start a fresh run from `w<w>_sync` instead; following the repair guide, an owner gave exactly this instruction in a 2026-11-25 consumer build and the monitor had to stop and ask.
@@ -145,6 +156,77 @@ Proposed (docs only; adopt now, before item 7 changes the behavior):
 * Add the owner-decision case: a status file set to `pass` by the owner (no session needs to run again) -> repair from `w<w>_integrate`.
 * Point to the monitor skill's "Goal over mechanism" rule so owners describe the outcome they want.
 * When item 7 ships (failed iterations fail), switch the first row back to a plain repair and update the monitor skill in the same change.
+
+## 14. A fresh run discards finished, freshness-checked evidence
+
+Item 13 tells the monitor to start a fresh run when a session ended `blocked` or `fail`, and item 1 notes that freshness is measured from the run start. In a 2026-12-18 consumer build the two collided. A wave's gate required an evaluation "started after the build run started" (a gate-text check, not a `require_fresh_deployment` target). The session was blocked after its 251-question Genie evaluation outlived the session. The evaluation then finished, the owner pushed a fix for the other cause, and the monitor followed item 13 and started a fresh run. The finished evaluation no longer counted, and the session started a new one (about 2.5 hours). A repair from `w<w>_sync` would have kept it, but a repair does not re-run a blocked session (item 7). So neither documented path fits: a repair re-runs nothing, and a fresh run throws away the evidence.
+
+Proposed:
+
+* **Now (monitor skill and repair guide):** before a fresh run, check whether the failed wave holds finished evidence that a freshness rule ties to this run (gate text with "after the run started", `require_fresh_deployment` targets written in this run). If it does, prefer keeping the run: the owner sets the blocked session's status to `in_progress` (with `progress.next`) and repairs from `w<w>_sync`, so the repaired `w<w>_find_incomplete` lists the session and `w<w>_continue` resumes it in the same run (see item 15). This path follows from the task graph and has not been tested yet; try it on a scratch instance first. Name the evidence and the trade-off in the escalation.
+* **Later (gate):** apply item 1's `fresh_since` (`run_start` | `wave_start` | build start from the item 12 ledger) to gate-text freshness too, with the gate session given the value instead of computing "run start" itself.
+* Becomes simple once item 7 / P1 ship: a repair then re-runs blocked sessions in the same run.
+
+## 15. Long external work outlives a session
+
+A session that starts long external work (a Genie evaluation of 251 questions at about one per minute, a long job run, a pipeline full refresh) can run out of session time while the work is still running. In the 2026-12-18 build the session wrote `blocked`, and its `progress.next` said "poll the same eval run, then score". `blocked` is in `FINAL_STATUSES` (`session_status.py`), and the continuation pass (`find_incomplete_sessions`) resumes only non-final statuses, so the resume plan the session wrote was never used.
+
+Proposed:
+
+* **Runner skill (now):** when the session is waiting on external work it started (it holds a run or eval id) and is near its budget, write `in_progress` with `progress.next` naming the id and the remaining steps. Never write `blocked` for this: `blocked` means a person must act. The continuation pass then resumes it in the same run, and freshness (item 14) is kept.
+* **Planner skill (now):** estimate external durations in the plan (for example eval questions x observed seconds per question, from the last build's `accuracy_history`). When the estimate exceeds about half the session budget, split the work: one session starts it and records the id, and a later session or wave collects and scores it.
+* **Later (job):** an optional non-LLM poll task per session (`wait_for: {kind: genie_eval | job_run | pipeline_update, id_from: status.progress.wait_id, timeout_s}`) between `w<w>_sessions` and the continuation pass, so waiting costs no session time.
+
+## 16. Tests that list registered items block the session that adds one
+
+P2's warning (done) matches tests to owned source **by name**. It does not catch tests that list or count registered items, which was the most common blocker in the 2026-12-18 build: four sessions were blocked by such a test owned by another session. One added a seventh skill, but a skills-publish test expected six; one added two run-kit plans, but a test requires every plan to be referenced by a manifest a later session owns; and one added a config block, but an example-config test pinned the old file. Each cost a failed gate, an owner or monitor commit, and a repair or a new run.
+
+Proposed:
+
+* Planner skill: list the project's **registry tests** in the manifest (`registry_tests: [{path, lists: "skills/*/SKILL.md" | "plans/**/*.md" | <glob>}]`). A session whose `owned_paths` can add a file matching `lists` must own that test, or its plan names the test change as a request for the owning session.
+* `validate_manifest` (warning, like P2): for each registry test, warn when a session can add a matching file and neither owns the test nor has a recorded request for it.
+* Optional: P2's `shared_test_paths` covers registry tests by default, with the integrator reporting the edit.
+
+## 17. Owner commits during a run race the integrator
+
+The integrator never pulls, so an owner push during a run is safe only in the gap after `w<w>_integrate` pushes and before the next wave's `w<w>_sync` starts (one gate's length, often under a minute). A push outside the gap makes the integrator's push fail, or is missed until the next sync. In the 2026-12-18 build the owner made three such mid-run commits (a plan revision and two parts of a cross-session request), and two landed with seconds to spare.
+
+Proposed (pick one):
+
+* **Owner hold:** `w<w>_sync` waits, up to a bounded timeout, while an owner-hold marker exists (`<status_dir>/<run_id>/owner_hold`, or a job parameter the monitor can set), and reports the wait. The owner creates the marker, commits, and removes it.
+* **Integrator rebase:** the integrator fetches and rebases onto the remote before it pushes, failing only on a real conflict (reported with the paths).
+* Either way, document the safe window in the README until it ships, and relate it to P6 (`blackout_windows`).
+
+## 18. Authorizations drift between the manifest and the job
+
+Session scope and gate text are read from `waves.json` at run time, but `authorizations` are rendered into the job's `for_each` task inputs at setup. In the 2026-12-18 build the owner revised a session's deploy reason in the manifest between runs. The session read the new scope, but its prompt kept the old authorization text until the next setup run, and nothing reported the difference.
+
+Proposed:
+
+* `find_incomplete_sessions` (or the wave gate check) renders each session's authorizations from the current manifest, compares them with the task inputs of this run, and warns: `session <id>: authorizations differ from the job (re-run setup)`. Fail instead when an authorization was **added** in the manifest but is missing from the job (the session would be refused).
+* Document in the manifest schema which fields need a setup re-run (task graph, authorizations, inputs) and which are read at run time (scope, gate text, context).
+
+## 19. Gate checks that pass on empty or not-yet-registered evidence
+
+Two gate-design gaps in the 2026-12-18 build:
+
+* A wave's gate ran `EXPLAIN` on dashboard datasets against the **registered** metric views, but a session in the same wave changed the view definitions and re-registration was planned five waves later. The gate failed until the owner registered the views by hand.
+* A gate required "one row per KPI tile". The dashboard generator produced no tile of the kind the reader counts, so zero rows met the check, and the agreement rate over zero tiles was 1.0. Three sessions had each built one part (generator, reader, tagged questions), and none tested the feature end to end.
+
+Proposed (planner skill and gate guidance):
+
+* A check on registered or deployed state comes after the session that registers or deploys it, or that wave registers first, or the check reads the committed definitions instead.
+* "One row per X" also states the expected count or requires at least one X. A rate or ratio over zero items is reported as "not tested", never as a pass.
+* When a feature spans sessions, one session owns an end-to-end acceptance test on the example data, and its gate names that test.
+
+## 20. Monitor cannot read its UC skill, silently
+
+In the 2026-12-15 consumer build the level-4 monitor could not read the monitor skill published to Unity Catalog, and it followed the repository copy instead. The run went on, but the owner could not tell which skill version the monitor was following, and the cause (the OAuth secret's scopes or the service principal's UC grants) is still unconfirmed.
+
+Proposed (extends P4's start checks):
+
+* Section 0 of the monitor skill also reads the published skill (and its version or commit) at start, and reports in the first message which copy is in effect: `UC skill <name>@<version>`, or `repository copy at <commit>: UC read failed with <error>`.
+* The requirements doc lists the exact scopes and grants the monitor's principal needs to read UC skills, and the setup or credential check verifies them.
 
 ## Done when
 
