@@ -6,7 +6,7 @@
 
 **Follow-up chains:** 0/8 correct (0/24 turns correct) — all chains failed at baseline
 
-**Status:** planned
+**Status:** applied
 
 
 ## Join issue (13 questions)
@@ -21,7 +21,7 @@
 
 **Expected effect:** Improve accuracy on these 6 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `x-011`: "How many units did each buying customer take home per week on average?" (type: cross_view) missing views in actual SQL: ['mv_bakehouse_retail_sales_sales']
@@ -47,7 +47,7 @@
 
 **Expected effect:** Improve accuracy on these 1 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `x-048`: "For each franchise size, how many unique customers shopped at the store with the most buyers?" (type: cross_view) missing views in actual SQL: ['mv_bakehouse_retail_sales_supplier_coverage']
@@ -63,7 +63,7 @@
 
 **Expected effect:** Improve accuracy on these 6 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `x-016`: "For each store country, compare revenue with the share of franchises that have a supplier on file." (type: cross_view) missing views in actual SQL: ['mv_bakehouse_retail_sales_supplier_coverage']
@@ -92,7 +92,7 @@
 
 **Expected effect:** Improve accuracy on these 1 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `a-008`: "Which 5 customer states have the most active customers?" (type: breakdown) SQL ran, views present, wrong result
@@ -108,7 +108,7 @@
 
 **Expected effect:** Improve accuracy on these 1 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `x-008`: "Which store had the most unique buyers, and in which city is it?" (type: cross_view) SQL ran, views present, wrong result
@@ -124,7 +124,7 @@
 
 **Expected effect:** Improve accuracy on these 2 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `b-020`: "What was the average ticket per quarter?" (type: time) SQL ran, views present, wrong result
@@ -142,7 +142,7 @@
 
 **Expected effect:** Improve accuracy on these 8 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `x-047`: "What's the average selling price at stores by supplier size?" (type: cross_view) SQL ran, views present, wrong result
@@ -175,7 +175,7 @@
 
 **Expected effect:** Improve accuracy on these 6 question(s)
 
-**Status:** planned
+**Status:** applied
 
 
 - `b-012`: "What is the tender mix by number of transactions?" (type: ratio) SQL ran but wrong result; filter or expression issue

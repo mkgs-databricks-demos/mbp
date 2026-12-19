@@ -15,6 +15,15 @@ joins:
     cardinality: many_to_one
     rely:
       at_most_one_match: true
+    joins:
+      # tuning iteration 1 (ladder step 7): supplier attributes at transaction grain, so store sales by supplier answer from this one view (LEFT OUTER: franchises without a supplier record keep null supplier attributes)
+      # verified: sales_franchises -> sales_suppliers on supplierID = supplierID, orphan_rate 0.4375
+      - name: supplier
+        source: ${source_catalog}.${source_schema}.sales_suppliers
+        on: franchise.supplierID = supplier.supplierID
+        cardinality: many_to_one
+        rely:
+          at_most_one_match: true
 
 dimensions:
   - name: Transaction ID
@@ -45,12 +54,16 @@ dimensions:
       - month
   - name: Transaction Quarter
     expr: DATE_TRUNC('QUARTER', source.dateTime)
-    comment: "First day of the quarter of the POS transaction"
-  - name: Transaction Quarter Label
-    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
-    comment: "Quarter of the POS transaction as yyyy-Qn"
+    comment: "First day of the quarter of the POS transaction. Default dimension for 'per quarter' / 'by quarter' / 'quarterly' questions"
     synonyms:
       - quarter
+      - quarter start date
+      - quarterly
+  - name: Transaction Quarter Label
+    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
+    comment: "Quarter of the POS transaction as display text yyyy-Qn; use only when a yyyy-Qn text label is asked for, otherwise use Transaction Quarter"
+    synonyms:
+      - quarter label
   - name: Transaction Year
     expr: YEAR(source.dateTime)
     comment: "Calendar year of the POS transaction"
@@ -87,14 +100,32 @@ dimensions:
       - store city
   - name: Franchise Country
     expr: franchise.country
-    comment: "Country of the franchise store as recorded in sales_franchises (mixed codes such as US, Japan, Australia; not conformed with customer country)"
+    comment: "Country of the franchise store as recorded in sales_franchises. Exact values: Australia, Canada, France, Germany, Italy, Japan, Netherlands, Sweden, US. Filter with equality (US stores: = 'US'); never ILIKE '%US%', which also matches Australia. Not conformed with customer country (USA)"
     synonyms:
       - store country
   - name: Franchise Size
     expr: franchise.size
-    comment: "Franchise store size category (S, M, L, XL, XXL); a category, not square footage"
+    comment: "Franchise store size category; a category, not square footage. Exact values: S, M, L, XL, XXL. Filter with equality (XL stores: = 'XL'); never ILIKE '%XL%', which also matches XXL"
     synonyms:
       - store size
+  - name: Supplier Size
+    expr: franchise.supplier.size
+    comment: "Size category (S, M, L, XL, XXL) of the store's ingredient supplier; NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier"
+    synonyms:
+      - supplier size
+      - vendor size
+  - name: Supplier Continent
+    expr: franchise.supplier.continent
+    comment: "Continent of the store's ingredient supplier; NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier"
+    synonyms:
+      - supplier continent
+      - supplier region
+  - name: Has Supplier Record
+    expr: CASE WHEN franchise.supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
+    comment: "Exact values: Yes, No. Yes when the store's supplierID matches a row in sales_suppliers (stores with a supplier on file); No for stores with no supplier on file. Filter with equality"
+    synonyms:
+      - supplier on file
+      - has supplier
 
 measures:
   - name: Gross Sales Revenue
@@ -143,6 +174,26 @@ measures:
       - average selling price
       - ASP
       - price per item
+  - name: Unique Customers
+    expr: COUNT(DISTINCT source.customerID)
+    comment: "Number of distinct customers with at least one transaction in the query group (every transaction has a customer, so this equals Active Customers of the customer activity view)"
+    synonyms:
+      - unique customers
+      - distinct customers
+      - buying customers
+      - different customers
+  - name: Transactions per Customer
+    expr: MEASURE(`Transaction Count`) / MEASURE(`Unique Customers`)
+    comment: "POS transactions per distinct customer (a count ratio, not a percentage)"
+    synonyms:
+      - visits per customer
+      - average visits per customer
+  - name: Units per Customer
+    expr: MEASURE(`Units Sold`) / MEASURE(`Unique Customers`)
+    comment: "Units sold per distinct buying customer, in units"
+    synonyms:
+      - units per buyer
+      - items per customer
   - name: Store Count
     expr: COUNT(DISTINCT source.franchiseID)
     comment: "Number of distinct franchise stores with at least one transaction"
@@ -171,7 +222,7 @@ measures:
         range: all
   - name: Payment Method Mix (Transactions)
     expr: MEASURE(`Transaction Count`) / MEASURE(`Transaction Count All Payment Methods`)
-    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis)"
+    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis). Already a fraction formatted as a percentage: do not multiply by 100"
     synonyms:
       - tender mix
       - payment mix
@@ -180,7 +231,7 @@ measures:
       type: percentage
   - name: Payment Method Mix (Value)
     expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Payment Methods`)
-    comment: "Fraction 0-1 of gross sales revenue paid with the payment method, within the other grouped dimensions (sales-value basis)"
+    comment: "Fraction 0-1 of gross sales revenue paid with the payment method, within the other grouped dimensions (sales-value basis). Already a fraction formatted as a percentage: do not multiply by 100"
     synonyms:
       - payment value share
     format:
@@ -199,7 +250,7 @@ measures:
         range: all
   - name: Product Sales Mix (Revenue)
     expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Products`)
-    comment: "Fraction 0-1 of gross sales revenue from the product, within the other grouped dimensions (revenue basis)"
+    comment: "Fraction 0-1 of gross sales revenue from the product, within the other grouped dimensions (revenue basis). Already a fraction formatted as a percentage: do not multiply by 100"
     synonyms:
       - product mix
       - sales mix
@@ -208,7 +259,7 @@ measures:
       type: percentage
   - name: Product Sales Mix (Units)
     expr: MEASURE(`Units Sold`) / MEASURE(`Units Sold All Products`)
-    comment: "Fraction 0-1 of units sold that are the product, within the other grouped dimensions (units basis)"
+    comment: "Fraction 0-1 of units sold that are the product, within the other grouped dimensions (units basis). Already a fraction formatted as a percentage: do not multiply by 100"
     synonyms:
       - product unit mix
     format:

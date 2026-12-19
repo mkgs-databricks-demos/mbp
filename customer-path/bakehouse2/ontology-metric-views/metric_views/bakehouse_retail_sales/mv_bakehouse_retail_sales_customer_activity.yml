@@ -14,6 +14,14 @@ joins:
     cardinality: many_to_one
     rely:
       at_most_one_match: true
+  # tuning iteration 1 (ladder step 7): store attributes, so customer metrics by store geography answer from this one view
+  # verified: sales_transactions -> sales_franchises on franchiseID = franchiseID, orphan_rate 0.0
+  - name: franchise
+    source: ${source_catalog}.${source_schema}.sales_franchises
+    on: source.franchiseID = franchise.franchiseID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
 
 dimensions:
   - name: Transaction Date
@@ -35,15 +43,19 @@ dimensions:
       - month
   - name: Transaction Quarter
     expr: DATE_TRUNC('QUARTER', source.dateTime)
-    comment: "First day of the quarter of the POS transaction"
-  - name: Transaction Quarter Label
-    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
-    comment: "Quarter of the POS transaction as yyyy-Qn"
+    comment: "First day of the quarter of the POS transaction. Default dimension for 'per quarter' / 'by quarter' / 'quarterly' questions"
     synonyms:
       - quarter
+      - quarter start date
+      - quarterly
+  - name: Transaction Quarter Label
+    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
+    comment: "Quarter of the POS transaction as display text yyyy-Qn; use only when a yyyy-Qn text label is asked for, otherwise use Transaction Quarter"
+    synonyms:
+      - quarter label
   - name: Customer Country
     expr: customer.country
-    comment: "Country of the customer (Australia, USA, Japan); 1:1 with continent, so continent is not exposed"
+    comment: "Home country of the customer (exact values: Australia, Japan, USA); 1:1 with continent, so continent is not exposed. Not the store's country: for 'stores in <country>' use Franchise Country"
     synonyms:
       - customer market
   - name: Customer State
@@ -57,6 +69,28 @@ dimensions:
     comment: "Franchise store where the customer transacted"
     synonyms:
       - store id
+  - name: Franchise Name
+    expr: franchise.name
+    comment: "Name of the franchise store where the customer transacted (2 names are shared by 2 franchises each; use Franchise ID to tell them apart)"
+    synonyms:
+      - store
+      - store name
+  - name: Franchise City
+    expr: franchise.city
+    comment: "City of the franchise store where the customer transacted"
+    synonyms:
+      - store city
+  - name: Franchise Country
+    expr: franchise.country
+    comment: "Country of the franchise store where the customer transacted. Exact values: Australia, Canada, France, Germany, Italy, Japan, Netherlands, Sweden, US. Filter with equality (= 'Japan'); never ILIKE '%US%', which also matches Australia"
+    synonyms:
+      - store country
+  - name: Franchise Size
+    expr: franchise.size
+    comment: "Size category of the franchise store. Exact values: S, M, L, XL, XXL. Filter with equality; never ILIKE '%XL%', which also matches XXL"
+    synonyms:
+      - store size
+      - franchise size
 
 measures:
   - name: Active Customers
@@ -90,3 +124,5 @@ measures:
       - visit frequency
       - trips per buyer
       - orders per customer
+      - visits per customer
+      - average visits per customer

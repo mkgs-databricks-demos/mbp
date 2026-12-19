@@ -45,5 +45,107 @@
       "correct": 70,
       "n": 101
     }
+  },
+  {
+    "benchmark_version": 1,
+    "changes": [
+      {
+        "change": "snowflake join: franchise -> supplier (supplier attributes at transaction grain)",
+        "layer": "metric view",
+        "step": 7,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "new dimensions: Supplier Size, Supplier Continent, Has Supplier Record",
+        "layer": "metric view",
+        "step": 7,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "new join: franchise (store attributes at transaction grain)",
+        "layer": "metric view",
+        "step": 7,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "change": "new dimensions: Franchise Name, Franchise City, Franchise Country, Franchise Size",
+        "layer": "metric view",
+        "step": 7,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "change": "new measures: Unique Customers, Transactions per Customer, Units per Customer",
+        "layer": "metric view",
+        "step": 6,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "synonyms: quarter on Transaction Quarter, improved Transaction Quarter Label comment",
+        "layer": "metric view",
+        "step": 2,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "synonyms: quarter on Transaction Quarter, visits per customer on Purchase Frequency",
+        "layer": "metric view",
+        "step": 2,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "change": "comments: exact values on Franchise Country (US not ILIKE), Franchise Size (XL not ILIKE), mix measures (do not multiply by 100)",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "comments: exact values on Customer Country, Franchise Country, Franchise Size",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      }
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.6481481481481481,
+        "correct": 35,
+        "n": 54
+      },
+      "holdout": {
+        "accuracy": 0.6666666666666666,
+        "correct": 6,
+        "n": 9
+      },
+      "tuning": {
+        "accuracy": 0.6444444444444445,
+        "correct": 29,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fbe0e23a13b5b9e7d1f113c19b6a",
+    "followup": {
+      "chains": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8484848484848485,
+      "correct": 28,
+      "n": 33
+    },
+    "iteration": 1,
+    "label": "iteration_01",
+    "started_at": "2026-12-19T19:17:51+00:00",
+    "tuning": {
+      "accuracy": 0.7722772277227723,
+      "correct": 78,
+      "n": 101
+    }
   }
 ]
