@@ -2,7 +2,7 @@
 # Franchise-grain supplier coverage metrics. One row of source = one franchise (sales_franchises, 48 rows).
 # 21 of 48 franchises reference a supplierID missing from sales_suppliers (orphan_rate 0.4375); the metric view join is a LEFT OUTER join, so those franchises stay in the view with null supplier attributes.
 version: 1.1
-comment: "Supplier coverage of the bakehouse franchise network at franchise grain: franchises, suppliers, franchises served per supplier and approved supplier share, by franchise geography and supplier attributes. 21 of 48 franchises have no matching supplier record."
+comment: "Supplier coverage of the bakehouse franchise network at franchise grain: franchises, suppliers, franchises served per supplier and approved supplier share, by franchise geography and supplier attributes. 21 of 48 franchises have no matching supplier record. This view has no sales: for a question that also asks for revenue, units or stores that recorded a sale, take those measures from the sales view (Gross Sales Revenue, Units Sold, Store Count) in addition to this view's measures."
 
 source: ${source_catalog}.${source_schema}.sales_franchises
 
@@ -61,10 +61,11 @@ dimensions:
 measures:
   - name: Franchise Count
     expr: COUNT(DISTINCT source.franchiseID)
-    comment: "Number of distinct franchise stores, including those without a supplier record"
+    comment: "Number of distinct franchise stores in the franchise network, including those without a supplier record and those without any sale. For stores that recorded at least one sale use Store Count of the sales view"
     synonyms:
       - number of franchises
-      - store count
+      - franchise network size
+      - stores in the franchise network
   - name: Supplied Franchise Count
     expr: COUNT(DISTINCT source.franchiseID) FILTER (WHERE supplier.supplierID IS NOT NULL)
     comment: "Franchise stores whose supplierID matches a supplier record"

@@ -3,7 +3,7 @@
 # owner decision pending: Payment Method Mix basis (transaction count vs sales value); both exposed.
 # owner decision pending: Product Sales Mix basis (revenue vs units); both exposed.
 version: 1.1
-comment: "Point-of-sale sales of the bakehouse franchise chain at transaction grain: revenue, transactions, units, ticket and basket size, product and payment mix and store sales, by product, payment method, franchise geography and time. unitPrice is constant (3) in the source, so revenue moves with quantity."
+comment: "Point-of-sale sales of the bakehouse franchise chain at transaction grain: revenue, transactions, units, ticket and basket size, product and payment mix and store sales, by product, payment method, franchise geography and time. unitPrice is constant (3) in the source, so revenue moves with quantity. Supplier size, continent and ingredient of each store are dimensions of this view, so store sales by supplier attribute need no join to the supplier coverage view. For 'top N' / 'which N' / 'the most' questions, ORDER BY the measure DESC and LIMIT N; do not use RANK or other window functions, which return extra rows on ties."
 
 source: ${source_catalog}.${source_schema}.sales_transactions
 
@@ -66,7 +66,11 @@ dimensions:
       - quarter label
   - name: Transaction Year
     expr: YEAR(source.dateTime)
-    comment: "Calendar year of the POS transaction"
+    comment: "Calendar year of the POS transaction. Default dimension for 'per year' / 'each calendar year' / 'annual' questions; use it instead of DATE_TRUNC('YEAR', ...)"
+    synonyms:
+      - year
+      - calendar year
+      - annual
   - name: Product
     expr: source.product
     comment: "Baked good sold (6 products)"
@@ -120,6 +124,14 @@ dimensions:
     synonyms:
       - supplier continent
       - supplier region
+  # tuning iteration 2 (ladder step 6): supplier ingredient at transaction grain via the snowflake join, so sales by supplier ingredient answer from this one view
+  - name: Supplier Ingredient
+    expr: franchise.supplier.ingredient
+    comment: "Ingredient provided by the store's supplier (one per supplier); NULL when the store's supplierID has no supplier record. Keep the NULL group in breakdowns by supplier ingredient"
+    synonyms:
+      - ingredient
+      - supplier ingredient
+      - ingredient the supplier provides
   - name: Has Supplier Record
     expr: CASE WHEN franchise.supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
     comment: "Exact values: Yes, No. Yes when the store's supplierID matches a row in sales_suppliers (stores with a supplier on file); No for stores with no supplier on file. Filter with equality"
@@ -222,7 +234,7 @@ measures:
         range: all
   - name: Payment Method Mix (Transactions)
     expr: MEASURE(`Transaction Count`) / MEASURE(`Transaction Count All Payment Methods`)
-    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis). Already a fraction formatted as a percentage: do not multiply by 100"
+    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly. Usually reported next to Transaction Count and Transaction Count All Payment Methods"
     synonyms:
       - tender mix
       - payment mix
@@ -231,9 +243,11 @@ measures:
       type: percentage
   - name: Payment Method Mix (Value)
     expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Payment Methods`)
-    comment: "Fraction 0-1 of gross sales revenue paid with the payment method, within the other grouped dimensions (sales-value basis). Already a fraction formatted as a percentage: do not multiply by 100"
+    comment: "Fraction 0-1 of gross sales revenue paid with the payment method, within the other grouped dimensions (sales-value basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly. Usually reported next to Gross Sales Revenue"
     synonyms:
       - payment value share
+      - share of sales dollars by payment method
+      - payment method revenue share
     format:
       type: percentage
   - name: Gross Sales Revenue All Products
@@ -250,17 +264,21 @@ measures:
         range: all
   - name: Product Sales Mix (Revenue)
     expr: MEASURE(`Gross Sales Revenue`) / MEASURE(`Gross Sales Revenue All Products`)
-    comment: "Fraction 0-1 of gross sales revenue from the product, within the other grouped dimensions (revenue basis). Already a fraction formatted as a percentage: do not multiply by 100"
+    comment: "Fraction 0-1 of gross sales revenue from the product, within the other grouped dimensions (revenue basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly for 'percentage / share of revenue by product' questions"
     synonyms:
       - product mix
       - sales mix
       - category mix
+      - percentage of revenue by product
+      - product revenue share
     format:
       type: percentage
   - name: Product Sales Mix (Units)
     expr: MEASURE(`Units Sold`) / MEASURE(`Units Sold All Products`)
-    comment: "Fraction 0-1 of units sold that are the product, within the other grouped dimensions (units basis). Already a fraction formatted as a percentage: do not multiply by 100"
+    comment: "Fraction 0-1 of units sold that are the product, within the other grouped dimensions (units basis). Already a fraction formatted as a percentage: NEVER multiply by 100 and never recompute it with division; select this measure directly for 'share of units by product' questions"
     synonyms:
       - product unit mix
+      - share of units sold by product
+      - product unit share
     format:
       type: percentage

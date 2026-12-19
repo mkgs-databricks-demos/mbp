@@ -147,5 +147,95 @@
       "correct": 78,
       "n": 101
     }
+  },
+  {
+    "benchmark_version": 1,
+    "changes": [
+      {
+        "change": "new dimension: Supplier Ingredient (snowflake join franchise.supplier)",
+        "layer": "metric view",
+        "step": 6,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "synonyms: calendar year, annual on Transaction Year; share of sales dollars by payment method, percentage of revenue by product, share of units sold by product on mix measures",
+        "layer": "metric view",
+        "step": 2,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "comments: view comment (supplier dims live here; top N = ORDER BY + LIMIT, no RANK); Transaction Year default for yearly questions; mix measures NEVER multiply by 100, select directly",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "change": "synonyms: customer transactions, number of customer transactions on Customer Transaction Count",
+        "layer": "metric view",
+        "step": 2,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "change": "comments: view comment (sales metrics live in the sales view; top N = ORDER BY + LIMIT, no RANK)",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "change": "synonyms: franchise network size, stores in the franchise network on Franchise Count",
+        "layer": "metric view",
+        "step": 2,
+        "view": "mv_bakehouse_retail_sales_supplier_coverage"
+      },
+      {
+        "change": "comments: view comment (no sales here; take revenue/units/Store Count from the sales view); Franchise Count vs Store Count",
+        "layer": "metric view",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_supplier_coverage"
+      }
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.6666666666666666,
+        "correct": 36,
+        "n": 54
+      },
+      "holdout": {
+        "accuracy": 0.5555555555555556,
+        "correct": 5,
+        "n": 9
+      },
+      "tuning": {
+        "accuracy": 0.6888888888888889,
+        "correct": 31,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fbeae8251476b162304d3c043e74",
+    "followup": {
+      "chains": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8181818181818182,
+      "correct": 27,
+      "n": 33
+    },
+    "iteration": 2,
+    "label": "iteration_02",
+    "started_at": "2026-12-19T20:29:36+00:00",
+    "tuning": {
+      "accuracy": 0.801980198019802,
+      "correct": 81,
+      "n": 101
+    }
   }
 ]

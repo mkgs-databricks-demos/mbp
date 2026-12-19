@@ -2,7 +2,7 @@
 # Customer reach and frequency metrics at transaction grain (sales_transactions joined to sales_customers).
 # Personal data (names, email, phone, address, city, postal code) is deliberately not exposed; only aggregate geography and gender.
 version: 1.1
-comment: "Customer reach, spend and purchase frequency of bakehouse franchise customers, by customer country, state, gender, franchise and time. Built on POS transactions; customer personal data is not exposed."
+comment: "Customer reach, spend and purchase frequency of bakehouse franchise customers, by customer country, state, gender, franchise and time. Built on POS transactions; customer personal data is not exposed. Units sold and average ticket live in the sales view: a question asking for a customer metric and a sales metric together needs a measure from each view. For 'top N' / 'which N' / 'the most' questions, ORDER BY the measure DESC and LIMIT N; do not use RANK or other window functions, which return extra rows on ties."
 
 source: ${source_catalog}.${source_schema}.sales_transactions
 
@@ -105,6 +105,8 @@ measures:
     comment: "Number of distinct POS transactions by customers in the query group"
     synonyms:
       - customer orders
+      - customer transactions
+      - number of customer transactions
   - name: Customer Revenue
     expr: SUM(source.totalPrice)
     comment: "Gross sales revenue (sum of totalPrice) from customers in the query group, in source currency units"
