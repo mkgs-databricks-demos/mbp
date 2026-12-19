@@ -4,6 +4,7 @@ Sessions are listed in reverse chronological order.
 
 | Date | Session | Summary |
 |---|---|---|
+| 2026-12-19 | [W3-06 Metric View Registration & Smoke Tests](2026-12-19_w3-06-metric-view-registration.md) | Wave 3, session 06, mode edit, status pass (run 776400573968368): ontology-metric-views deployed to dev, register_metric_views run 405100623786081 SUCCESS, 3/3 registered + smoke/cardinality pass, relationships mode off |
 | 2026-12-19 | [W2-05 Metric View YAML Synthesis](2026-12-19_w2-05-metric-view-synthesis.md) | Wave 2, session 05, mode edit, status pass (run 776400573968368): 3 metric views + manifest, 2 relationships validate, dry run 3/3 pass, 0 scratch views left |
 | 2026-12-19 | [W1-04 Deep EDA & Join Cardinality](2026-12-19_w1-04-deep-eda.md) | Wave 1, session 04, mode edit, status pass (run 776400573968368): 4 table profiles + data_model_summary, 3/3 joins with verified_cardinality |
 | 2026-12-19 | [W1-03 Supplemental Context Extraction](2026-12-19_w1-03-supplemental-context.md) | Wave 1, session 03, mode edit, status pass (run 776400573968368): no supplemental inputs provided |
