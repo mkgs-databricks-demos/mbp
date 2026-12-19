@@ -512,3 +512,50 @@ def test_tpch_dashboard_relationships_come_from_the_relationship_file():
     rs = relationships.load(rel_file)
     names = {r["name"] for g in d.get("relationshipGraphs", []) for r in g["relationships"]}
     assert names and names <= set(rs.names)
+
+
+# --------------------------------------------------------------------------- 0.2.1: names and queryName
+
+LONG_A = "ds_bakehouse_retail_sales_customer_activity_customer_transaction_count"  # 70 chars
+LONG_B = "ds_bakehouse_retail_sales_customer_activity_customer_transaction_value"  # same 54-char prefix
+
+
+def test_widget_names_are_capped_at_63_with_a_stable_hash_suffix():
+    assert dashboard.MAX_WIDGET_NAME == 63
+    assert dashboard._widget_name("ds_shop_orders_order_count") == "ds_shop_orders_order_count"
+    a, b = dashboard._widget_name(LONG_A), dashboard._widget_name(LONG_B)
+    assert len(a) <= 63 and len(b) <= 63
+    assert a != b  # same readable prefix, different full names
+    assert a == dashboard._widget_name(LONG_A)  # deterministic across builds
+    assert a.startswith(LONG_A[:40]) and dashboard._NAME_RE.match(a)
+    exactly = "x" * 63
+    assert dashboard._widget_name(exactly) == exactly
+
+
+def test_kpi_widget_name_stays_equal_to_the_counter_name_when_long():
+    mv = "mv_" + "bakehouse_retail_sales_customer_activity_by_franchise_and_month"
+    name = dashboard.kpi_widget_name(mv)
+    assert len(name) <= 63
+    w = dashboard._counter_widget("kpi_" + mv[3:], "ds_x_kpi", "a", "A")
+    assert w["name"] == name  # benchmark tile:<name> tags keep matching the widget
+
+
+def test_counter_widgets_name_their_query():
+    d = _build().dashboard
+    counters = [it["widget"] for p in d["pages"] for it in p["layout"] if it["widget"]["spec"]["widgetType"] == "counter"]
+    assert counters
+    for w in counters:
+        assert w["spec"]["data"] == {"queryName": w["queries"][0]["name"]}
+
+
+def test_validate_flags_long_widget_names_and_a_missing_query_name():
+    d = copy.deepcopy(_build().dashboard)
+    counter = d["pages"][0]["layout"][0]["widget"]
+    del counter["spec"]["data"]
+    chart = d["pages"][1]["layout"][0]["widget"]
+    chart["name"] = LONG_A
+    errors = dashboard.validate_dashboard(d)
+    assert any(counter["name"] in e and "spec.data.queryName" in e for e in errors)
+    assert any(LONG_A in e and "limit is 63" in e for e in errors)
+    chart["spec"]["data"] = {"queryName": "other"}  # names a query the widget does not have
+    assert any("spec.data.queryName" in e and LONG_A in e for e in dashboard.validate_dashboard(d))

@@ -2,6 +2,15 @@
 
 All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has one source, `pyproject.toml`; `genie_ontology_modeled_knowledge_sdk.__version__` reads it (see `tests/test_version.py`).
 
+## 0.2.1 (build 2, P2-5, 2026-12-19)
+
+Patch for two companion dashboard defects found by the customer-path child build (`bakehouse2`, run 1, session 08b): the workspace refused to save the generated `.lvdash.json`. The TPC-H names were short enough to hide the first defect.
+
+* Widget names stay at 63 characters or fewer: a longer `<dataset>_<measure alias>` or `kpi_<view>` name keeps a readable prefix and ends in `_` plus 8 hex digits of the full name's SHA-1, so names stay unique and stable across rebuilds. `kpi_widget_name` uses the same rule, so benchmark `tile:<name>` tags keep matching.
+* Counter (KPI) widgets get `spec.data.queryName: main`, like the chart widgets; without it a counter can render empty.
+* `validate_dashboard` reports both: a widget name over 63 characters, and a widget with queries whose `spec.data.queryName` does not name one of them.
+* The committed TPC-H dashboard (`examples/tpch/ontology-genie-agents/dashboards/tpch_supply_chain.lvdash.json`) is regenerated: the only change is `queryName` on its 7 counters.
+
 ## 0.2.0 (build 2, 2026-12-18)
 
 Build 2 hardens the release and setup path and adds the modeled knowledge feature set behind `off | suggest | apply` flags. Request numbers refer to [build-2 requests](docs/plans/build-2/REQUESTS.md); the release record is [release_0.2.0.md](docs/distribution/release_0.2.0.md).

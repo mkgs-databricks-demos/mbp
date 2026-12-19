@@ -23,9 +23,9 @@ def pyproject_version() -> str:
     return m.group(1)
 
 
-def test_pyproject_version_is_0_2_0():
-    # Build-2 release (plan build-2/80, B1, B14).
-    assert pyproject_version() == "0.2.0"
+def test_pyproject_version_is_0_2_1():
+    # Build-2 release (plan build-2/80, B1, B14); 0.2.1 = P2-5 dashboard patch.
+    assert pyproject_version() == "0.2.1"
 
 
 def test_dunder_version_matches_pyproject():

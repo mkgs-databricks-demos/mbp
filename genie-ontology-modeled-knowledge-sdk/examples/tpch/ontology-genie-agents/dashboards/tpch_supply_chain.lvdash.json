@@ -222,6 +222,9 @@
                   "fieldName": "line_item_count",
                   "displayName": "Line Item Count"
                 }
+              },
+              "data": {
+                "queryName": "main"
               }
             }
           },
@@ -262,6 +265,9 @@
                   "fieldName": "market_volume",
                   "displayName": "Market Volume"
                 }
+              },
+              "data": {
+                "queryName": "main"
               }
             }
           },
@@ -302,6 +308,9 @@
                   "fieldName": "order_count",
                   "displayName": "Order Count"
                 }
+              },
+              "data": {
+                "queryName": "main"
               }
             }
           },
@@ -342,6 +351,9 @@
                   "fieldName": "revenue",
                   "displayName": "Revenue"
                 }
+              },
+              "data": {
+                "queryName": "main"
               }
             }
           },
@@ -382,6 +394,9 @@
                   "fieldName": "returned_revenue",
                   "displayName": "Returned Revenue"
                 }
+              },
+              "data": {
+                "queryName": "main"
               }
             }
           },
@@ -422,6 +437,9 @@
                   "fieldName": "gross_sales",
                   "displayName": "Gross Sales"
                 }
+              },
+              "data": {
+                "queryName": "main"
               }
             }
           },
@@ -462,6 +480,9 @@
                   "fieldName": "offer_count",
                   "displayName": "Offer Count"
                 }
+              },
+              "data": {
+                "queryName": "main"
               }
             }
           },

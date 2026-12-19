@@ -55,6 +55,7 @@ with the Genie Code import step, ``off`` drops it.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -119,6 +120,9 @@ KPI_WIDGET_PREFIX = "kpi_"
 KPI_DATASET_SUFFIX = "_kpi"
 COUNTER_WIDTH = 2
 COUNTER_HEIGHT = 3
+# Lakeview rejects widget names longer than 63 characters (0.2.1).
+MAX_WIDGET_NAME = 63
+_NAME_HASH_LEN = 8
 LOCAL_MV_BACKLOG = "docs/recommendations/local_mv_backlog.md"
 LOCAL_MV_PREVIEW = "docs/previews/local_metric_views.md"
 # Semantic model handling (B22): apply = in the file (default), suggest = docs/dashboards/ only.
@@ -344,6 +348,19 @@ def _dataset_name(mv: str) -> str:
     return f"ds_{base}"
 
 
+def _widget_name(name: str) -> str:
+    """``name`` unchanged when it fits ``MAX_WIDGET_NAME``; else a stable truncation.
+
+    The long form keeps a readable prefix and ends in ``_`` plus the first 8 hex digits of the
+    full name's SHA-1, so two long names that share a prefix stay distinct and a rebuild gives
+    the same name.
+    """
+    if len(name) <= MAX_WIDGET_NAME:
+        return name
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:_NAME_HASH_LEN]
+    return f"{name[: MAX_WIDGET_NAME - _NAME_HASH_LEN - 1].rstrip('_')}_{digest}"
+
+
 def _title(text: str) -> str:
     return " ".join(w.capitalize() for w in re.split(r"[_\s]+", text) if w)
 
@@ -460,7 +477,7 @@ def _dataset(spec: MetricViewSpec, dims: list[str], max_measures: int, style: st
 
 def kpi_widget_name(mv: str) -> str:
     """Counter widget name for a metric view (``kpi_<view without mv_>``); tag ``tile:<name>``."""
-    return KPI_WIDGET_PREFIX + (mv[3:] if mv.startswith("mv_") else mv)
+    return _widget_name(KPI_WIDGET_PREFIX + (mv[3:] if mv.startswith("mv_") else mv))
 
 
 def _kpi_dataset(spec: MetricViewSpec, measure: str, style: str) -> tuple[dict[str, Any], str]:
@@ -479,7 +496,7 @@ def _kpi_dataset(spec: MetricViewSpec, measure: str, style: str) -> tuple[dict[s
 
 def _counter_widget(name: str, dataset: str, alias: str, label: str) -> dict[str, Any]:
     return {
-        "name": name,
+        "name": _widget_name(name),
         "queries": [
             {
                 "name": "main",
@@ -495,6 +512,7 @@ def _counter_widget(name: str, dataset: str, alias: str, label: str) -> dict[str
             "widgetType": "counter",
             "frame": {"title": label, "showTitle": True},
             "encodings": {"value": {"fieldName": alias, "displayName": label}},
+            "data": {"queryName": "main"},
         },
     }
 
@@ -502,7 +520,7 @@ def _counter_widget(name: str, dataset: str, alias: str, label: str) -> dict[str
 def _widget(name: str, dataset: str, x_alias: str, x_label: str, y_alias: str, y_label: str, title: str, wtype: str):
     y_field = f"sum({y_alias})"
     return {
-        "name": name,
+        "name": _widget_name(name),
         "queries": [
             {
                 "name": "main",
@@ -1023,7 +1041,20 @@ def validate_dashboard(
     for page in pages:
         for item in page.get("layout") or []:
             widget = item.get("widget") or {}
-            for q in widget.get("queries") or []:
+            wname = widget.get("name")
+            if isinstance(wname, str) and len(wname) > MAX_WIDGET_NAME:
+                errors.append(f"widget {wname}: name is {len(wname)} characters, the limit is {MAX_WIDGET_NAME}")
+            wqueries = widget.get("queries") or []
+            if wqueries:
+                spec = widget.get("spec") if isinstance(widget.get("spec"), Mapping) else {}
+                data = spec.get("data") if isinstance(spec.get("data"), Mapping) else {}
+                qnames = {q.get("name") for q in wqueries if isinstance(q, Mapping)}
+                if data.get("queryName") not in qnames:
+                    errors.append(
+                        f"widget {wname}: spec.data.queryName must name one of its queries {sorted(map(str, qnames))}"
+                        " (without it the widget renders empty)"
+                    )
+            for q in wqueries:
                 wquery = q.get("query") or {}
                 wds = wquery.get("datasetName")
                 if wds not in columns:
