@@ -42,6 +42,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 30 | Escalation channel not checked at start (added 2026-12-19) | Done 2026-12-19 (start report, test post, poll reminder) | Adopt (confirmed 2026-12-19) | Done |
 | 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; with P5, items 12 and 26) | No |
 | 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Defer (confirmed 2026-12-19): shadow mode first, after the prerequisites below | No |
+| 33 | Monitor cannot read the project's Git folder (added 2026-12-19) | Open (owner workaround: grant by hand before the run) | Adopt (proposed; small setup change) | **Yes**, until setup grants or checks it |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 Items that should be built together (each section also says so):
@@ -121,6 +122,8 @@ Before building, decide from the design note:
 * **Cascade.** A failed iteration must still let the integrator and gate run (`run_if` on the integrator, or the If/else pattern already used after the gate) so the wave reports why it failed.
 * **Budget.** Repairs that now rerun sessions count against the monitor's `max_repairs` exactly like fresh runs do.
 * **Test it** with a scratch instance (a second genie-build-waves instance on a test manifest), since the job graph changes.
+
+Evidence (2026-12-19, a consumer's customer-path child build, level 4 monitor): a wave-4 session ended `blocked` because a library it calls (the consumer's SDK) produced a file the workspace refused to save. The owner fixed and republished the library. The iteration had ended SUCCESS, so a repair from the wave's sessions task would not re-run the blocked session; the monitor correctly chose a fresh run from the wave's sync task, which also re-runs the three sessions of that wave that had passed. This is a second `blocked` cause besides P1's `blocked_on: unowned_path`: blocked on a fix outside the project (library release, owner-only change). Whatever marks the iteration failed should cover any `blocked`, not only unowned paths.
 
 ## 8. Error patterns that match the redaction placeholder
 
@@ -475,6 +478,18 @@ Prerequisites, because each one is a level-4 gap that level 5 would make more co
 * item 30: escalation reach;
 * P6: `protected_resources`.
 
+## 33. Monitor cannot read the project's Git folder
+
+Setup grants the `monitor_principal` its `monitor_job_level` on the build job and read access to the monitor skill, but nothing on the Git folder that holds `build_root`. A Git folder created by the owner has only the owner and `admins` in its ACL. The monitor then cannot read the manifest, the status files under `.build-status/<run_id>/` or session summaries, so it cannot diagnose a failed wave; the failure is quiet: `workspace get-status` still succeeds, but `workspace export` says the path does not exist and `workspace list` returns an empty list.
+
+Evidence (2026-12-19, a consumer's customer-path child build): the level 4 monitor's start checks passed and it started the run, then found it could not read `build_root`. The owner granted `CAN_READ` on the Git folder by hand; the monitor confirmed with an export of the manifest and a listing of `.build-status/`. The consumer's main build folder had the grant from an earlier manual step, which is why the gap stayed hidden.
+
+Proposed: **adopt**.
+
+* **Setup:** when `monitor_principal` is set, grant it `CAN_READ` on the Git folder that contains `build_root` (`PATCH /api/2.0/permissions/repos/<repo_id>`, `service_principal_name` = the application id), or report an `action` with the exact command when the setup identity cannot manage that folder's permissions.
+* **check_prereqs / monitor start report:** prove read access with an export of `<build_root>/<manifest_path>` as the monitor identity (not `get-status`, which passes without access), and stop before starting a run if it fails.
+* **README / usage:** list the grant next to `monitor_job_level` until setup does it.
+
 ## Done when
 
 The owner has confirmed adopt / defer / drop for each item, with a branch or plan for the adopted ones.
@@ -484,7 +499,7 @@ Decision state (2026-12-19):
 * **Confirmed adopt, done or partly done:** 1, 2, 3, 5 (planner parts, 2026-11-15); P2, P4, P8 (2026-12-15); 6, 13, 14, 15, 19, 20, 21, 23, 24, 27, 28, 29, 30 (batch A, 2026-12-19: the owner asked for them to be built).
 * **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6, 25, 26, 31, and 8, 10, 11, 12, 16, 17, 18 (confirmed 2026-12-19); the planner guidance in 4 (evidence only so far); and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint, item 22's `release` block and gate helpers).
 * **Confirmed defer:** 9, P7, 32 (confirmed 2026-12-19: shadow mode first, after its prerequisites).
-* **Still to confirm:** none. Every item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
+* **Still to confirm:** 33 (proposed adopt, added 2026-12-19). Every other item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
 * **Plans:** items 12, 26, 31 and P5: `docs/plans/2026-12-19_build-ledger-handoff-plan.md` (approved 2026-12-19: monitor journal in Git, budget counts every repair and fresh run, gate `checked_at`, JSON only).
 
 The owner confirmed items 23-32 on 2026-12-19: 23, 24, 27, 28, 29, 30 (already built in batch A), 25, 26, 31 (adopt) and 32 (defer). The same day the owner confirmed adopt for the remaining proposed items: 4, 8, 10, 11, 12, 16, 17, 18 and 22.
