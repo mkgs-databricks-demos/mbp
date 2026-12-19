@@ -1,0 +1,97 @@
+# Genie Ontology Modeled Knowledge SDK - DAB 2: Genie Agents.
+# Deploys one Genie Agent per agents/<name>.geniespace.json with the genie_spaces resource and the
+# domain's companion AI/BI dashboard (dashboards/<domain>.lvdash.json) with the dashboards resource (B21).
+# Space and dashboard files are tokenized; render them into .rendered/ before validate/deploy (see README.md).
+# No workspace hosts here: use your CLI profile (DATABRICKS_CONFIG_PROFILE or --profile).
+bundle:
+  # Project-specific: the bundle name sets the deployment root (~/.bundle/<name>/<target>) and its state,
+  # so two projects in one workspace must never share it (P1-6 incident, 2026-11-27).
+  name: "bakehouse2-ontology-genie-agents"
+  engine: direct  # genie_spaces is supported by the direct deployment engine only (CLI >= 1.3.0)
+
+include:
+  - resources/*.yml
+
+# When dashboards/<domain>.lvdash.json exists, add (a .lvdash.json synced as a workspace file becomes a
+# second dashboard object; the dashboards resource reads its file_path locally, B17 C16):
+#   sync:
+#     exclude:
+#       - "**/*.lvdash.json"
+# It is not set here because `bundle validate --strict` fails on an exclude pattern that matches no file.
+
+variables:
+  warehouse_id:
+    description: SQL warehouse id the Genie Agents run their queries on.
+  catalog:
+    description: Catalog that holds the metric views (environment discriminator, e.g. dev / prd catalog).
+  schema:
+    description: Full metric view schema name in that catalog, including any dev prefix.
+  agent_permissions:
+    description: >-
+      Permissions on every Genie Agent, a list of {level, one typed principal
+      key (user, group or service principal)}. Default CAN_RUN for the account
+      group `account users`; dev defaults to none beyond the deploying
+      developer, who owns the agents. Override the whole list per target in
+      variable-overrides.json, for example a curator group with CAN_EDIT or a
+      service principal (application id) with CAN_RUN.
+    type: complex
+    default:
+      - level: CAN_RUN
+        group_name: account users
+  genie_parent_path:
+    description: Workspace folder the Genie Agents are created in.
+  # Companion dashboard (B21, D5). A bundle deploy always publishes the dashboard, so there is no
+  # publish variable. In dev it is published with viewer credentials and owned by the developer.
+  dashboard_data_access:
+    description: >-
+      Data access mode of the companion dashboard, {mode, embed_credentials}.
+      Default viewer in every target (embed_credentials false: each viewer
+      queries with their own permissions). Use {mode: owner, embed_credentials:
+      true} in a promoted target's variable-overrides.json to run viewers'
+      queries with the deploying identity's credentials. Keep the two keys
+      consistent (setup_project.dashboard_data_access writes both).
+    type: complex
+    default:
+      mode: viewer
+      embed_credentials: false
+  dashboard_run_as:
+    description: >-
+      Identity a promoted target deploys (and so owns and, with owner data
+      access, runs) the dashboard as, for example a service principal
+      application id applied through CI/CD. Empty means the deploying user;
+      in dev that is the developer. Recorded by the dashboard_probe check.
+    default: ""
+  dashboard_permissions:
+    description: >-
+      Permissions on the companion dashboard, a list of {level, one typed
+      principal key}, for example CAN_READ for a reader group. Default none
+      beyond the deploying identity (CAN_MANAGE) and `admins`; override the
+      whole list per target in variable-overrides.json.
+    type: complex
+    default: []
+  cross_domain_agent_ids:
+    description: >-
+      Optional Genie Agent ids for the cross-domain router (D16), keyed
+      <domain>.<agent_key> or {domain: {agent_key: id}}. They win over the ids
+      read from each listed project's bundle summary for the target
+      (subagents.resolve_cross_domain). Set per target in
+      variable-overrides.json only; never commit ids.
+    type: complex
+    default: {}
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      genie_parent_path: ${workspace.root_path}/genie
+      # The deploying developer owns the agents; add others in variable-overrides.json.
+      agent_permissions: []
+
+  prd:
+    mode: production
+    # genie_parent_path, warehouse_id, catalog and schema come from
+    # .databricks/bundle/prd/variable-overrides.json or --var flags; agent_permissions
+    # defaults to CAN_RUN for `account users` and can be overridden there. The dashboard keeps
+    # viewer data access and no extra grants unless dashboard_data_access / dashboard_permissions
+    # are overridden there too.

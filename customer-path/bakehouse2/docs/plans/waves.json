@@ -1,0 +1,751 @@
+{
+  "version": 1,
+  "description": "Genie Ontology Modeled Knowledge SDK pipeline run for project bakehouse2, domain bakehouse_retail_sales: inputs check, parallel discovery (research, supplemental context, deep EDA), metric view synthesis with relationships and a registration dry run, registration, UC Pages + wikis + Genie Agent + companion dashboard curation, sub-agent router curation, agent and dashboard deployment, benchmark authoring, tuning, independent report simulation, preview recommendations and the cross-domain router. Wave ids are append-only: new sessions and waves take letter suffixes (07b, 08b, 08c, wave 4b) or new ids after 14 (15, 16). Rendered by genie_ontology_modeled_knowledge_sdk.scaffold from templates/run/.",
+  "workflow": {
+    "mode": "hybrid"
+  },
+  "branch": "genie-build-bakehouse2",
+  "bundle_target": "dev",
+  "authorization_policy": {
+    "monitor_may_authorize": [
+      {"action": "jobs.run_now", "scope": "owned_assets"},
+      {"action": "bundle.deploy", "scope": "owned_assets"},
+      {"action": "volume.write", "scope": "owned_assets"},
+      {"action": "workspace.write", "scope": "owned_assets"}
+    ]
+  },
+  "status_dir": ".build-status",
+  "plans_dir": "docs/plans",
+  "sessions_dir": "docs/sessions",
+  "context_files": [
+    "sdk_config.json",
+    "PROJECT_MEMORY.md",
+    "docs/inputs_report.md"
+  ],
+  "waves": [
+    {
+      "wave_id": "0",
+      "name": "Inputs Check",
+      "gate": [
+        "All session status files have status pass",
+        "sdk_config.json passes genie_ontology_modeled_knowledge_sdk.config.validate_config with 0 errors (installed genie_ontology_modeled_knowledge_sdk 0.2.0: python -m genie_ontology_modeled_knowledge_sdk.config, or gos-* CLIs)",
+        "docs/inputs_report.md exists, lists every expanded source table, and its '## Access problems' section says 'none'"
+      ],
+      "sessions": [
+        {
+          "session_id": "01",
+          "title": "Inputs Check & Report",
+          "plan_file": "plans/01_inputs_check.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 01: load and validate sdk_config.json, expand source tables, run config.check_access, write docs/inputs_report.md. Read-only on Unity Catalog. No Git commands.",
+          "owned_paths": [
+            "docs/inputs_report.md"
+          ],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "wave_id": "1",
+      "name": "Discovery (research, context, EDA in parallel)",
+      "concurrency": 3,
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/research/ has 01-04 research docs plus 05_domain_subdomain_proposal.md, each with at least one URL",
+        "docs/semantics/ has at least one glossary term file and genie_ontology_modeled_knowledge_sdk.pages.parse_glossary('docs/semantics') parses all of them without error",
+        "docs/context/00_source_inventory.md exists (it may state 'no supplemental inputs provided')",
+        "docs/data_profiles/ has one profile per table listed in docs/inputs_report.md plus data_model_summary.md, whose join table has a verified_cardinality for every row"
+      ],
+      "sessions": [
+        {
+          "session_id": "02",
+          "title": "Domain Research & Glossary",
+          "plan_file": "plans/02_domain_research.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 02 using the ontology-domain-research skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-domain-research/SKILL.md in the SDK checkout): docs/research/01-05 and glossary term files in docs/semantics/ for bakehouse_retail_sales. Metadata-only table reads. No Git commands.",
+          "owned_paths": [
+            "docs/research/**",
+            "docs/semantics/**"
+          ],
+          "depends_on": ["01"]
+        },
+        {
+          "session_id": "03",
+          "title": "Supplemental Context Extraction",
+          "plan_file": "plans/03_supplemental_context.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 03 using the ontology-context-extraction skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-context-extraction/SKILL.md in the SDK checkout): read supplemental_volume_dirs and dashboard_inputs (read-only) and write docs/context/**, including the no-inputs path. No Git commands.",
+          "owned_paths": [
+            "docs/context/**"
+          ],
+          "depends_on": ["01"]
+        },
+        {
+          "session_id": "04",
+          "title": "Deep EDA & Join Cardinality",
+          "plan_file": "plans/04_deep_eda.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 04 using the ontology-deep-eda skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-deep-eda/SKILL.md in the SDK checkout): one profile per source table and data_model_summary.md with verified join cardinalities. Read-only SQL. No Git commands.",
+          "owned_paths": [
+            "docs/data_profiles/**"
+          ],
+          "depends_on": ["01"]
+        }
+      ]
+    },
+    {
+      "wave_id": "2",
+      "name": "Metric View Synthesis",
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0 (installed SDK wheel 0.2.0)",
+        "ontology-metric-views/metric_views/manifest.json exists, is a JSON array sorted by name, and lists every *.yml under metric_views/",
+        "No YAML under ontology-metric-views/metric_views/ contains a literal catalog in source: or joins[].source (rule MV004)",
+        "ontology-metric-views/relationships/bakehouse_retail_sales.yml exists and python -m genie_ontology_modeled_knowledge_sdk.relationships validate ontology-metric-views/relationships/bakehouse_retail_sales.yml --metric-views ontology-metric-views/metric_views exits 0, or the file has relationships: [] with a reason in the session summary",
+        "docs/registration/dry_run.md lists every manifest.json view as pass from session 05's registration dry run in this build run (no unresolved error), and no scratch_bakehouse2_* view remains; or it records the dry run as skipped because the session had no sql.ddl authorization; report as check 'mv_dry_run'",
+        "ontology-genie-agents is not validated in this wave: its agents/*.geniespace.json files are written in wave 4 (session 08), so it cannot render or validate yet"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"}
+      ],
+      "required_checks": ["mv_dry_run"],
+      "sessions": [
+        {
+          "session_id": "05",
+          "title": "Metric View YAML Synthesis",
+          "plan_file": "plans/05_metric_view_synthesis.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 05 using the ontology-mv-synthesis skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-mv-synthesis/SKILL.md in the SDK checkout): parameterized metric view YAML per business process and grain, materialization blocks where the EDA signals call for them, and manifest.json; the domain relationship file ontology-metric-views/relationships/bakehouse_retail_sales.yml (relationships validate exits 0); the BI seed review docs/context/bi_import/seed_review.md when docs/context/bi_import/seed.yml exists; and the registration dry run of every view into scratch_bakehouse2_* views with gos-mv-dry-run (report docs/registration/dry_run.md; every scratch view it created is dropped). Read-only SQL apart from the dry run's scratch views. No registration, no Git commands.",
+          "owned_paths": [
+            "ontology-metric-views/metric_views/**",
+            "ontology-metric-views/relationships/**",
+            "docs/context/bi_import/seed_review.md",
+            "docs/registration/dry_run.md"
+          ],
+          "owned_assets": [
+            "scratch_bakehouse2_* metric views in the SDK schema (registration dry run; created and dropped by gos-mv-dry-run)"
+          ],
+          "authorizations": [
+            {"action": "sql.ddl", "target": "scratch_bakehouse2_* metric views in the SDK schema (registration dry run; created and dropped by gos-mv-dry-run)", "reason": "plan 05 task 7: the registration dry run creates and always drops scratch metric views (B35)"}
+          ],
+          "depends_on": ["02", "03", "04"]
+        }
+      ]
+    },
+    {
+      "wave_id": "3",
+      "name": "Metric View Registration",
+      "manual_prereqs": [
+        {"session_id": "P-wheel", "title": "Owner publishes the SDK wheel genie_ontology_modeled_knowledge_sdk-0.2.0-py3-none-any.whl to the SDK sdk_wheels volume, sets sdk_volume_path in ontology-metric-views/.databricks/bundle/dev/variable-overrides.json, and grants READ VOLUME on it to the project's run-as principals and the genie-build-waves run-as user", "plan_file": "plans/06_metric_view_registration.md", "done_when": "<sdk_volume_path>/.internal/genie_ontology_modeled_knowledge_sdk-0.2.0-py3-none-any.whl exists and the build's run-as user can read it"}
+      ],
+      "gate": [
+        "All session status files have status pass",
+        "docs/registration/registration_results.md exists and records a register_metric_views job run that finished SUCCESS after this build run started; report as check 'registration_job'",
+        "docs/registration/registration_results.md shows every manifest.json entry registered and the smoke_test and cardinality_test tasks SUCCESS, and the job imported the installed SDK wheel 0.2.0 (not a vendored copy); report as check 'mv_smoke'",
+        "docs/registration/resolved_target.json exists with the resolved catalog, schema and warehouse_id of the dev target (from bundle summary); report as check 'resolved_target'",
+        "Metric view relationships per modes.mv_relationships in docs/previews/capabilities.json: in suggest, ontology-metric-views/relationships/rendered/<domain>.sql exists for every relationships/<domain>.yml, relationships validate exits 0, and no constraint was created; in apply, register_relationships finished SUCCESS in the register_metric_views run above and the RELATIONSHIP constraint names in <catalog>.INFORMATION_SCHEMA.TABLE_CONSTRAINTS for the schema equal the names in the relationship files, each on its from view; docs/previews/mv_relationships.md exists in both modes; skip in off or without a relationship file; report as check 'relationships'",
+        "ontology-genie-agents is not validated in this wave: its agents/*.geniespace.json files are written in wave 4 (session 08), so it cannot render or validate yet"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"}
+      ],
+      "required_checks": ["registration_job", "mv_smoke", "resolved_target", "relationships"],
+      "sessions": [
+        {
+          "session_id": "06",
+          "title": "Metric View Registration & Smoke Tests",
+          "plan_file": "plans/06_metric_view_registration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 06: deploy the ontology-metric-views bundle to dev, run its register_metric_views job (with enable_mv_relationships=true only when modes.mv_relationships is apply and a relationship file exists), and record results and resolved_target.json in docs/registration/. Per the resolved mv_relationships mode (off: no-op with a note), render relationships/rendered/<domain>.sql and write docs/previews/mv_relationships.md. Deploy only that bundle and target. No Git commands.",
+          "owned_paths": [
+            "docs/registration/**",
+            "ontology-metric-views/relationships/rendered/**",
+            "docs/previews/mv_relationships.md"
+          ],
+          "owned_assets": [
+            "bundle:ontology-metric-views (dev target)",
+            "register_metric_views job of the ontology-metric-views bundle (dev target)"
+          ],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-metric-views (dev target)", "reason": "plan 06: bundle deploy of the project metric-views bundle"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of the ontology-metric-views bundle (dev target)", "reason": "Registration is this session's deliverable; the job is run with bundle run register_metric_views."}
+          ],
+          "depends_on": ["05"]
+        }
+      ]
+    },
+    {
+      "wave_id": "4",
+      "name": "UC Pages + Genie Agent Curation",
+      "concurrency": 4,
+      "manual_prereqs": [
+        {"session_id": "P-pages", "title": "Owner sets sdk_config.json pages_domain_id to an existing Discover domain id the owner controls (or approves creating one). Without it session 07 runs the dry run only and ends pass with 'publishing deferred'", "plan_file": "plans/07_uc_pages.md", "done_when": "sdk_config.json has pages_domain_id, or the owner accepted the dry-run-only path"}
+      ],
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/pages/pages_results.md exists and lists one page per glossary term parsed from docs/semantics/ and docs/context/glossary_candidates/, with the page id and status (DRAFT; PUBLISHED only when pages_publish resolved to apply after an enabled MANAGE PAGES probe), or states 'publishing deferred' after a dry run when sdk_config.json has no pages_domain_id; with pages_publish suggest, docs/previews/pages_publish.md exists",
+        "Pages Data usage: for every glossary term whose Source tables (pages.source_tables(term)) include a table of a registered metric view, the page body's Data usage has a 'Metric views:' line naming that view's full name; report as check 'pages_data_usage'",
+        "docs/wikis/wikis_results.md exists (it may state 'wikis off'), and no upserted wiki draft has lint findings",
+        "When sdk_config.json features.companion_dashboard.enabled is true: exactly one ontology-genie-agents/dashboards/bakehouse_retail_sales.lvdash.json with datasets from every subdomain, gos-render-dashboards validate returns 0 errors, every dataset query EXPLAINs, and the file has no literal catalog, schema or warehouse id and no publish, run-as or companion Genie settings; skip with a note when the dashboard is disabled; report as check 'dashboard_file'",
+        "ontology-genie-agents/agents/ has at least one *.geniespace.json and each passes genie_ontology_modeled_knowledge_sdk.geniespace.validate_space",
+        "No agent references more than max_metric_views_per_agent metric views, and every referenced view is registered per docs/registration/registration_results.md",
+        "Committed agent files are tokenized: no literal catalog, schema or warehouse id",
+        "docs/domain_manifest.yml exists",
+        "ontology-genie-agents passes bundle validate --strict after the render step its README documents, if any"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["pages_data_usage", "dashboard_file"],
+      "sessions": [
+        {
+          "session_id": "07",
+          "title": "UC Pages Registration",
+          "plan_file": "plans/07_uc_pages.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 07: parse glossary terms, link registered metric views into Data usage, dry-run the UC Pages upsert with genie_ontology_modeled_knowledge_sdk.pages, then, only when sdk_config.json has pages_domain_id, upsert the pages in that domain with domain_id set and status DRAFT; without it end pass with 'publishing deferred'. Apply the resolved pages_publish mode (off: drafts only; suggest: docs/previews/pages_publish.md and an owner request; apply: publish only after an enabled MANAGE PAGES probe). Write docs/pages/. No Git commands.",
+          "owned_paths": [
+            "docs/pages/**",
+            "docs/previews/pages_publish.md"
+          ],
+          "owned_assets": [
+            "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id"
+          ],
+          "authorizations": [
+            {"action": "workspace.write", "target": "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id", "reason": "Creating and updating UC Pages through the Pages API is this session's deliverable."}
+          ],
+          "depends_on": ["02", "03", "06"]
+        },
+        {
+          "session_id": "08",
+          "title": "Genie Agent Curation",
+          "plan_file": "plans/08_agent_curation.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 08 using the ontology-agent-curation skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-agent-curation/SKILL.md in the SDK checkout): plan agents with the max_metric_views_per_agent rule, write tokenized .geniespace.json files, one genie_spaces resource entry per agent, and docs/domain_manifest.yml. No deploy, no Git commands.",
+          "owned_paths": [
+            "ontology-genie-agents/agents/**",
+            "ontology-genie-agents/resources/**",
+            "docs/domain_manifest.yml"
+          ],
+          "depends_on": ["05", "06"]
+        },
+        {
+          "session_id": "07b",
+          "title": "UC Wikis",
+          "plan_file": "plans/07b_wikis.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 07b: resolve the wikis mode (off: write docs/wikis/wikis_results.md with 'wikis off' and end pass), draft one wiki per bakehouse_retail_sales source table and registered metric view with genie_ontology_modeled_knowledge_sdk.wikis, lint every draft for sensitive data, and only in apply mode upsert the drafts as drafts (never publish without an approval). Write docs/previews/wikis/ and docs/wikis/. No deploy, no Git commands.",
+          "owned_paths": [
+            "docs/previews/wikis/**",
+            "docs/wikis/**"
+          ],
+          "owned_assets": [
+            "UC wikis on the bakehouse_retail_sales metric views and source tables (apply mode only)"
+          ],
+          "authorizations": [
+            {"action": "workspace.write", "target": "UC wikis on the bakehouse_retail_sales metric views and source tables (apply mode only)", "reason": "Upserting wiki drafts through the wikis API is this session's deliverable in apply mode."}
+          ],
+          "depends_on": ["02", "04", "06"]
+        },
+        {
+          "session_id": "08b",
+          "title": "Companion Dashboard Curation",
+          "plan_file": "plans/08b_dashboard_curation.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 08b using the ontology-dashboard skill (skip with a one-line note when features.companion_dashboard.enabled is false, which is the off mode; local metric views per the resolved local_mv_mode): generate exactly one tokenized ontology-genie-agents/dashboards/bakehouse_retail_sales.lvdash.json with gos-render-dashboards build, validate it and EXPLAIN every dataset (read-only). No deploy, no dashboard API writes, no Git commands.",
+          "owned_paths": [
+            "ontology-genie-agents/dashboards/**",
+            "docs/previews/local_metric_views.md",
+            "docs/recommendations/local_mv_backlog.md"
+          ],
+          "depends_on": ["03", "05", "06"]
+        }
+      ]
+    },
+    {
+      "wave_id": "4b",
+      "name": "Sub-agent Router Curation",
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "When the domain has more than one agent and subagents_mode resolves to suggest or apply (regulated_domain false): exactly one ontology-genie-agents/agents/bakehouse_retail_sales_router_agent.geniespace.json that passes geniespace.validate_space with exactly one data source, its genie_spaces entry is shaped like every other agent, subagents.check_router returns no errors, and docs/previews/subagents.md lists every subagent with its guidance, the manual attach checklist and the owner request; otherwise no router file and a one-line skip note in the session summary; report as check 'router_plan'",
+        "Router guidance holds no data values or identifiers; committed router files are tokenized",
+        "ontology-genie-agents passes bundle validate --strict after the render step its README documents, if any"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["router_plan"],
+      "sessions": [
+        {
+          "session_id": "08c",
+          "title": "Sub-agent Router Curation",
+          "plan_file": "plans/08c_router_curation.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 08c using the ontology-agent-curation skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-agent-curation/SKILL.md in the SDK checkout), section 6: resolve subagents_mode; when it is off, regulated_domain is true or session 08 planned a single agent, end pass with a one-line note. Otherwise plan one bakehouse_retail_sales_router_agent over session 08's agents, write its tokenized file and genie_spaces entry, run check_subagent_grants, and write docs/previews/subagents.md with the manual attach checklist and an owner request. Runs after wave 4 because it reads session 08's agent plans. No deploy, no Genie API writes, no Git commands.",
+          "owned_paths": [
+            "ontology-genie-agents/agents/*_router_agent.geniespace.json",
+            "ontology-genie-agents/resources/genie_agents.yml",
+            "docs/previews/subagents.md"
+          ],
+          "depends_on": ["08"]
+        }
+      ]
+    },
+    {
+      "wave_id": "5",
+      "name": "Genie Agent Deployment",
+      "gate": [
+        "All session status files have status pass",
+        "docs/deployment/deployment_results.md lists every agent with its deployed Genie space id, deployed after this build run started",
+        "docs/deployment/deployment_results.md shows every agent answered its first sample question with a SUCCEEDED query attachment; report as check 'agent_probe'",
+        "docs/deployment/deployment_results.md has the dashboard row: the companion dashboard was deployed (published) in the same bundle deploy as the agents after this build run started, its id is recorded, and every dataset query of the rendered file executed SUCCEEDED on the target warehouse; skip when features.companion_dashboard is off; report as check 'dashboard_probe'",
+        "When a router file exists: subagents.check_subagent_grants over ontology-genie-agents/resources/genie_agents.yml returns no errors (CAN EDIT on the router and CAN VIEW on every subagent for the router's principals), and the router's space id is recorded; skip without a router; report as check 'subagent_grants'",
+        "Every bundle deploy in this wave was preceded by a bundle plan that setup_project.deploy_guard accepted (no delete, recreate or rename of a resource the project did not create)"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["agent_probe", "dashboard_probe", "subagent_grants"],
+      "sessions": [
+        {
+          "session_id": "09",
+          "title": "Genie Agent Deployment & Probe",
+          "plan_file": "plans/09_agent_deployment.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 09: render the agents with geniespace render --params docs/registration/resolved_target.json --check and the companion dashboard with gos-render-dashboards render, check dashboard_data_access with setup_project.check_dashboard_data_access, deploy the ontology-genie-agents bundle (agents, router and dashboard together, one deploy) to dev, probe each agent with one sample question, execute every dashboard dataset query (dashboard_probe), and record space ids, the dashboard id and results in docs/deployment/. Deploy only that bundle and target. No Git commands.",
+          "owned_paths": [
+            "docs/deployment/**"
+          ],
+          "owned_assets": [
+            "bundle:ontology-genie-agents (dev target)"
+          ],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "plan 09: bundle deploy of the project Genie Agents bundle with the companion dashboard (D1)"}
+          ],
+          "depends_on": ["08", "08b", "08c"]
+        }
+      ]
+    },
+    {
+      "wave_id": "6",
+      "name": "Benchmark Authoring (parallel by view group + cross-view)",
+      "concurrency": 3,
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "genie_ontology_modeled_knowledge_sdk.benchmark.coverage over docs/tuning/benchmark/*.yml and ontology-metric-views/metric_views/*.yml passes: 100-498 questions, at least 12 per metric view, every measure and dimension at least once, at least 25% cross-view; report as check 'benchmark_coverage'",
+        "Every question has expected_sql, and each authoring session's notes file lists every question id with statement state SUCCEEDED; report as check 'expected_sql_runs'",
+        "docs/tuning/benchmark/followups.yml has at least one follow-up chain per persona report theme, and every turn's expected_sql ran SUCCEEDED (followups_notes.md); chains are scored outside the gate and the coverage totals",
+        "When docs/previews/subagents.md plans a router: docs/tuning/benchmark/routing.yml has single-subagent, multi-subagent and negative (expected_subagents: []) questions and benchmark.routing_coverage returns no problems (routing_notes.md); skip without a router; report as check 'routing_benchmark'",
+        "When the run has a companion dashboard: every KPI (counter) tile has exactly one benchmark question tagged tile:<widget name>, so benchmark.kpi_agreement can compare tile and agent; skip without a dashboard; report as check 'kpi_agreement'"
+      ],
+      "required_checks": ["benchmark_coverage", "expected_sql_runs", "routing_benchmark", "kpi_agreement"],
+      "sessions": [
+        {
+          "session_id": "10a",
+          "title": "Benchmark Questions: View Group A",
+          "plan_file": "plans/10_benchmark_authoring.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 10 for view group A (the first half of ontology-metric-views/metric_views/manifest.json by name) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): single-view questions with expected_sql run read-only. No Git commands.",
+          "owned_paths": ["docs/tuning/benchmark/group_a.yml", "docs/tuning/benchmark/group_a_notes.md"],
+          "depends_on": ["09"]
+        },
+        {
+          "session_id": "10b",
+          "title": "Benchmark Questions: View Group B",
+          "plan_file": "plans/10_benchmark_authoring.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 10 for view group B (the second half of ontology-metric-views/metric_views/manifest.json by name) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): single-view questions with expected_sql run read-only. No Git commands.",
+          "owned_paths": ["docs/tuning/benchmark/group_b.yml", "docs/tuning/benchmark/group_b_notes.md"],
+          "depends_on": ["09"]
+        },
+        {
+          "session_id": "10c",
+          "title": "Benchmark Questions: Cross-View",
+          "plan_file": "plans/10_benchmark_authoring.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 10 for cross-view questions (two or more metric views), the follow-up chains (followups.yml) and, when docs/previews/subagents.md plans a router, the routing questions (routing.yml) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout), with expected_sql run read-only. No Git commands.",
+          "owned_paths": ["docs/tuning/benchmark/cross_view.yml", "docs/tuning/benchmark/cross_view_notes.md", "docs/tuning/benchmark/followups.yml", "docs/tuning/benchmark/followups_notes.md", "docs/tuning/benchmark/routing.yml", "docs/tuning/benchmark/routing_notes.md"],
+          "depends_on": ["09"]
+        }
+      ]
+    },
+    {
+      "wave_id": "7",
+      "name": "Benchmark Baseline",
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/tuning/accuracy_history.json has a baseline entry from an evaluation that started after this build run started, with tuning and holdout accuracy; report as check 'baseline_results'",
+        "docs/tuning/tuning_plan_01.md classifies every failed tuning-split question with one category and a ladder step, and never cites a holdout question; report as check 'tuning_plan_01'",
+        "The agents were rendered with geniespace render --params docs/registration/resolved_target.json --check, and every agent file passes validate_space. The baseline accuracy is recorded, not gated",
+        "Suspected benchmark defects are tagged benchmark_defect with a reason in tuning_plan_01.md, never edited; when they exceed 5% of the tuning split, the status file has an owner request for a benchmark correction (owner request point P-benchmark-review, B39)"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["baseline_results", "tuning_plan_01"],
+      "sessions": [
+        {
+          "session_id": "11",
+          "title": "Benchmark Baseline & Tuning Plan 01",
+          "plan_file": "plans/11_benchmark_baseline.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 11 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): assign tuning/holdout splits, add the benchmarks to the agent files, render with geniespace render --params docs/registration/resolved_target.json --check, deploy ontology-genie-agents to dev, run the baseline evaluation, and write accuracy_history.json and tuning_plan_01.md. No Git commands.",
+          "owned_paths": ["docs/tuning/**", "ontology-genie-agents/agents/**"],
+          "owned_assets": ["bundle:ontology-genie-agents (dev target)"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "plan 11: deploy the agents with their benchmark questions"}
+          ],
+          "depends_on": ["10a", "10b", "10c"]
+        }
+      ]
+    },
+    {
+      "wave_id": "8",
+      "name": "Tuning Iteration 1 (mandatory, MV-first)",
+      "manual_prereqs": [
+        {"session_id": "P-benchmark-review", "title": "Owner reviews the benchmark_defect questions the baseline tagged and either accepts corrections into a new benchmark_version (questions corrected by the owner, or by a session with an explicit owner request) or records that the benchmark stays as is (B39). Tuning sessions never edit a frozen question", "plan_file": "plans/11_benchmark_baseline.md", "done_when": "docs/tuning/benchmark_review.md records the owner's decision (new benchmark_version or no change), or tuning_plan_01.md tags no more than 5% of the tuning split as benchmark_defect"}
+      ],
+      "continuation_passes": 3,
+      "gate": [
+        "All session status files have status pass",
+        "docs/tuning/tuning_plan_01.md is marked applied, with an outcome for every action; docs/tuning/iterations/01.md and a new accuracy_history.json entry exist from an evaluation that started after this build run started; report as check 'iteration_01'",
+        "docs/tuning/tuning_plan_02.md exists; report as check 'next_plan'",
+        "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans (all metric view and UC semantic ladder steps tried for that failure); report as check 'mv_first'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["iteration_01", "next_plan", "mv_first", "benchmark_frozen"],
+      "sessions": [
+        {
+          "session_id": "12",
+          "title": "Tuning Iteration 1 (MV-First)",
+          "plan_file": "plans/12_tuning_iteration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 12 for iteration 1 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): apply tuning_plan_01.md (metric views first, UC semantics next, agent instructions last), deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/01.md and tuning_plan_02.md. No Git commands.",
+          "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
+          "owned_assets": ["bundle:ontology-metric-views (dev target)", "register_metric_views job of the ontology-metric-views bundle (dev target)", "bundle:ontology-genie-agents (dev target)", "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-metric-views (dev target)", "reason": "tuning: redeploy changed metric view YAML"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of the ontology-metric-views bundle (dev target)", "reason": "tuning: re-register changed metric views"},
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "tuning: redeploy the agents after a justified change"},
+            {"action": "workspace.write", "target": "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id", "reason": "tuning ladder step: update a glossary page this run created"}
+          ],
+          "depends_on": ["11"]
+        }
+      ]
+    },
+    {
+      "wave_id": "9",
+      "name": "Tuning Iteration 2 (mandatory, MV-first)",
+      "continuation_passes": 3,
+      "gate": [
+        "All session status files have status pass",
+        "docs/tuning/tuning_plan_02.md is marked applied, with an outcome for every action; docs/tuning/iterations/02.md and a new accuracy_history.json entry exist from an evaluation that started after this build run started; report as check 'iteration_02'",
+        "docs/tuning/tuning_plan_03.md exists; report as check 'next_plan'",
+        "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["iteration_02", "next_plan", "mv_first", "benchmark_frozen"],
+      "sessions": [
+        {
+          "session_id": "13",
+          "title": "Tuning Iteration 2 (MV-First)",
+          "plan_file": "plans/12_tuning_iteration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 12 for iteration 2 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): apply tuning_plan_02.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/02.md and tuning_plan_03.md. No Git commands.",
+          "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
+          "owned_assets": ["bundle:ontology-metric-views (dev target)", "register_metric_views job of the ontology-metric-views bundle (dev target)", "bundle:ontology-genie-agents (dev target)", "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-metric-views (dev target)", "reason": "tuning: redeploy changed metric view YAML"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of the ontology-metric-views bundle (dev target)", "reason": "tuning: re-register changed metric views"},
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "tuning: redeploy the agents after a justified change"},
+            {"action": "workspace.write", "target": "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id", "reason": "tuning ladder step: update a glossary page this run created"}
+          ],
+          "depends_on": ["12"]
+        }
+      ]
+    },
+    {
+      "wave_id": "10",
+      "name": "Tuning Iteration 3 (mandatory, MV-first)",
+      "continuation_passes": 3,
+      "gate": [
+        "All session status files have status pass",
+        "docs/tuning/tuning_plan_03.md is marked applied, with an outcome for every action; docs/tuning/iterations/03.md and a new accuracy_history.json entry exist from an evaluation that started after this build run started; report as check 'iteration_03'",
+        "docs/tuning/tuning_plan_04.md exists unless benchmark.asymptote already returns reached=true; report as check 'next_plan'",
+        "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["iteration_03", "next_plan", "mv_first", "benchmark_frozen"],
+      "sessions": [
+        {
+          "session_id": "14",
+          "title": "Tuning Iteration 3 (MV-First)",
+          "plan_file": "plans/12_tuning_iteration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 12 for iteration 3 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): apply tuning_plan_03.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/03.md and tuning_plan_04.md unless the asymptote rule is met. No Git commands.",
+          "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
+          "owned_assets": ["bundle:ontology-metric-views (dev target)", "register_metric_views job of the ontology-metric-views bundle (dev target)", "bundle:ontology-genie-agents (dev target)", "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-metric-views (dev target)", "reason": "tuning: redeploy changed metric view YAML"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of the ontology-metric-views bundle (dev target)", "reason": "tuning: re-register changed metric views"},
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "tuning: redeploy the agents after a justified change"},
+            {"action": "workspace.write", "target": "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id", "reason": "tuning ladder step: update a glossary page this run created"}
+          ],
+          "depends_on": ["13"]
+        }
+      ]
+    },
+    {
+      "wave_id": "11",
+      "name": "Tuning Iteration 4 (conditional, until asymptote)",
+      "continuation_passes": 3,
+      "gate": [
+        "All session status files have status pass",
+        "Either docs/tuning/iterations/04.md records a full iteration (tuning_plan_04.md applied, new accuracy_history.json entry from an evaluation after this build run started, tuning_plan_05.md written unless the asymptote rule is met), or iterations/04.md records 'converged at iteration <j>' with the benchmark.asymptote output and no file outside docs/tuning changed; report as check 'iteration_04'",
+        "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["iteration_04", "mv_first", "benchmark_frozen"],
+      "sessions": [
+        {
+          "session_id": "15",
+          "title": "Tuning Iteration 4 (Conditional, MV-First)",
+          "plan_file": "plans/12_tuning_iteration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 12 for iteration 4 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): if benchmark.asymptote over accuracy_history.json returns reached=true, write iterations/04.md 'converged at iteration <j>' and change nothing else (pass); otherwise apply tuning_plan_04.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/04.md and tuning_plan_05.md. No Git commands.",
+          "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
+          "owned_assets": ["bundle:ontology-metric-views (dev target)", "register_metric_views job of the ontology-metric-views bundle (dev target)", "bundle:ontology-genie-agents (dev target)", "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-metric-views (dev target)", "reason": "tuning: redeploy changed metric view YAML"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of the ontology-metric-views bundle (dev target)", "reason": "tuning: re-register changed metric views"},
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "tuning: redeploy the agents after a justified change"},
+            {"action": "workspace.write", "target": "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id", "reason": "tuning ladder step: update a glossary page this run created"}
+          ],
+          "depends_on": ["14"]
+        }
+      ]
+    },
+    {
+      "wave_id": "12",
+      "name": "Tuning Iteration 5 (conditional, until asymptote)",
+      "continuation_passes": 3,
+      "gate": [
+        "All session status files have status pass",
+        "Either docs/tuning/iterations/05.md records a full iteration (tuning_plan_05.md applied, new accuracy_history.json entry from an evaluation after this build run started, tuning_plan_06.md written unless the asymptote rule is met), or iterations/05.md records 'converged at iteration <j>' with the benchmark.asymptote output and no file outside docs/tuning changed; report as check 'iteration_05'",
+        "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["iteration_05", "mv_first", "benchmark_frozen"],
+      "sessions": [
+        {
+          "session_id": "16",
+          "title": "Tuning Iteration 5 (Conditional, MV-First)",
+          "plan_file": "plans/12_tuning_iteration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 12 for iteration 5 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): if benchmark.asymptote over accuracy_history.json returns reached=true, write iterations/05.md 'converged at iteration <j>' and change nothing else (pass); otherwise apply tuning_plan_05.md, deploy ontology-metric-views and bundle run register_metric_views when YAML changed, redeploy ontology-genie-agents when agents changed, re-evaluate, write iterations/05.md and tuning_plan_06.md. No Git commands.",
+          "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
+          "owned_assets": ["bundle:ontology-metric-views (dev target)", "register_metric_views job of the ontology-metric-views bundle (dev target)", "bundle:ontology-genie-agents (dev target)", "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-metric-views (dev target)", "reason": "tuning: redeploy changed metric view YAML"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of the ontology-metric-views bundle (dev target)", "reason": "tuning: re-register changed metric views"},
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "tuning: redeploy the agents after a justified change"},
+            {"action": "workspace.write", "target": "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id", "reason": "tuning ladder step: update a glossary page this run created"}
+          ],
+          "depends_on": ["15"]
+        }
+      ]
+    },
+    {
+      "wave_id": "13",
+      "name": "Tuning Iteration 6 (conditional) & Asymptote Gate",
+      "continuation_passes": 3,
+      "gate": [
+        "All session status files have status pass",
+        "Either docs/tuning/iterations/06.md records a full iteration (tuning_plan_06.md applied, new accuracy_history.json entry from an evaluation after this build run started) or 'converged at iteration <j>'; report as check 'iteration_06'",
+        "benchmark.asymptote over docs/tuning/accuracy_history.json returns reached=true with at least 3 completed fix iterations (tuning plans 01-03 applied); report as check 'asymptote'. If it is not reached after iteration 6, the check passes only when docs/tuning/owner_acceptance.md exists and records the owner's decision to accept the curve (date, the benchmark.asymptote output it accepts, and why); report that path and the asymptote output in the check detail. Without that file the check fails and the owner decides whether to append iterations or accept the curve by committing docs/tuning/owner_acceptance.md",
+        "docs/tuning/tuning_summary.md has the accuracy curve (tuning and holdout per iteration), every change by ladder step, and every remaining failure with its category and exhausted ladder steps; report as check 'tuning_summary'",
+        "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'. Accuracy targets are recorded in tuning_summary.md, not gated",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["iteration_06", "asymptote", "tuning_summary", "mv_first", "benchmark_frozen"],
+      "sessions": [
+        {
+          "session_id": "17",
+          "title": "Tuning Iteration 6 (Conditional) & Tuning Summary",
+          "plan_file": "plans/12_tuning_iteration.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 12 for iteration 6 using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout): if benchmark.asymptote returns reached=true, write iterations/06.md 'converged at iteration <j>'; otherwise apply tuning_plan_06.md with the same deploy and re-register rules and re-evaluate. Then write docs/tuning/tuning_summary.md. No Git commands.",
+          "owned_paths": ["docs/tuning/**", "docs/semantics/**", "docs/pages/**", "ontology-metric-views/metric_views/**", "ontology-genie-agents/agents/**"],
+          "owned_assets": ["bundle:ontology-metric-views (dev target)", "register_metric_views job of the ontology-metric-views bundle (dev target)", "bundle:ontology-genie-agents (dev target)", "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-metric-views (dev target)", "reason": "tuning: redeploy changed metric view YAML"},
+            {"action": "jobs.run_now", "target": "register_metric_views job of the ontology-metric-views bundle (dev target)", "reason": "tuning: re-register changed metric views"},
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "tuning: redeploy the agents after a justified change"},
+            {"action": "workspace.write", "target": "UC Pages for the bakehouse_retail_sales glossary terms in the Discover domain sdk_config.json pages_domain_id", "reason": "tuning ladder step: update a glossary page this run created"}
+          ],
+          "depends_on": ["16"]
+        }
+      ]
+    },
+    {
+      "wave_id": "14",
+      "name": "Independent Report Simulation",
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/evaluation/report_simulation_results.md has 4-5 report personas, each with 8-15 turns asked in one Genie conversation, a per-turn grade against pre-registered ground-truth SQL over the source tables, a per-report score and an overall score; report as check 'report_simulation'",
+        "Every ground-truth query file under docs/evaluation/ground_truth/ was written before its report was run (timestamps in the results file) and ran with state SUCCEEDED; report as check 'ground_truth'",
+        "The session summary states that no file under docs/tuning/ and no agent instructions were read. An overall score below 80% is recorded as a backlog item, not a failure",
+        "When the run has a companion dashboard: report_simulation_results.md has a '## KPI agreement' section from benchmark.kpi_agreement on the dev dashboard (rate, and both values for every mismatched tile, from session 18's own docs/evaluation/kpi_questions.yml); the 95% target is recorded, not gated; skip without a dashboard; report as check 'kpi_agreement'"
+      ],
+      "required_checks": ["report_simulation", "ground_truth", "kpi_agreement"],
+      "sessions": [
+        {
+          "session_id": "18",
+          "title": "Independent Report Simulation",
+          "plan_file": "plans/13_report_simulation.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 13: without reading docs/tuning/ or agent instructions, write 4-5 report personas and their ground-truth SQL over the source tables first, then ask each report's turns in one Genie conversation per report and grade them; write docs/evaluation/. Read-only SQL, no deploys, no Git commands.",
+          "owned_paths": ["docs/evaluation/**"],
+          "depends_on": ["17"]
+        }
+      ]
+    },
+    {
+      "wave_id": "15",
+      "name": "Preview Recommendations",
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "docs/previews/RECOMMENDATIONS.md and docs/previews/README.md exist and consolidate every docs/previews/*.md file; every suggestion maps to an owner request in session 19's status file; every feature that dropped from apply to suggest is listed with its requested mode, effective mode and probe result (a downgrade is never a gate failure); every local metric view in the dashboard file has a row in docs/recommendations/local_mv_backlog.md; session 19 created no local metric view; report as check 'preview_report'",
+        "PROJECT_MEMORY.md has a 'Preview features' section with the effective mode of every preview feature"
+      ],
+      "required_checks": ["preview_report"],
+      "sessions": [
+        {
+          "session_id": "19",
+          "title": "Preview Recommendations",
+          "plan_file": "plans/19_preview_recommendations.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "scope": "All tasks in plan 19: consolidate docs/previews/ into docs/previews/RECOMMENDATIONS.md and docs/previews/README.md, raise one owner request per human item (including every feature dropped from apply to suggest, with its probe result), complete docs/recommendations/local_mv_backlog.md (one row per local metric view and suggest candidate, each an owner request to promote it), and write the PROJECT_MEMORY.md 'Preview features' section. When every preview feature resolves to off, write the files with 'all previews off' and end pass. Read-only on the workspace: create no local metric view and no UC object. No Git commands.",
+          "owned_paths": [
+            "docs/previews/RECOMMENDATIONS.md",
+            "docs/previews/README.md",
+            "docs/recommendations/local_mv_backlog.md",
+            "PROJECT_MEMORY.md"
+          ],
+          "depends_on": ["18"]
+        }
+      ]
+    },
+    {
+      "wave_id": "16",
+      "name": "Cross-domain Router",
+      "continuation_passes": 2,
+      "gate": [
+        "All session status files have status pass",
+        "When sdk_config.json cross_domain_agents is non-empty and subagents_mode resolves to suggest or apply (regulated_domain false): ontology-genie-agents/agents/cross_domain_router_agent.geniespace.json passes geniespace.validate_space with exactly one data source, subagents.check_router returns no errors (at most 50 subagents, at most 5 levels, same workspace), committed files hold only logical references (no space ids or titles), ontology-genie-agents/.rendered/cross_domain_agents.<target>.json exists per target with skipped domains listed and an owner request each, and docs/previews/subagents.md has the cross-domain section; otherwise a one-line skip note in the session summary; report as check 'router_plan'",
+        "When the cross-domain router was deployed: the bundle deploy was preceded by a bundle plan that setup_project.deploy_guard accepted, the router's space id is recorded under resolved_targets in the status file, and subagents.check_subagent_grants returns no errors (CAN VIEW on every cross-domain subagent is an owner request, never a failure); skip without a router; report as check 'subagent_grants'"
+      ],
+      "validate_bundles": [
+        {"root": "ontology-metric-views", "target": "dev"},
+        {"root": "ontology-genie-agents", "target": "dev"}
+      ],
+      "required_checks": ["router_plan", "subagent_grants"],
+      "sessions": [
+        {
+          "session_id": "20",
+          "title": "Cross-domain Router",
+          "plan_file": "plans/20_cross_domain_router.md",
+          "mode": "edit",
+          "allow_execute": true,
+          "allow_deploy": true,
+          "scope": "Deploy guard (B7): before every bundle deploy, write the bundle plan --target dev -o json output and stop with status blocked when setup_project.deploy_guard(plan, project_resources) returns any problem. All tasks in plan 20 using the ontology-agent-curation skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-agent-curation/SKILL.md in the SDK checkout), section 6: when cross_domain_agents is empty, subagents_mode resolves to off or regulated_domain is true, end pass with a one-line note and deploy nothing. Otherwise plan the cross-domain router over the logical references, resolve ids per target from each agents bundle's bundle summary (read-only), write the router file, its genie_spaces entry and the docs/previews/subagents.md cross-domain section, then render and deploy the ontology-genie-agents bundle to dev once so the router exists after the domain agents (D16). Deploy only that bundle and target. No Git commands.",
+          "owned_paths": [
+            "ontology-genie-agents/agents/cross_domain_router_agent.geniespace.json",
+            "ontology-genie-agents/resources/genie_agents.yml",
+            "ontology-genie-agents/.rendered/cross_domain_agents.*.json",
+            "docs/previews/subagents.md"
+          ],
+          "owned_assets": ["bundle:ontology-genie-agents (dev target)"],
+          "authorizations": [
+            {"action": "bundle.deploy", "target": "bundle:ontology-genie-agents (dev target)", "reason": "plan 20: deploy the cross-domain router after the domain agents (D16)"}
+          ],
+          "depends_on": ["08c", "09"]
+        }
+      ]
+    }
+  ]
+}
