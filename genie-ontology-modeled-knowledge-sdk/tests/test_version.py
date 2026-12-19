@@ -23,8 +23,9 @@ def pyproject_version() -> str:
     return m.group(1)
 
 
-def test_pyproject_version_is_0_1_2():
-    assert pyproject_version() == "0.1.2"
+def test_pyproject_version_is_0_2_0():
+    # Build-2 release (plan build-2/80, B1, B14).
+    assert pyproject_version() == "0.2.0"
 
 
 def test_dunder_version_matches_pyproject():
@@ -39,3 +40,12 @@ def test_template_sdk_version_matches():
 def test_changelog_has_current_version():
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert pyproject_version() in text and "0.0.1" in text
+
+
+def test_changelog_lists_build_2_requests():
+    # The 0.2.0 entry groups the build-2 requests by feature and credits PR #19 (B30).
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    entry = text.split("## 0.2.0", 1)[1].split("\n## ", 1)[0]
+    for request in ("B1", "B14", "B16", "B30", "B32"):
+        assert request in entry
+    assert "PR #19" in entry
