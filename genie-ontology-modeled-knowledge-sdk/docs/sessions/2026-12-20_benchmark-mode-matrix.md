@@ -57,16 +57,32 @@ The 19 questions that differ between runs (all others pass in all four):
 
 Reading:
 
-* Agent and Flash answer 7 more questions than the better Chat run. Four questions fail in both Chat runs and pass in both Agent modes: Chat's single query is the likely limit there, not the metric views.
+* Agent and Flash score 7 more questions than the better Chat run, but none of the four "Chat only" questions is a Chat limit (see Benchmark review below): two are benchmark defects and two are correct Chat answers judged wrong.
 * Chat noise: 11 questions flipped between two runs of the same agent, net 3. Single-run Chat moves of a few questions are noise; the holdout moved 3 questions (9.1 pp) between the two Chat runs with no change at all.
-* `a-008`, `x-054` and `b-054` were among session 17's five benchmark-defect candidates. All three pass in Agent and Flash, so they are probably not defects; review before tagging.
+* `a-008`, `x-054` and `b-054` (session 17 defect candidates) are benchmark defects after all; Agent and Flash passed them by tie luck or judge leniency. Corrected in benchmark version 2 (see Benchmark review).
 * Agent and Flash have one run each; their noise is not measured, and their 1-2 question differences mean nothing yet.
-* The tuning curve (Chat) understates what an Agent-mode user gets: about 98% vs 94% on the tuning split.
+* Do not read the matrix as "Agent is 5 points better": after the review, most of the gap is benchmark defects and judge inconsistency. A fair mode comparison needs the version 2 benchmark and repeat runs per mode.
+
+### Benchmark review (5 questions)
+
+Per question, expected vs actual SQL, rows and judge reasons in all four runs:
+
+| Question | Finding | Class | Action |
+|---|---|---|---|
+| a-008 | Top 5 cut through a four-way tie at 7 active customers (ranks 3-6); Chat broke the tie by state name (Hawaii), the expected rows had Oregon by chance. Agent and Flash matched by chance. | Defect: tie at the `LIMIT` cutoff | v2: top 6 (7th place is 6), state-name tie-break |
+| x-054 | Nine sales tie at the 180 maximum; Chat returned exactly the expected transaction and amount but the expected SQL added an unrequested franchise id. Flash returned a different tied transaction and passed. | Defect: tied maximum, unrequested column | v2: ask for the top amount and how many sales hit it (180, 9) |
+| b-054 | Answer is NULL by design (no suppliers). Chat run 1 and Flash wrote identical SQL with identical results: Chat BAD, Flash GOOD. Expected SQL adds an unrequested franchise count. | Defect: unrequested column; judge inconsistent | v2: question also asks the count (NULL, 21) |
+| x-034 | All four runs wrote the same single-view query (sales view `Unique Customers`) with the same answer as expected (66471, 300); Chat BAD (`RESULT_MISSING_COLUMNS`, `INCORRECT_TABLE_OR_FIELD_USAGE`), Agent and Flash GOOD. | Judge inconsistency; cross-view tag doubtful | none yet |
+| x-045 | All four found 5 of 9 stores (55.6%); Chat gave a percentage (55.56) where the expected is a fraction (0.556): `INCORRECT_METRIC_CALCULATION`. | Scale ambiguity in "share"; judge | none yet (state "as a fraction" in a later version) |
+
+* Cross-view tags: in `x-054`, `x-034` and `x-045` every mode answered from the sales view alone (it exposes `Has Supplier Record` and `Unique Customers`), so these questions do not need two views and inflate the cross-view count. The same fields are the ones coverage reports as "never asked about" on the sales view.
+* Coverage exits 1 with 3 problems (untagged sales and customer-activity fields) for both version 1 and version 2: pre-existing, most likely from metric view tuning after the benchmark froze, not from this change.
 
 ## Changes
 
 * `cde1738`, then fix `adc5768` (pushed, unreleased, build 3): `run_eval(..., execution_mode="chat")` with `EXECUTION_MODES` and `EvalRun.execution_mode`; `history_entry(..., execution_mode=)`; plans 11 and 12, the `ontology-tuning` skill, CHANGELOG "Unreleased (build 3)", observation 19 ("fixed (unreleased, build 3)"). The default is Chat because the API refuses the others. pytest 963 passed, 5 skipped; ruff 0.17.7 clean. Version stays 0.2.2; the published UC skill differs from the repo until the next release.
 * `38981cd` (pushed): [tuning-cross-validation.md](../design/tuning-cross-validation.md), build-3 design draft, not implemented.
+* Child `a1c4e85` (pushed, branch `genie-build-bakehouse2`): benchmark version 2 owner correction of `a-008`, `x-054`, `b-054` (`benchmark_version: 2` with `version_reason`); changed `expected_sql` re-run (SUCCEEDED; one-extra-row check shows no tie at the cutoff); set version 2, exactly 3 questions changed. The live Genie space still has version 1 benchmarks until the next deploy, and `splits.json` still says version 1 until the next baseline rewrites it.
 
 ## Decisions
 
@@ -78,7 +94,9 @@ Reading:
 ## Open items
 
 * Owner go-ahead for main waves 2-18 and 2-19 (P2-5 passed); the run report should say chain scoring starts with iteration 6 (0.2.2), and decide whether `run_report_0.2.0.md` covers 0.2.x.
-* Review `a-008`, `x-054`, `b-054` (and `b-014`, `x-036`) with the Agent results in hand; the 9 failing chain turns.
+* `x-034`, `x-045`: decide on a version 3 (single-view retag or rewording, "as a fraction"); review `b-014`, `x-036` and the 9 failing chain turns.
+* Fix the 3 coverage problems (new questions for untagged fields) before the next baseline.
+* Build 3 authoring checks: one-extra-row tie check for `LIMIT` questions, expected columns not asked for, cross-view questions answerable from one view.
 * Build 3: decide whether to log a per-question Agent/Flash runner on the responses endpoint; check full-size concurrent eval runs; confirm the mode of the conversation API used by chains; a second Agent run to measure its noise.
 * Session 17 loaded `ontology-tuning` through the workspace fallback, not the UC id (possible observation).
 
@@ -86,4 +104,5 @@ Reading:
 
 * `src/genie_ontology_modeled_knowledge_sdk/benchmark.py`, `tests/test_benchmark.py`, `CHANGELOG.md`, `templates/run/plans/11_benchmark_baseline.md`, `templates/run/plans/12_tuning_iteration.md`, `skills/ontology-tuning/SKILL.md`, `docs/build-2-observations.md` (`cde1738`, `adc5768`)
 * `docs/design/tuning-cross-validation.md` (`38981cd`)
+* Child: `customer-path/bakehouse2/docs/tuning/benchmark/group_a.yml`, `group_b.yml`, `cross_view.yml` (`a1c4e85`)
 * `docs/sessions/2026-12-20_benchmark-mode-matrix.md`, `docs/sessions/INDEX.md` (this summary)
