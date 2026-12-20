@@ -14,7 +14,21 @@
 
 **Asymptote:** not reached (5 plans applied, window [5.94, 0.0] pp; 5.94 must be < 1.0). Holdout gap 0.0pp (recovered to best).
 
-**Status:** planned
+**Status:** applied — no MV or agent changes made (see Outcome below)
+
+
+## Outcome
+
+Iteration 6 triage found that none of the planned actions were applicable:
+
+* **Group 1 (b-054, x-054, a-008):** confirmed as benchmark defects — the agent returns semantically correct answers but the expectations have column mismatches. Tagged `benchmark_defect` for owner review. No change made.
+* **Group 2 (b-014):** re-asked the agent; it returns all 6 products with the correct measures and values, but columns are in a different order than the expectation. The scorer compares by position, so it fails. This is a scoring edge case, not a semantic error. No MV comment change would fix column ordering. Tagged `benchmark_defect`.
+* **Group 2 (x-036):** the agent grouped by `Transaction Month Label` (the yyyy-MM string), matching the existing MV comment guidance. The expectation uses `Transaction Month` (a date). Both return the same single row (66,471 revenue, 300 customers). The mismatch is a type difference, not a semantic error. Tagged `benchmark_defect`.
+* **Group 3 (x-016):** re-asked the agent; it now returns the expected answer (correct cross-view CTE join). The earlier failure was run-to-run variance.
+
+Evaluation run `01f1fc2ed8ae18b285e7778d1a60b0ca`: tuning 94.1% (95/101, +0.0pp), holdout 90.9% (30/33, +6.1pp). Asymptote **reached** (deltas [0.0, 0.0] pp, holdout gap 0.0pp).
+
+Follow-up chains (SDK 0.2.2, first real scores): 3/8 chains (37.5%), 15/24 turns (62.5%).
 
 
 ## Regressions from iteration 05
@@ -36,7 +50,7 @@ The step-9 revert (iteration 05) fixed b-015 and b-013 but regressed b-014 and x
 - `x-054`: "What was the single largest sale at a store with no supplier on file?" — expects Franchise ID column; the question does not ask for it. Agent returns Transaction ID + amount (correct semantics).
 - `a-008`: "Which 5 customer states have the most active customers?" — agent returns correct 5 rows with correct values, but column alias/order may differ from expectation. Likely scoring edge case.
 
-**Status:** planned
+**Status:** applied — tagged `benchmark_defect` for owner review
 
 
 ### Group 2: Regressions from step-9 revert (2 questions)
@@ -52,7 +66,7 @@ The step-9 revert (iteration 05) fixed b-015 and b-013 but regressed b-014 and x
 
 **Expected effect:** both recover without holdout risk (MV-layer only)
 
-**Status:** planned
+**Status:** applied — b-014 reclassified as `benchmark_defect` (column order); x-036 reclassified as `benchmark_defect` (month type mismatch)
 
 
 ### Group 3: Cross-view join (1 question)
@@ -67,4 +81,4 @@ The step-9 revert (iteration 05) fixed b-015 and b-013 but regressed b-014 and x
 
 **Expected effect:** may need step 1 comment, or may be a scoring edge case
 
-**Status:** planned
+**Status:** applied — x-016 passes on rerun (run-to-run variance); no change needed

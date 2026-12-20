@@ -496,5 +496,52 @@
       "correct": 95,
       "n": 101
     }
+  },
+  {
+    "benchmark_version": 1,
+    "changes": [],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.9259259259259259,
+        "correct": 50,
+        "n": 54
+      },
+      "holdout": {
+        "accuracy": 0.6666666666666666,
+        "correct": 6,
+        "n": 9
+      },
+      "tuning": {
+        "accuracy": 0.9777777777777777,
+        "correct": 44,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fc2ed8ae18b285e7778d1a60b0ca",
+    "followup": {
+      "chains": {
+        "accuracy": 0.375,
+        "correct": 3,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.625,
+        "correct": 15,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.9090909090909091,
+      "correct": 30,
+      "n": 33
+    },
+    "iteration": 6,
+    "label": "iteration_06",
+    "started_at": "2026-12-20T04:35:55.845499+00:00",
+    "tuning": {
+      "accuracy": 0.9405940594059405,
+      "correct": 95,
+      "n": 101
+    }
   }
 ]
