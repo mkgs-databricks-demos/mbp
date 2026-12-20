@@ -542,7 +542,8 @@ def test_kpi_widget_name_stays_equal_to_the_counter_name_when_long():
 
 def test_counter_widgets_name_their_query():
     d = _build().dashboard
-    counters = [it["widget"] for p in d["pages"] for it in p["layout"] if it["widget"]["spec"]["widgetType"] == "counter"]
+    widgets = [it["widget"] for p in d["pages"] for it in p["layout"]]
+    counters = [w for w in widgets if w["spec"]["widgetType"] == "counter"]
     assert counters
     for w in counters:
         assert w["spec"]["data"] == {"queryName": w["queries"][0]["name"]}

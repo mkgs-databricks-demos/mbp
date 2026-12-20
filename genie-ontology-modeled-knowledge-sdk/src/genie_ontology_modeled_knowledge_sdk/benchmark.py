@@ -34,7 +34,14 @@ Public API:
   questions=None, warehouse_id=None, row_cap=RERUN_ROW_CAP) -> EvalRun``;
   ``eval_timeout_s(n_questions) -> int`` sizes its default timeout
 * ``run_benchmark(space_id, questions, ws, *, timeout_s=120,
-  warehouse_id=None, max_workers=4) -> list[Result]`` (fallback)
+  warehouse_id=None, max_workers=4, params=None) -> list[Result]`` (fallback)
+* ``run_chains(space_id, questions, ws, *, timeout_s=120, warehouse_id=None,
+  max_workers=4, params=None) -> list[ChainResult]``, ``score_chains(chains)``
+* ``render_questions(questions, params) -> list[Question]``,
+  ``target_params(params) -> dict | None``: resolve ``${target_catalog}`` /
+  ``${target_schema}`` in ``expected_sql`` that this module runs itself
+  (``run_chains``, ``run_benchmark``); ``params`` is a mapping or the path of
+  ``docs/registration/resolved_target.json``, as for ``geniespace render --params``
 * ``score(results, splits=None) -> Summary``,
   ``score_from_rows(generated_rows, expected_rows) -> (matches, unit_mismatch)``,
   ``failure_class(result) -> str | None``
@@ -296,7 +303,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, TypeVar
@@ -1404,8 +1411,80 @@ class ChainResult:
         return all(judged) if judged else None
 
 
+Params = Mapping[str, Any] | str | Path | None
+
+
+def target_params(params: Params) -> dict[str, str] | None:
+    """Token values for tokenized ``expected_sql`` (``${target_catalog}``, ``${target_schema}``).
+
+    ``params`` is a mapping (token names, or a bundle ``variable-overrides.json``
+    with ``catalog`` / ``schema``) or the path of such a JSON file, normally
+    ``docs/registration/resolved_target.json``: the same input as
+    ``geniespace render --params``. ``None`` stays ``None``.
+    """
+    if params is None:
+        return None
+    if isinstance(params, (str, Path)):
+        loaded = json.loads(Path(params).read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            raise ValueError(f"{params}: must contain a JSON object")
+        params = loaded
+    from . import geniespace  # local import: only these helpers need it
+
+    return geniespace.normalize_params(params)
+
+
+def _has_tokens(q: Question) -> bool:
+    return any("${" in (s or "") for s in (q.expected_sql, *(t.expected_sql for t in q.turns)))
+
+
+def _render_sql(sql: str | None, params: Mapping[str, str]) -> str | None:
+    return mv_yaml.substitute(sql, params) if sql and "${" in sql else sql
+
+
+def render_questions(questions: Iterable[Question], params: Params) -> list[Question]:
+    """Copies of ``questions`` with the tokens in ``expected_sql`` (chain turns included) resolved.
+
+    Committed question sets stay tokenized (``${target_catalog}.${target_schema}.<view>``).
+    Space benchmarks are resolved by ``geniespace render``; SQL that this module
+    runs itself (``run_chains``, ``run_benchmark``) is resolved here. Raises
+    ``ValueError`` naming the questions when SQL has tokens and ``params`` is
+    ``None``, or when a token has no value or an unsafe one (``mv_yaml.substitute``),
+    so tokenized SQL never reaches the warehouse and silently scores 0.
+    """
+    qs = list(questions)
+    resolved = target_params(params)
+    if resolved is None:
+        tokenized = [q.id for q in qs if _has_tokens(q)]
+        if tokenized:
+            raise ValueError(
+                f"{len(tokenized)} question(s) have tokenized expected_sql ({_ids(tokenized)}); "
+                "pass params (e.g. docs/registration/resolved_target.json)"
+            )
+        return qs
+    out: list[Question] = []
+    for q in qs:
+        try:
+            out.append(
+                replace(
+                    q,
+                    expected_sql=_render_sql(q.expected_sql, resolved),
+                    turns=[replace(t, expected_sql=_render_sql(t.expected_sql, resolved)) for t in q.turns],
+                )
+            )
+        except ValueError as e:
+            raise ValueError(f"'{q.id}': {e}") from None
+    return out
+
+
 def run_chain(
-    space_id: str, q: Question, ws: Any, *, timeout_s: int = 120, warehouse_id: str | None = None
+    space_id: str,
+    q: Question,
+    ws: Any,
+    *,
+    timeout_s: int = 120,
+    warehouse_id: str | None = None,
+    params: Params = None,
 ) -> ChainResult:
     """Ask a follow-up chain's turns in one conversation and judge each turn.
 
@@ -1413,10 +1492,13 @@ def run_chain(
     ``ws.genie.create_message_and_wait`` on the same conversation. A turn that
     cannot be sent stops the chain: later turns are recorded "not asked" (a
     miss when they have an expectation). A failure while judging a turn is
-    that turn's miss only.
+    that turn's miss only. With ``warehouse_id``, tokenized ``expected_sql`` is
+    resolved with ``params`` first (``render_questions``; raises without them).
     """
     if not q.turns:
         raise ValueError(f"'{q.id}' has no turns")
+    if warehouse_id:
+        q = render_questions([q], params)[0]
     c = ChainResult(question_id=q.id, question=q.question, tags=list(q.tags), split=q.split)
     start = time.monotonic()
     for tq in turn_questions(q):
@@ -1460,12 +1542,18 @@ def run_chains(
     timeout_s: int = 120,
     warehouse_id: str | None = None,
     max_workers: int = 4,
+    params: Params = None,
 ) -> list[ChainResult]:
     """``run_chain`` for every follow-up chain in ``questions`` (other questions are skipped), in order.
 
     Chains run in parallel (at most ``max_workers``); the turns of a chain run in order.
+    With ``warehouse_id``, every turn's tokenized ``expected_sql`` is resolved with
+    ``params`` before the first chain is asked (``render_questions``): a set with
+    tokens and no ``params`` raises ``ValueError`` instead of scoring every turn 0.
     """
     chains = [q for q in questions if q.is_chain]
+    if warehouse_id:
+        chains = render_questions(chains, params)
 
     def one(q: Question) -> ChainResult:
         return run_chain(space_id, q, ws, timeout_s=timeout_s, warehouse_id=warehouse_id)
@@ -1499,6 +1587,7 @@ def run_benchmark(
     timeout_s: int = 120,
     warehouse_id: str | None = None,
     max_workers: int = 4,
+    params: Params = None,
 ) -> list[Result]:
     """Ask each question in a new conversation and capture SQL + result.
 
@@ -1509,9 +1598,13 @@ def run_benchmark(
     ``timeout_s`` bounds each question. Errors and timeouts are recorded on the
     ``Result`` (``error``) and the run continues. Results keep the question
     order. Only the first chunk of each query result is read. Follow-up
-    chains are skipped (``run_chains``).
+    chains are skipped (``run_chains``). With ``warehouse_id``, tokenized
+    ``expected_sql`` is resolved with ``params`` first (``render_questions``;
+    raises without them).
     """
     qs = [q for q in questions if not q.is_chain and not q.is_routing]
+    if warehouse_id:
+        qs = render_questions(qs, params)
     if max_workers <= 1 or len(qs) <= 1:
         return [_ask(space_id, q, ws, timeout_s, warehouse_id) for q in qs]
     with ThreadPoolExecutor(max_workers=max_workers) as pool:

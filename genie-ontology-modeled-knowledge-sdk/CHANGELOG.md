@@ -2,6 +2,15 @@
 
 All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has one source, `pyproject.toml`; `genie_ontology_modeled_knowledge_sdk.__version__` reads it (see `tests/test_version.py`).
 
+## 0.2.2 (build 2, P2-5, 2026-12-20)
+
+Patch for follow-up chain scoring found by the customer-path child build (`bakehouse2`): every chain turn scored 0 in the baseline and all four tuning iterations. `run_chains` ran each turn's committed, tokenized `expected_sql` (`${target_catalog}.${target_schema}.<view>`) on the warehouse as-is, which fails with `PARSE_SYNTAX_ERROR`. Single questions were not affected (space benchmarks are resolved by `geniespace render`). The TPC-H evaluation in build 2 resolved the tokens by hand before `run_chains`.
+
+* `run_chains`, `run_chain` and `run_benchmark` take `params`: a mapping or the path of `docs/registration/resolved_target.json` (the same input as `geniespace render --params`). With `warehouse_id`, tokenized `expected_sql` (chain turns included) is resolved before anything is asked.
+* Tokenized `expected_sql` with a `warehouse_id` and no `params` now raises `ValueError` naming the questions, before any Genie call, instead of scoring every turn 0. An unresolved or unsafe value raises the same way (`mv_yaml.substitute`).
+* New `benchmark.render_questions(questions, params)` and `benchmark.target_params(params)`.
+* The `ontology-tuning` skill and run kit plans 11 and 12 pass `params="docs/registration/resolved_target.json"` to `run_chains` and the `run_benchmark` fallback.
+
 ## 0.2.1 (build 2, P2-5, 2026-12-19)
 
 Patch for two companion dashboard defects found by the customer-path child build (`bakehouse2`, run 1, session 08b): the workspace refused to save the generated `.lvdash.json`. The TPC-H names were short enough to hide the first defect.

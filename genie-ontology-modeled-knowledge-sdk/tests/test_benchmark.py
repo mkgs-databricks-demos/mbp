@@ -1073,6 +1073,86 @@ def test_run_chains_with_expected_sql_and_skips_single_questions(questions):
     assert bm.score_chains(out)["chains"] == {"n": 2, "correct": 1, "accuracy": 0.5}
 
 
+TOKEN_CHAIN = """\
+- id: c09
+  question: Net revenue for France, then Europe
+  tags: [type:followup]
+  turns:
+    - question: What was net revenue for France?
+      expected_sql: SELECT MEASURE(`Net Revenue`) FROM ${target_catalog}.${target_schema}.mv_rev WHERE c = 'FR'
+    - question: Now the same for all European customers.
+      expected_sql: SELECT MEASURE(`Net Revenue`) FROM ${target_catalog}.${target_schema}.mv_rev WHERE r = 'EUROPE'
+"""
+TOKEN_SINGLE = """\
+- id: q09
+  question: What is total net revenue?
+  tags: [type:simple]
+  expected_sql: SELECT MEASURE(`Net Revenue`) FROM ${target_catalog}.${target_schema}.mv_rev
+"""
+
+
+def _token_questions(tmp_path, text):
+    p = tmp_path / "q.yml"
+    p.write_text(text)
+    return load_questions(p)
+
+
+def test_render_questions_resolves_chain_turns_from_a_params_file(tmp_path):
+    (chain,) = _token_questions(tmp_path, TOKEN_CHAIN)
+    params = tmp_path / "resolved_target.json"
+    params.write_text(json.dumps({"target_catalog": "cat", "target_schema": "sch", "warehouse_id": "wh"}))
+    (out,) = bm.render_questions([chain], params)
+    assert [t.expected_sql.split(" FROM ")[1].split()[0] for t in out.turns] == ["cat.sch.mv_rev"] * 2
+    assert "${target_catalog}" in chain.turns[0].expected_sql  # the input stays tokenized
+
+
+def test_render_questions_accepts_bundle_variable_names_and_untokenized_sql(tmp_path, questions):
+    (single,) = _token_questions(tmp_path, TOKEN_SINGLE)
+    (out,) = bm.render_questions([single], {"catalog": "c", "schema": "s"})
+    assert out.expected_sql.endswith("FROM c.s.mv_rev")
+    assert bm.render_questions(questions, None) == questions  # nothing to resolve: no params needed
+
+
+def test_render_questions_without_params_or_with_unsafe_values_names_the_question(tmp_path):
+    qs = _token_questions(tmp_path, TOKEN_CHAIN)
+    with pytest.raises(ValueError, match=r"1 question\(s\) have tokenized expected_sql \(c09\); pass params"):
+        bm.render_questions(qs, None)
+    with pytest.raises(ValueError, match=r"'c09': unsafe parameter value"):
+        bm.render_questions(qs, {"target_catalog": "cat; DROP TABLE x", "target_schema": "sch"})
+    with pytest.raises(ValueError, match=r"'c09': unresolved parameter\(s\): \$\{target_schema\}"):
+        bm.render_questions(qs, {"target_catalog": "cat"})
+
+
+def test_run_chains_never_sends_tokenized_sql_to_the_warehouse(tmp_path):
+    chains = _token_questions(tmp_path, TOKEN_CHAIN)
+    ws = NS(genie=FakeGenie(CHAIN_ANSWERS), statement_execution=FakeStatements([["10"]]))
+    (c,) = bm.run_chains(SPACE, chains, ws, warehouse_id="wh", params={"target_catalog": "cat", "target_schema": "sch"})
+    sent = [stmt for stmt, _, _ in ws.statement_execution.calls]
+    assert len(sent) == 2 and all("${" not in s and "cat.sch.mv_rev" in s for s in sent)
+    assert [r.matches_expected for r in c.turns] == [True, False] and [r.error for r in c.turns] == [None, None]
+
+
+def test_run_chains_and_run_benchmark_with_tokens_and_no_params_fail_before_asking(tmp_path):
+    ws = NS(genie=FakeGenie({**CHAIN_ANSWERS, **GOOD_ANSWERS}), statement_execution=FakeStatements([["10"]]))
+    with pytest.raises(ValueError, match="pass params"):
+        bm.run_chains(SPACE, _token_questions(tmp_path, TOKEN_CHAIN), ws, warehouse_id="wh")
+    with pytest.raises(ValueError, match="pass params"):
+        bm.run_benchmark(SPACE, _token_questions(tmp_path, TOKEN_SINGLE), ws, warehouse_id="wh")
+    with pytest.raises(ValueError, match="pass params"):
+        bm.run_chain(SPACE, _token_questions(tmp_path, TOKEN_CHAIN)[0], ws, warehouse_id="wh")
+    assert ws.genie.calls == [] and ws.statement_execution.calls == []
+    # without a warehouse nothing is executed, so tokens are fine
+    assert len(bm.run_chains(SPACE, _token_questions(tmp_path, TOKEN_CHAIN), ws)) == 1
+
+
+def test_run_benchmark_resolves_tokens_with_params(tmp_path):
+    ws = NS(genie=FakeGenie(GOOD_ANSWERS), statement_execution=FakeStatements([["1000.50"]]))
+    (r,) = bm.run_benchmark(
+        SPACE, _token_questions(tmp_path, TOKEN_SINGLE), ws, warehouse_id="wh", params={"catalog": "c", "schema": "s"}
+    )
+    assert r.matches_expected is True and ws.statement_execution.calls[0][0].endswith("FROM c.s.mv_rev")
+
+
 def test_chains_stay_outside_the_gate(questions):
     chains = load_questions(FOLLOWUPS)
     ws = _ws({**GOOD_ANSWERS, **CHAIN_ANSWERS})
