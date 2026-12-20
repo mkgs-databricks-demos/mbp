@@ -122,6 +122,30 @@ Wrong on Chat v3: a-012 (holdout), b-014 (tuning), b-031 (holdout), b-056 (tunin
 * Flash and Agent both judged b-056 correct, so the judge is inconsistent on it too; the expected SQL should still be fixed.
 * b-014 and x-054 were also wrong on earlier runs; a-012, b-031, x-052 are in the known Chat noise band (about 3 questions run to run).
 
+## Benchmark Version 4 (b-056 fix) and Flash/Agent Review
+
+**b-056 (owner-approved, version 4):** expected SQL now ends `LIMIT 1`; returns cacao 2790 (tie check: next cocoa butter 2514, almonds 2502). Set version 3 -> 4, `frozen_changes` [] against HEAD (all benchmark files, chains included), coverage problems []. `splits.json` benchmark_version 4 (splits unchanged). Agent JSON: one-line change, equal to `to_space_benchmarks`, formatting kept. Rendered (no tokens left), `bundle validate` OK, `bundle plan` 1 change (genie space only), `bundle deploy --target dev` deployment version 7; live space has 139 benchmarks and the new b-056 SQL. The v3 runs above used the old b-056.
+
+**Flash miss (run 01f1fc4db5021ffaa39f7b982a5c91ff):**
+
+* b-025 "How do sales per store compare by store country?" judged BAD (`EMPTY_RESULT`). Rerunning Genie's SQL returns the same 9 rows and values as expected; the only difference is that expected also returns Store Count, which the question does not ask for (observation 22 pattern). Benchmark defect candidate: drop Store Count or ask for it. Not changed (needs owner approval).
+
+**Agent misses (run 01f1fc4e16fb1ad19c2835be7356bf6c), one root cause:**
+
+* a-024 (lowest revenue per customer by state, at least 5 active customers): Genie grouped by Customer Country and State and answered Hawaii (Australia) 166; expected groups by state only and answers Mississippi 172.2 (Hawaii combined across countries: 7 customers, about 172.7).
+* x-024 (spend by customer state at stores without a supplier): Genie grouped by country and state (131 rows) and said so in its answer; expected is state only (98 rows).
+* Cause: 33 Customer State names appear under two Customer Countries in the source data (synthetic). The agent chose the finer grain.
+
+## Benchmark Version 5 (state names repeat across countries)
+
+**Owner decision:** Genie should not add a state name up across countries; it should break out by country and state, say the state name repeats, and let the user name the country in a follow-up. Fix in the semantic layer and the benchmark, not in Genie space instructions (instructions go against the SDK approach). The Agent-mode answers to a-024 and x-024 were the wanted behavior; the benchmark was wrong.
+
+* **Benchmark v5:** a-008 now "Which 9 customer states ..." grouped by Customer Country + Customer State (at that grain ranks 3-9 tie at 5 active customers, so top 6 was arbitrary; top 9 ends at 5 vs 4); a-024 country + state (Hawaii, Australia, 166, 6 active customers; next 183.6); x-024 country + state (131 rows). Set version 5, `frozen_changes` [] against HEAD and v4, coverage ok (139 questions, 53 cross-view). `splits.json` benchmark_version 5 (splits unchanged).
+* **Metric view:** `Customer State` comment in `mv_bakehouse_retail_sales_customer_activity` now says 33 names repeat under more than one Customer Country, a state is country + state, never add up across countries, and break out by country and say so when no country is named (same pattern as the `Franchise Name` comment). `mv_yaml.validate_file` clean; scratch dry run 3/3 pass (dropped). Re-registered by running the deployed `register_metric_views` job (run 396866674922051, SUCCESS: register, smoke, cardinality; relationships excluded, as on every earlier run); live comment confirmed in `information_schema.columns`. The metric-views bundle was not redeployed: it is source-linked, and its plan would also have moved the job wheel 0.2.1 -> 0.2.2 with an older CLI (1.31.0) than the one that wrote the state (1.32.0).
+* **Agent:** 3 benchmark entries changed (equal to `to_space_benchmarks`, formatting kept); rendered, validated, planned (1 change) and deployed, deployment version 8; live space 139 benchmarks equal to the rendered file.
+* **Chat eval on v5 (run 01f1fc7e229b10c79d24094cf636d816):** 128/139 (92.1%); tuning 100/106 (94.3%), holdout 28/33 (84.8%), cross-view 48/53 (90.6%). a-008, a-024, x-024 and b-056 all judged correct; Chat now groups by Customer Country + Customer State on all three state questions. Wrong: a-012, b-013, b-024, b-025, b-047, x-028, x-034, x-035, x-036, x-046, x-052 (a-012 and x-052 also wrong on v3 Chat; the other 9 are new). None of the 11 touches Customer State, 7 use only the sales or supplier-coverage views (unchanged since v3), and the share of Genie SQL with added `IS NOT NULL` filters is similar (81/139 vs 88/139 on v3), so the drop from 133 is not from the v5 change. It is larger than the earlier noise estimate of about 3 questions (Chat has now ranged 122-133 on near-identical spaces); a Chat rerun is needed before reading it as a regression. Most reasons are `RESULT_MISSING_COLUMNS` (observation 22 pattern: b-025 expects an unrequested Store Count).
+* **Build 3:** [observation 24](../build-2-observations.md), owner build-3 priority, generic (any categorical column, not only geography; for example GPI levels in pharmacy data): deep EDA in data discovery tests every pair of candidate dimensions per table and classifies it as strict hierarchy, local key (child repeats under different parents), alias or unrelated, including code-prefix hierarchies; a per-dimension design gate during metric view creation repeats the check against the joined view (repeats can appear only after joins bring dimensions from two tables together) and must pass before any Genie agent is deployed; synthesis writes the comment; authoring uses the parent + child grain.
+
 ## Build-3 Items Identified
 
 1. **Tie-check for LIMIT/filter questions** — before committing a question with `> N` threshold, verify no tie at the cutoff using `= N` probe (a-028 required manual tie-check; automate). Add to authoring checklist in SKILL.md.
