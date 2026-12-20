@@ -143,3 +143,35 @@ def test_gitignore_folders_lists_every_parent():
 ])
 def test_glob_forms(pattern, path, hit):
     assert (gi.ignore_rule(path, {"": pattern + "\n"}) is not None) is hit
+
+
+def _setup_cells():
+    import ast
+    import os
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "src", "notebooks", "setup_build_waves_job.ipynb")
+    with open(path) as f:
+        nb = json.load(f)
+    out = []
+    for c in nb["cells"]:
+        if c.get("cell_type") != "code":
+            continue
+        src = "".join(c["source"])
+        if src.lstrip().startswith("%"):
+            continue
+        out.append(ast.parse(src))
+    return out
+
+
+def test_monitor_grants_results_are_assigned_by_one_cell_only():
+    """The summary's `monitor_grants` is the UC grant results; the task graph cell once rebound
+    the name to the grants file, so the summary reported the file (null) instead."""
+    import ast
+    assigning = []
+    for i, tree in enumerate(_setup_cells()):
+        for node in ast.walk(tree):
+            targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and any(
+                    isinstance(t, ast.Name) and t.id == "monitor_grants" for t in targets):
+                assigning.append(i)
+    assert len(set(assigning)) == 1, assigning
