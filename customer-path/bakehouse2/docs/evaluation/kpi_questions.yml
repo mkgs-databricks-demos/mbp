@@ -1,0 +1,12 @@
+# Session 18 (wave 14) KPI agreement questions for benchmark.kpi_agreement (B28).
+# Written by this session; independent of the tuning benchmark. One question per dashboard counter tile.
+questions:
+  - id: kpi_active_customers
+    question: How many active customers do we have in total across all time?
+    tags: ["tile:kpi_bakehouse_retail_sales_customer_activity"]
+  - id: kpi_gross_sales_revenue
+    question: What is our total gross sales revenue across all time?
+    tags: ["tile:kpi_bakehouse_retail_sales_sales"]
+  - id: kpi_franchise_count
+    question: How many franchises do we have in total?
+    tags: ["tile:kpi_bakehouse_retail_sales_supplier_coverage"]
