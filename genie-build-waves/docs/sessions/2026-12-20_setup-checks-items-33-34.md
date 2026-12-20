@@ -29,6 +29,8 @@ Every bakehouse2 session reports "skill file not found" for the runner skill in 
 
 The "Generate task graph" cell reassigns `monitor_grants` to the monitor grants file, so the setup summary's `monitor_grants` shows that file, not the UC grant results. The new results use their own variable.
 
+Fixed later the same day (commit `225c824`): the grants file is now `monitor_grants_file`; see `2026-12-20_item-34-spn-run-as-setup-fixes.md`.
+
 ## Files modified
 
 * `src/notebooks/monitor_grants.py`, `src/notebooks/gitignore_check.py` (new), `src/notebooks/setup_build_waves_job.ipynb`
