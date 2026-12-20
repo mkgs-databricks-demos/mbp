@@ -680,7 +680,7 @@ def test_run_eval_polls_pages_and_maps_results(no_sleep):
     assert post[:2] == ("POST", f"/api/2.0/genie/spaces/{SPACE}/eval-runs")
     assert post[2] == {
         "benchmark_question_ids": [benchmark_id("s001"), benchmark_id("s002")],
-        "execution_mode": "GENIE_EVAL_EXECUTION_MODE_AGENT",
+        "execution_mode": "GENIE_EVAL_EXECUTION_MODE_CHAT",
     }
     assert run.eval_run_id == "run1" and run.status == "DONE" and run.num_correct == 2
     pages = [c for c in api.calls if c[1].endswith("/results")]
@@ -718,7 +718,7 @@ def test_run_eval_without_question_ids_runs_all_and_fails_loud():
     qs = load_question_set(QUESTION_SET)
     api = FakeApi(qs, throttle_first_get=False)
     run_eval(SPACE, NS(api_client=api), questions=qs)
-    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_AGENT"}  # no ids: all questions
+    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_CHAT"}  # no ids: all questions
     with pytest.raises(RuntimeError, match="ended EVALUATION_FAILED"):
         run_eval(SPACE, NS(api_client=FakeApi(qs, final_status="EVALUATION_FAILED")), questions=qs)
     with pytest.raises(TimeoutError, match="still"):
@@ -1582,12 +1582,13 @@ def test_run_eval_sends_the_execution_mode(no_sleep, mode, api_value):
     assert run.execution_mode == api_value.lower()
 
 
-def test_run_eval_defaults_to_agent_mode_and_none_uses_the_server_default(no_sleep):
+def test_run_eval_defaults_to_chat_mode_and_none_uses_the_server_default(no_sleep):
     qs = load_question_set(QUESTION_SET)
     api = FakeApi(qs, throttle_first_get=False)
-    assert DEFAULT_EXECUTION_MODE == "agent" and EXECUTION_MODES == ("agent", "flash", "chat")
-    assert run_eval(SPACE, NS(api_client=api), questions=qs).execution_mode == "agent"
-    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_AGENT"}
+    # The eval-runs API runs Chat only (Agent and Flash are refused), so Chat is the default.
+    assert DEFAULT_EXECUTION_MODE == "chat" and EXECUTION_MODES == ("agent", "flash", "chat")
+    assert run_eval(SPACE, NS(api_client=api), questions=qs).execution_mode == "chat"
+    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_CHAT"}
     api2 = FakeApi(qs, throttle_first_get=False)
     assert run_eval(SPACE, NS(api_client=api2), questions=qs, execution_mode=None).execution_mode is None
     assert api2.calls[0][2] == {}

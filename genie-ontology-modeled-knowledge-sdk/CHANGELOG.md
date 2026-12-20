@@ -4,11 +4,11 @@ All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has
 
 ## Unreleased (build 3)
 
-Benchmark run mode (build-2 observation 19). Genie runs benchmarks in Agent mode, Flash (Agent mode with less reasoning) or Chat mode; `run_eval` sent no mode, so every evaluation used the server default and the history did not say which.
+Benchmark run mode (build-2 observation 19). Genie runs benchmarks in Agent mode, Flash (Agent mode with less reasoning) or Chat mode; `run_eval` sent no mode, so every evaluation used the server default (Chat, as the UI shows for every build-2 run) and the history did not say which. On 2026-12-20 the eval-runs API refused Agent and Flash ("not yet supported for benchmark evaluation runs"): Chat is the only mode a build can run.
 
-* `run_eval` takes `execution_mode` (`EXECUTION_MODES`: `agent`, `flash`, `chat`; default `DEFAULT_EXECUTION_MODE` = `agent`; the API's `GENIE_EVAL_EXECUTION_MODE_*` names are accepted). `None` sends no mode (server default). An unknown mode raises `ValueError` before a run starts.
+* `run_eval` takes `execution_mode` (`EXECUTION_MODES`: `agent`, `flash`, `chat`; default `DEFAULT_EXECUTION_MODE` = `chat`, the only mode the API runs today; the API's `GENIE_EVAL_EXECUTION_MODE_*` names are accepted). `None` sends no mode (server default). An unknown mode raises `ValueError` before a run starts.
 * `EvalRun.execution_mode` holds the mode the run reports, else the requested one; `history_entry(..., execution_mode=...)` records it in `accuracy_history.json`.
-* The `ontology-tuning` skill and run kit plans 11 and 12: tune and gate in Agent mode and record `run.execution_mode`; Chat and Flash are measured only as a mode comparison, never as separate tuning targets.
+* The `ontology-tuning` skill and run kit plans 11 and 12: tune and gate in Chat mode (the API's only mode) and record `run.execution_mode`; Agent and Flash, from the UI, are a comparison, never separate tuning targets.
 * Not released: the version stays `0.2.2` until the build-3 release.
 
 ## 0.2.2 (build 2, P2-5, 2026-12-20)

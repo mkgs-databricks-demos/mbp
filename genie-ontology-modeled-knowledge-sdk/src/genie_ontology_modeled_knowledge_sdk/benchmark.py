@@ -156,7 +156,7 @@ all), polls ``GET .../eval-runs/{run}`` with growing intervals until
 ``eval_run_status`` leaves ``NOT_STARTED``/``RUNNING``, then pages
 ``GET .../eval-runs/{run}/results`` (100 per page) and reads
 ``GET .../results/{result_id}`` for each. The run mode is ``execution_mode``
-(``EXECUTION_MODES``, default ``agent``; ``None`` leaves it to the server).
+(``EXECUTION_MODES``, default ``chat``; ``None`` leaves it to the server, also Chat).
 Per result: ``assessment`` is the verdict
 (a reviewer's edit in the UI updates it; ``manual_assessment`` is only a
 flag saying whether that happened, never a verdict); ``GOOD`` is a match,
@@ -456,9 +456,10 @@ BASES = ("eval", "rerun", "none")
 #: Failure classes of a miss, in precedence order (``failure_class``).
 FAILURE_CLASSES = ("unit_mismatch", "needs_review", "no_sql", "sql_failed", "wrong_answer")
 #: Genie benchmark run modes (``run_eval(execution_mode=...)``): standard Agent mode, Flash
-#: (Agent mode with less reasoning) and Chat (one SQL query). Tune and gate in the default.
+#: (Agent mode with less reasoning) and Chat (one SQL query). The eval-runs API runs Chat only
+#: (2026-12-20: Agent and Flash are refused, "not yet supported"); Chat is also its default.
 EXECUTION_MODES = ("agent", "flash", "chat")
-DEFAULT_EXECUTION_MODE = "agent"
+DEFAULT_EXECUTION_MODE = "chat"
 
 #: Routing benchmarks (B32 item 9): question kinds, routing failure classes and the tuning order.
 ROUTING_MODE = "agent"
@@ -1791,7 +1792,8 @@ def run_eval(
     for results without rows, at most ``row_cap`` rows per statement. Raises
     ``TimeoutError`` after ``timeout_s`` and ``RuntimeError`` when the run ends
     in a status other than ``DONE``. ``execution_mode`` is one of ``EXECUTION_MODES``
-    (``agent`` by default; the API's ``GENIE_EVAL_EXECUTION_MODE_*`` names are accepted);
+    (``chat`` by default, the only mode the eval-runs API runs today: it refuses ``agent`` and
+    ``flash``; the API's ``GENIE_EVAL_EXECUTION_MODE_*`` names are accepted);
     ``None`` sends no mode, so the server default applies. An unknown mode raises
     ``ValueError`` before a run starts. See the module docstring for the mapping.
     """
