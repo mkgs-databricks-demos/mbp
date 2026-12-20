@@ -98,3 +98,53 @@ def grant_command(securable_type: str, full_name: str, privilege: str, principal
     """Databricks CLI command an owner (or MANAGE holder) of the securable can run by hand."""
     body = json.dumps({"changes": [{"principal": principal, "add": [privilege]}]})
     return f"databricks grants update {securable_type} {full_name} --json '{body}'"
+
+
+# --- Git folder read access (backlog item 33) ---
+# The monitor reads the manifest, status files and session summaries under build_root. A Git
+# folder the owner created lists only the owner and admins, and without a grant the monitor's
+# `workspace export` says the path does not exist and `workspace list` returns [] (get-status
+# still works), so the gap is silent. Setup grants CAN_READ on the Git folder (Permissions API,
+# object type `repos`), never more.
+
+FOLDER_LEVEL = "CAN_READ"
+# Levels that include reading, lowest first.
+FOLDER_READ_LEVELS = ("CAN_READ", "CAN_RUN", "CAN_EDIT", "CAN_MANAGE")
+
+
+def folder_acl_key(principal: str) -> str:
+    """ACL field for a principal: user name (has '@'), service principal application ID
+    (a UUID), else a group name."""
+    p = (principal or "").strip()
+    if "@" in p:
+        return "user_name"
+    parts = p.split("-")
+    if [len(x) for x in parts] == [8, 4, 4, 4, 12] and all(c in "0123456789abcdefABCDEF" for c in p.replace("-", "")):
+        return "service_principal_name"
+    return "group_name"
+
+
+def folder_access_held(acl: dict, principal: str):
+    """Highest folder level that includes reading which `principal` holds in a permissions
+    GET response (direct or inherited), or None. Only the principal's own entry counts:
+    access through a group is not visible here, so setup then adds a direct grant (harmless)."""
+    key = folder_acl_key(principal)
+    best = None
+    for entry in (acl or {}).get("access_control_list") or []:
+        if entry.get(key) != principal:
+            continue
+        for perm in entry.get("all_permissions") or []:
+            level = perm.get("permission_level")
+            if level in FOLDER_READ_LEVELS and (best is None or FOLDER_READ_LEVELS.index(level) > FOLDER_READ_LEVELS.index(best)):
+                best = level
+    return best
+
+
+def folder_grant_body(principal: str) -> dict:
+    """PATCH /api/2.0/permissions/repos/<repo_id> body: adds CAN_READ, keeps every other entry."""
+    return {"access_control_list": [{folder_acl_key(principal): principal, "permission_level": FOLDER_LEVEL}]}
+
+
+def folder_grant_command(repo_id, principal: str) -> str:
+    """CLI command a CAN_MANAGE holder of the Git folder can run by hand."""
+    return f"databricks repos update-permissions {repo_id} --json '{json.dumps(folder_grant_body(principal))}'"

@@ -155,7 +155,7 @@ In your target project folder (Git folder for `git`/`hybrid` mode, any workspace
    * `workspace`: for notebook/SQL/SDK work with no Git (see `examples/workspace-waves.json`)
    * `hybrid`: for projects that mix file editing with notebook execution
 4. Create a `docs/sessions/` directory for session summaries.
-5. For `git`/`hybrid` mode: add `.build-status/` to `.gitignore`.
+5. For `git`/`hybrid` mode: add `.build-status/` to `.gitignore`. Setup checks it: when no `.gitignore` between the Git folder root and the status folder ignores it, the summary's `status_dir_ignored` has `ok: false` and the line to add.
 
 ### 2. Deploy with `scripts/deploy_instance.py`
 
@@ -313,7 +313,7 @@ An agent outside the workspace (a coding agent, an operations agent) can watch b
 
 1. Create a dedicated service principal for the monitor (not the deploy or `run_as` principal) with the **Workspace access** entitlement only.
 2. Generate an OAuth secret for it with an expiry, scoped as the requirements doc describes, and give the agent `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET`. To read the skill from UC instead of the repo, the secret also needs the `files` scope: the agent reads `/Skills/<skills_catalog>/<skills_schema>/genie_build_monitor/SKILL.md` (not `/Volumes/...`). The Unity Gateway skills preview must be on.
-3. Grant it `CAN_READ` on `build_root` (the project Git folder; the bundle does not manage it). Never more. Do not grant it the shared `/Workspace/.bundle` folder: a grant there covers every bundle deployed under it.
+3. `CAN_READ` on `build_root` (the project Git folder; the bundle does not manage it): setup grants it on the Git folder that contains `build_root` (below); grant it by hand only when setup's summary has a `monitor_git_folder.action`. Never more. Do not grant it the shared `/Workspace/.bundle` folder: a grant there covers every bundle deployed under it.
    * If the workspace uses IP access lists, allow the agent's egress address first (a `/32` when you know it); changes take a few minutes to apply.
    * Give the agent a Databricks CLI profile with `scopes = jobs,workspace` (plus `files` to read the UC skill): the CLI requests `all-apis` by default and a scoped secret is refused.
    * Levels 3-4: a fine-grained Git token on the project repo with **Contents: Read and write** (add Pull requests write only to post its review), ideally for the agent's own Git identity so its commits are not attributed to you. The monitor checks `git push --dry-run` before its first run or repair and reports the level actually in effect (a failed push check means level 2 until fixed).
@@ -323,6 +323,8 @@ An agent outside the workspace (a coding agent, an operations agent) can watch b
 **What deploy grants:** `build_waves.job.yml` declares the build job's permissions: `monitor_principal` at `monitor_job_level`, plus the deployer as `IS_OWNER` (added by the CLI). The CLI drops the monitor entry when `monitor_principal` is empty. This makes the bundle the owner of the build job's ACL: every deploy sets it to exactly these entries, so clearing `monitor_principal` revokes the grant on the next deploy, and grants added in the UI are expected to be removed (not yet verified). Put any other build job grants in the bundle (top-level `permissions` or a target override), not in the UI. `jobs/reset` in setup does not touch permissions. `setup_build_waves.job.yml` declares the same monitor entry on the setup job (so a level 4 monitor can run it and read its output); the smoke job gets no monitor grant.
 
 **What setup grants** when `monitor_principal` is set (`monitor_grants.py`): `USE CATALOG` on `skills_catalog`, `USE SCHEMA` on `skills_schema`, and `READ VOLUME` on the monitor skill only. That is the minimum to read one skill: UC Skills use the volume privileges, and `READ VOLUME` is granted on the skill, not the schema, so the other skills (and any volumes) in the schema stay private. Grants the principal already holds, directly or through a group, are skipped. Setup grants as its job's `run_as` identity, which needs `MANAGE` (or ownership) on the catalog, schema and skill; when a grant fails, setup prints the `databricks grants update ...` command for an owner and carries on. Unlike the job grant, these UC grants are additive: after changing or clearing `monitor_principal`, revoke the old principal's UC grants by hand. Leave `monitor_principal` empty (the default) for no grants.
+
+Setup also grants `monitor_principal` `CAN_READ` on the Git folder that contains `build_root` (Permissions API, `repos` object), unless it already holds a read level there. This needs `CAN_MANAGE` on that folder for setup's `run_as` identity; otherwise the summary's `monitor_git_folder` has `ok: false` and the `databricks repos update-permissions ...` command to run by hand. Without it the monitor's `workspace export` says the path does not exist and `workspace list` returns `[]` (only `get-status` works), so it cannot read status files; the monitor checks this at start (skill section 0 step 8).
 
 Genie Code prompt to wire it up:
 

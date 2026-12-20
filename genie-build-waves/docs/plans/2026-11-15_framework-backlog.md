@@ -42,7 +42,8 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 30 | Escalation channel not checked at start (added 2026-12-19) | Done 2026-12-19 (start report, test post, poll reminder) | Adopt (confirmed 2026-12-19) | Done |
 | 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; with P5, items 12 and 26) | No |
 | 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Defer (confirmed 2026-12-19): shadow mode first, after the prerequisites below | No |
-| 33 | Monitor cannot read the project's Git folder (added 2026-12-19) | Open (owner workaround: grant by hand before the run) | Adopt (proposed; small setup change) | **Yes**, until setup grants or checks it |
+| 33 | Monitor cannot read the project's Git folder (added 2026-12-19) | Done 2026-12-20 on `mg-genie-build-waves-setup-checks` (setup grants `CAN_READ` on the Git folder or prints the command; monitor start check exports the manifest; README); with build-2 observation 16's setup check that the status folder is git-ignored | Adopt (confirmed 2026-12-20) | Done once that branch merges; until then grant by hand |
+| 34 | Published UC skills that Genie Code cannot load (added 2026-12-20) | Open: evidence and a likely cause; fix not started | Adopt (proposed) | **Yes**: know which skill text sessions follow |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 Items that should be built together (each section also says so):
@@ -418,7 +419,7 @@ Proposed:
 * **Level 4 without a channel:** warn in the first message that unanswered escalations will stall the build, and recommend setting one.
 * **Reminder:** in `poll` mode, one reminder mention after a set time (for example half of `max_wait_hours`) with the same options.
 
-Done 2026-12-19: section 0 step 8 reports the escalation route and posts a test message when a channel is set; guardrail 10 adds the level 4 no-channel warning and, in `poll` mode, one reminder at half of `max_wait_hours`.
+Done 2026-12-19: section 0 step 8 (step 9 since item 33, 2026-12-20) reports the escalation route and posts a test message when a channel is set; guardrail 10 adds the level 4 no-channel warning and, in `poll` mode, one reminder at half of `max_wait_hours`.
 
 ## 31. Monitor lessons stay in the monitor's own notes
 
@@ -490,6 +491,34 @@ Proposed: **adopt**.
 * **check_prereqs / monitor start report:** prove read access with an export of `<build_root>/<manifest_path>` as the monitor identity (not `get-status`, which passes without access), and stop before starting a run if it fails.
 * **README / usage:** list the grant next to `monitor_job_level` until setup does it.
 
+Done 2026-12-20 (branch `mg-genie-build-waves-setup-checks`, session summary `docs/sessions/2026-12-20_setup-checks-items-33-34.md`):
+
+* **Setup** (`setup_build_waves_job`, cell "Grant monitor read access and check the Git folder"): when `monitor_principal` is set, finds the Git folder at or above `build_root`, reads its permissions and adds `CAN_READ` (never more) unless the principal already holds a read level; when the grant fails, the summary's `monitor_git_folder` has `ok: false` and the `databricks repos update-permissions <id> --json ...` command. Helpers `folder_acl_key`, `folder_access_held`, `folder_grant_body`, `folder_grant_command` in `monitor_grants.py`.
+* **Monitor start report** (section 0 step 8): proves read access with an export of the manifest, never `get-status`, and starts no run or repair when it fails.
+* **README:** the grant is listed next to the UC grants; manual setup step 3 now says setup does it.
+* **Built with it, build-2 observation 16 (framework part):** in `git` / `hybrid` workflows setup checks that a `.gitignore` between the Git folder root and `<build_root>/<status_dir>` ignores the status folder (`gitignore_check.py`, Git's rules: anchoring, negation, `**`, ignored parent folders) and reports `status_dir_ignored` with the line to add when none does. The scaffold change (write a project-root `.gitignore`) stays an SDK request.
+
+Not verified end to end: the PATCH itself (setup was not re-run, to leave running builds alone). Checked read-only on the real folders: the bakehouse2 child (monitor holds `CAN_READ`, status folder ignored by its project `.gitignore`), the build-2 build folder (same), and the `mbp` folder (no monitor entry).
+
+## 34. Published UC skills that Genie Code cannot load
+
+Setup publishes the runner, integrator and monitor skills to `<skills_catalog>.<skills_schema>`, and the thin prompt says "Load and follow the `<fqn>` UC Skill exactly. If you cannot load it, read and follow `<skills_dir>/<skill>/SKILL.md` instead." In the bakehouse2 child build (2026-12-19..20, schema `hls_fde_dev.dev_matthew_giglia_ontology_sdk`) every session summary reports "skill file not found" for the runner skill (and for the SDK skills in the same schema) and follows the workspace copy. Setup reported all three skills published, and nothing else notices.
+
+Evidence (2026-12-20):
+
+* `GET /api/2.1/unity-catalog/skills/<fqn>`: the child's runner skill and the SDK's `ontology_*` skills exist and are finalized (runner finalized 2026-12-19 08:24 UTC, SDK skills 2026-12-20 00:46 UTC).
+* `readSkillFile` in an interactive Genie Code session as the same user: `skills/hls_fde_dev.dev_matthew_giglia_ontology_sdk.genie_build_session_runner/SKILL.md` and `...ontology_sdk.ontology_tuning/SKILL.md` are not found; `skills/hls_fde_dev.dev_matthew_giglia_build_waves.genie_build_session_runner/SKILL.md` (the copy build 1 sessions loaded in November) and a skill in another schema load.
+* So the cause is not the skill name (a unique SDK skill fails too) and not publishing. The likely cause: Genie Code reads only the UC skills the user has installed (Customizations > Skills; the Genie One docs say "Install a skill to use it in your chats"), and setup publishes but cannot install. No public install API was found. Not yet confirmed by installing one of the child's skills and reading it again.
+
+Why it matters: sessions follow whatever `SKILL.md` is at `skills_dir` when they run, not the published text. For an instance source-linked to a live checkout (the child reads `mbp/genie-build-waves/src/skills/...`), an edit there reaches running sessions at once, and the published copy, which setup and the monitor treat as the reference, is never used.
+
+Proposed: **adopt**.
+
+* **Confirm the cause:** install one published skill for the build's run-as identity, re-read it, then run one session.
+* **README / setup summary:** after the first publish, install the runner and integrator skills for the `run_as` identity (or publish to a schema whose skills are already installed); setup prints that as an `action`.
+* **Runner:** record `skill_source` (`uc:<fqn>` or `workspace:<path>`) in the status file; the gate or ledger warns when a published skill was not used.
+* **Smoke:** the smoke automation reports whether the UC runner skill loaded, so setup's smoke result shows it before the first build run.
+
 ## Done when
 
 The owner has confirmed adopt / defer / drop for each item, with a branch or plan for the adopted ones.
@@ -499,7 +528,8 @@ Decision state (2026-12-19):
 * **Confirmed adopt, done or partly done:** 1, 2, 3, 5 (planner parts, 2026-11-15); P2, P4, P8 (2026-12-15); 6, 13, 14, 15, 19, 20, 21, 23, 24, 27, 28, 29, 30 (batch A, 2026-12-19: the owner asked for them to be built).
 * **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6, 25, 26, 31, and 8, 10, 11, 12, 16, 17, 18 (confirmed 2026-12-19); the planner guidance in 4 (evidence only so far); and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint, item 22's `release` block and gate helpers).
 * **Confirmed defer:** 9, P7, 32 (confirmed 2026-12-19: shadow mode first, after its prerequisites).
-* **Still to confirm:** 33 (proposed adopt, added 2026-12-19). Every other item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
+* **Confirmed adopt 2026-12-20, done on a branch:** 33 (`mg-genie-build-waves-setup-checks`).
+* **Still to confirm:** 34 (proposed adopt, added 2026-12-20). Every other item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
 * **Plans:** items 12, 26, 31 and P5: `docs/plans/2026-12-19_build-ledger-handoff-plan.md` (approved 2026-12-19: monitor journal in Git, budget counts every repair and fresh run, gate `checked_at`, JSON only). Phases 1 and 4 done 2026-12-20 on `mg-genie-build-waves-build-ledger`.
 
 The owner confirmed items 23-32 on 2026-12-19: 23, 24, 27, 28, 29, 30 (already built in batch A), 25, 26, 31 (adopt) and 32 (defer). The same day the owner confirmed adopt for the remaining proposed items: 4, 8, 10, 11, 12, 16, 17, 18 and 22.
