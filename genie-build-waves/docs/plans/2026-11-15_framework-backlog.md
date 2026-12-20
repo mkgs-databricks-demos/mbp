@@ -21,7 +21,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 9 | Tooling versions (CLI, Node) | Partly | Defer | Only for JS projects |
 | 10 | Owner decisions recorded in Git (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19; design; absorbs item 2's `waivers`) | No |
 | 11 | Machine-checked wave preconditions (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19; design; with item 22's `requires_release`) | No |
-| 12 | No build-level verdict across runs (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19); build together with item 31 and [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
+| 12 | No build-level verdict across runs (added 2026-11-25) | `build_ledger.py` (compute, tests, read-only replay) done 2026-12-20 on `mg-genie-build-waves-build-ledger`; job wiring (plan phase 3) open | Adopt (confirmed 2026-12-19); build together with item 31 and [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
 | 13 | Repair guide still says a repair reruns a failed session (added 2026-11-25) | Done 2026-12-19 (repair guide rows split) | Adopt (confirmed 2026-12-19) | Done |
 | 14 | A fresh run discards finished, freshness-checked evidence (added 2026-12-18) | Monitor rule and repair guide done 2026-12-19 (keep-the-run path untested); gate `fresh_since` open | Adopt (confirmed 2026-12-19; gate part with item 1) | Done (monitor rule); test the path on a scratch instance |
 | 15 | Long external work outlives a session (added 2026-12-18) | Runner and planner rules done 2026-12-19 (`progress.wait_id`); poll task open | Adopt (confirmed 2026-12-19; poll task deferred) | Done (rules) |
@@ -35,7 +35,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Done 2026-12-19 (runner "Which rule wins", planner rule) | Adopt (confirmed 2026-12-19) | Done |
 | 24 | Self-checks that read a parallel session's files see mid-edit snapshots (added 2026-12-19) | Planner rule done 2026-12-19; validator warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
 | 25 | No reference for known platform limits (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; reference file and planner step) | No |
-| 26 | Build lessons reach the framework only by hand (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; planner rule and request routing; with item 31) | No |
+| 26 | Build lessons reach the framework only by hand (added 2026-12-19) | `to: "framework"` request schema (runner, integrator), planner "Route framework lessons" rule and ledger collection done 2026-12-20 on `mg-genie-build-waves-build-ledger` | Adopt (confirmed 2026-12-19; planner rule and request routing; with item 31) | No |
 | 27 | Plan text and authorizations are checked in one direction only (added 2026-12-19) | Planner rule done 2026-12-19; setup warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
 | 28 | Monitor test edits that change what a test asserts (added 2026-12-19) | Done 2026-12-19 (monitor section 6 test-edit classes, section 7 listing) | Adopt (confirmed 2026-12-19) | Done |
 | 29 | Monitor commits carry the owner's identity (added 2026-12-19) | Monitor trailers and start check done 2026-12-19; integrator listing open | Adopt (confirmed 2026-12-19) | Done (monitor) |
@@ -500,6 +500,6 @@ Decision state (2026-12-19):
 * **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6, 25, 26, 31, and 8, 10, 11, 12, 16, 17, 18 (confirmed 2026-12-19); the planner guidance in 4 (evidence only so far); and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint, item 22's `release` block and gate helpers).
 * **Confirmed defer:** 9, P7, 32 (confirmed 2026-12-19: shadow mode first, after its prerequisites).
 * **Still to confirm:** 33 (proposed adopt, added 2026-12-19). Every other item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
-* **Plans:** items 12, 26, 31 and P5: `docs/plans/2026-12-19_build-ledger-handoff-plan.md` (approved 2026-12-19: monitor journal in Git, budget counts every repair and fresh run, gate `checked_at`, JSON only).
+* **Plans:** items 12, 26, 31 and P5: `docs/plans/2026-12-19_build-ledger-handoff-plan.md` (approved 2026-12-19: monitor journal in Git, budget counts every repair and fresh run, gate `checked_at`, JSON only). Phases 1 and 4 done 2026-12-20 on `mg-genie-build-waves-build-ledger`.
 
 The owner confirmed items 23-32 on 2026-12-19: 23, 24, 27, 28, 29, 30 (already built in batch A), 25, 26, 31 (adopt) and 32 (defer). The same day the owner confirmed adopt for the remaining proposed items: 4, 8, 10, 11, 12, 16, 17, 18 and 22.

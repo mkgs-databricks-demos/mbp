@@ -1,7 +1,7 @@
 # Plan: build ledger, monitor hand-off and framework requests (backlog 12, P5, 26, 31)
 
 **Date:** 2026-12-19
-**Status:** Approved 2026-12-19 (owner accepted the recommendation for O1-O4). Not started.
+**Status:** Approved 2026-12-19 (owner accepted the recommendation for O1-O4). Phases 1 and 4 done 2026-12-20 on branch `mg-genie-build-waves-build-ledger` (session summary `docs/sessions/2026-12-20_build-ledger-phases-1-4.md`); phases 2, 3, 5 and 6 not started.
 **Backlog:** items 12, 26 and 31 in `docs/plans/2026-11-15_framework-backlog.md`; P5 in `docs/plans/2026-12-13_build-efficiency-proposals.md`. All four are confirmed adopt (2026-12-19).
 
 ## Goal

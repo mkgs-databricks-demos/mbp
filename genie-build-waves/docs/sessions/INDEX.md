@@ -1,5 +1,11 @@
 # Session Summaries — genie-build-waves
 
+## 2026-12-20
+
+| Session | Summary |
+|---|---|
+| [build-ledger-phases-1-4](2026-12-20_build-ledger-phases-1-4.md) | Build ledger plan phases 1 and 4 on `mg-genie-build-waves-build-ledger` (separate Git folder): new pure `build_ledger.py` (latest gate result per wave, stale waves, build verdict, budget of fresh runs + repairs, open sessions, uncommitted files, open and framework requests) with 21 tests; `to: "framework"` request schema with `component` in the runner and integrator skills, planner "Route framework lessons" rule. Read-only replay on a real build matches the scratch replay (budget 9). Not wired into the job yet (phase 3). 259 pass. |
+
 ## 2026-12-19
 
 | Session | Summary |
