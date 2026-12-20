@@ -81,7 +81,7 @@ New pure module `scripts/genie_one_commands.py`: `sandbox_name(user)`, `vars_arg
 3. D1 skill text from D4; D3 planner section.
 4. D5 packaging (setup publishes; README).
 5. **Acceptance run** on a fresh scratch instance (new suffix): bootstrap, enable the skills, then one fresh Genie One conversation given only the project folder, the vars file and the sandbox id. Count the turns and the commands it chose; confirm each step with my own reads; clean up (sandbox, conversations; the owner deletes jobs).
-6. **Open-question probes** (can run beside phase 5): token lifetime and the runtime limit (a sandbox left running overnight; `current-user me` the next day), and whether a second user can drive the owner's sandbox by id through `run_code` (expected: no; if yes, that is a security finding to report, and the skill must never share ids).
+6. **Open-question probe** (can run beside phase 5): token lifetime and the runtime limit (a sandbox left running overnight; `current-user me` the next day).
 
 ## Stop and start (tested 2026-12-20)
 
@@ -91,7 +91,33 @@ Two scratch sandboxes, both with the owner's token, one with `persistence_enable
 * **Same id, same home.** A persistent sandbox stopped in 34-58 s and restarted with `POST .../start` (PENDING, then RUNNING in about 3 s). `$HOME` (a separate 98 GB volume) kept a marker file and a sparse clone across two stop/start cycles; `/tmp` was wiped.
 * **Credentials survive.** After restart, `current-user me` = owner and `git push --dry-run` of a new branch from the clone in `$HOME` succeeded (no branch created on the remote).
 * **A command wakes a stopped sandbox.** Both `exec-sync` and Genie One's `system.ai.sandbox` `run_code` with the id ran on a STOPPED sandbox and left it RUNNING (a following `start` returned "already active"). So Genie One needs no start step.
-* `spec.compute.inactivity_timeout` auto-stops an idle sandbox (not tested).
+* `spec.compute.inactivity_timeout` auto-stops an idle sandbox (tested below).
+
+## Idle auto-stop and the 45 s command limit (tested 2026-12-20)
+
+Persistent scratch sandbox `gbw-idle-test`, `inactivity_timeout = "120s"` (deleted afterwards, GET 404).
+
+* **Auto-stop works.** Idle after a short command: STOPPING at 131 s, STOPPED at 151 s.
+* **`exec-sync` returns after about 45 s** whatever `execution_timeout` says: `sleep 60` returned at 45 s with empty output and no exit code; `sleep 30` returned normally. The command itself seems to keep running and counts as activity: after a 200 s command the sandbox stopped about 282 s after the call returned (about 155 s left + 120 s).
+* **A detached background process does not count as activity.** `nohup ... &` with 150 s of work: the sandbox stopped at 131 s and the process never finished (its output file was missing after restart).
+* **Any sandbox API call can wake it**, even `GET .../commands` (which returned an empty list).
+
+Consequences for D1 and D2: steps that can exceed about 40 s (`deploy`, `bundle validate` on a cold sandbox) must not rely on one synchronous call; run them detached with output to a log in `$HOME` and read the log in later turns (`status` step), and set `inactivity_timeout` longer than the longest step (for example 30 min; polling counts as activity). Jobs started with `--no-wait` are unaffected. The MCP `run_code` limit was not measured (all end-to-end steps took 20-46 s).
+
+## Can another identity drive my sandbox? (tested 2026-12-20)
+
+Probe notebook `scratch/spike-genie-one-sandbox/sbx_other_identity_probe`, run as one-time job runs against the owner's persistent sandbox `gbw-share-test` (deleted afterwards).
+
+| Call | As the owner (run 563736757660536) | As service principal `hls_fde_admin` (run 513626968997409) |
+| --- | --- | --- |
+| List sandboxes | sees it | empty list |
+| GET | 200 | 403 `sandboxes.get` denied ("or it might not exist") |
+| `exec-sync` | 200, runs as the owner | 403 |
+| Files API list of `$HOME` | 200 | 403 |
+| MCP `system.ai.sandbox` `run_code` with the id | succeeded | refused (PERMISSION_DENIED from `sandboxes.get`) |
+| Control: create, run, delete its own sandbox | 200 / OK / 200 | 200 / OK / 200 |
+
+So a sandbox id is not a capability: only its owner can read or drive it, through REST or Genie One, and no sharing API exists (the API catalog has no sandbox permissions endpoint). Not tested: a workspace admin user and a second human user; the error text suggests the same check. Consequence: one sandbox per builder; a team cannot share one builder sandbox, and the skill must ask each user for their own.
 
 Consequence for D2 and Q3: `create` should default to `--persist` with an inactivity timeout, keep the clone in `$HOME` (not `/tmp`), and add `stop`; `delete` remains for tokens that must be revoked.
 
