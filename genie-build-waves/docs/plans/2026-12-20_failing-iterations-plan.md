@@ -1,0 +1,112 @@
+# Plan: a repair re-runs failed and blocked sessions (backlog item 7, P1)
+
+**Date:** 2026-12-20
+**Status:** Approved 2026-12-20 (owner accepted the recommendation for Q1-Q4). Phase 0 spikes S0 and S1 in progress; other phases not started.
+**Backlog:** item 7 in `docs/plans/2026-11-15_framework-backlog.md` (confirmed adopt); P1 in `docs/plans/2026-12-13_build-efficiency-proposals.md` (confirmed adopt). Builds on `docs/plans/2026-11-15_failing-session-iterations-design.md` (Options A and B).
+**Unblocks:** item 13 (repair guide row back to a plain repair), item 14 (keep-the-run path becomes a plain repair), item 21 (`prior_status` input), and item 32's first prerequisite.
+
+## Goal
+
+After a fix, a plain repair re-runs exactly the sessions that need it and nothing else:
+
+* a session that ended `fail`, `error` or `blocked` re-runs on a repair from `w<w>_sessions` (or from `w<w>_sync` when the fix was pushed);
+* sessions that passed are not re-run;
+* people and monitors no longer choose between "repair" and "fresh run" for a session fix. A fresh run is only needed when the job was re-patched (setup) and Jobs refuses the repair.
+
+Done when, on a scratch instance, a wave with one passing and one blocked session is fixed and repaired once, the blocked session runs again in the same build run, the passing one does not, and the wave passes.
+
+## Why it does not work today
+
+Each wave's `w<w>_sessions` is a `for_each` whose nested task is the Genie Code session runner. A Genie Code task ends SUCCESS when the agent finishes, whatever status it wrote, and a repair keeps iterations that ended SUCCESS. A Genie Code task cannot fail itself, and a `for_each` runs one nested task per iteration (no second task, no nested `for_each`) (design note, "Constraint"). Jobs also cannot repair individual iterations of a `for_each` ([Troubleshoot and repair job failures](https://docs.databricks.com/aws/en/jobs/repair-job-failures/)): a repair re-runs the `for_each` task, which keeps its successful iterations.
+
+## Design
+
+### D1. Option A: each iteration runs a small session job
+
+As in the design note: the `for_each` nested task becomes a **Run Job** task that starts a per-instance **session job** with two tasks:
+
+```
+session job (job parameters: session_id, wave, parent_run_id, continuation, branch, build_root, manifest_path, <rendered prompt inputs>)
+  session        Genie Code task: the session runner, same configuration and prompt as today
+  status_check   notebook, run_if ALL_DONE: reads <status_dir>/<parent_run_id>/<session_id>.json and
+                 raises when the iteration should fail (D2)
+```
+
+A failing `status_check` fails the child run, so the iteration fails, `w<w>_sessions` fails, and a repair of the build run re-runs that `for_each` task: its failed iterations start new child runs (with the pulled fix), its successful ones are kept. The integrator, continuation passes and gate already use `run_if: ALL_DONE`, so a failed sessions task still lets the wave report why it failed.
+
+Option B (continuation pass retries failed sessions) is rejected as the main path: it only works when the continuation task was Excluded in the original attempt, and it uses up continuation passes (design note caveats).
+
+### D2. Which statuses fail the iteration
+
+| Final status | Iteration | Why |
+|---|---|---|
+| `pass` | SUCCESS | kept on repair |
+| `fail`, `error` | FAILED | the fix is in code, plan or manifest; a repair re-runs it |
+| `blocked` (any `blocked_on`) | FAILED | item 7 evidence (2026-12-19): blocked sessions are cleared by a fix outside the session (an unowned file, a library release, an owner step). Once a person or the monitor has cleared the cause, re-running is what they want; until then nobody repairs |
+| missing, unreadable, `in_progress` | SUCCESS | the continuation pass handles it in the same run (today's behaviour) |
+
+This widens the design note (which kept every `blocked` SUCCESS) and P1 (which failed only `unowned_path`); decision Q1. The runner's status file still gets P1's `blocked_on` (`manual_prereq`, `unowned_path` with `paths`, `request`, `external_fix`), for reports and for the ledger, not for this rule.
+
+### D3. Continuation passes
+
+`w<w>_continue[k]` uses the same Run Job nested task with `continuation=k`, so a session that stopped early and then ended `fail` in its continuation is also repairable. `find_incomplete_sessions` is unchanged: it still lists sessions with no final status.
+
+### D4. What moves one level down
+
+* **Conversation links:** the gate result records `conversation_id` and `iteration_run_id` per session (seen in real gate results). With Option A the Genie Code task runs inside the child run, so the gate (and `find_incomplete_sessions`, which reads the sessions task's inputs) must read the child run's `session` task to get them.
+* **Authorizations:** today `find_incomplete_sessions` copies rendered authorizations from `w<w>_sessions`'s `for_each` inputs. They become job parameters of the session job run, still rendered by setup only.
+* **Monitor:** task outputs and conversation ids are one hop further (build run iteration, then child run).
+
+### D5. Interim and fallback: skip passed sessions in a fresh run (P1)
+
+When Jobs refuses a repair (the job was re-patched by setup), a fresh run is still needed. Add the P1 interim mode for that case: a job parameter `skip_passed_from_run=<run_id>`; the session job's `status_check` (or a pre-check task in the session job) copies a `pass` status file from that run, with `reused_from`, when its commit is on the branch head and skips the Genie Code task. This is also the `prior_status` input item 21 needs. Decision Q3.
+
+### D6. Ledger and budget
+
+Child runs belong to the session job, not the build job, so the build ledger's budget (fresh runs + repairs of build runs) is unchanged. The ledger reads conversation ids from gate results, not child runs, so it needs no change.
+
+## Spikes before building (scratch instance, read-only on real builds)
+
+| # | Question | Pass when |
+|---|---|---|
+| S0 | Is a Run Job task accepted as the nested task of a `for_each`, with `job_parameters` from `{{input.*}}`? | `jobs reset` accepts the graph and one iteration starts a child run with the right parameters |
+| S1 | Does repairing the `for_each` task re-run only its failed iterations? | 2 iterations (one child run fails, one succeeds), repair from the `for_each`: one new child run, the successful iteration kept |
+| S2 | Does a Genie Code task inside a child job behave like today (run-as identity, Genie Code configuration, retries, MCP connections, step limit)? | one real runner session in the child job writes the same status file it writes today |
+| S3 | Start-up cost per child run | measured; acceptable if well under a minute per session |
+| S4 | `{{job.run_id}}` inside the child is the child's id | confirmed; `parent_run_id` is passed explicitly |
+| S5 | Does a child-job failure show the session id in the build run's UI and in `get_run` output? | the monitor can name the failed session from the build run alone |
+
+If S0 or S1 fails, stop and come back with Option B plus D5, or keep today's fresh-run rule.
+
+## Work breakdown
+
+| Phase | Change | Files | Checks |
+|---|---|---|---|
+| 0 | Spikes S0-S5 with a throwaway job and a scratch instance | none committed (results into this plan) | table above |
+| 1 | `session_status.iteration_should_fail(status)` (D2) and the `status_check` notebook | `src/notebooks/session_status.py`, `src/notebooks/session_status_check.ipynb` (new) | unit tests for every status and for missing/unreadable files |
+| 2 | Session job resource and its permissions (monitor `CAN_VIEW`), placeholder task like the build job; `max_concurrent_runs` at least the largest wave's concurrency | `resources/*.yml`, `databricks.yml` variables | `bundle validate --strict` |
+| 3 | Setup resets the session job; task graph uses Run Job nested tasks for sessions and continuation passes, with `parent_run_id` and rendered authorizations as job parameters | `setup_build_waves_job.ipynb`, `waves_manifest.py`, `authorizations.py` | `test_waves_manifest.py` (graph shape), `test_authorizations.py` (parameters, never from files) |
+| 4 | Gate and `find_incomplete_sessions` read conversation ids and authorizations through the child run | `wave_gate_check.ipynb`, `find_incomplete_sessions.ipynb`, `jobs_api.py` | unit tests with recorded `get_run` payloads |
+| 5 | Runner `blocked_on`; monitor skill sections 4, 5, 8 (repair re-runs failed and blocked sessions; fresh run only when the repair is refused); repair guide and README rows back to a plain repair (item 13), item 14's keep-the-run path removed | runner, monitor skills; `docs/prompts/repair-failed-wave.md`, `README.md`, `docs/manifest-schema.md` | grep that no doc still says a repair keeps blocked sessions |
+| 6 | D5 skip-passed fresh-run mode (if Q3 = yes) | session job pre-check, `session_status.py` | tests: commit on head vs not, reused status has `reused_from` |
+| 7 | Scratch end-to-end (goal test above), then the framework suite and a smoke run | | goal test; suite on a clean copy; smoke job |
+
+## Decisions for the owner
+
+Accepted 2026-12-20: Q1 A (every `blocked` fails the iteration), Q2 A (stop and decide if S0 or S1 fails), Q3 yes (phase 6), Q4 spikes and phase 1 now, phases 2-5 after the current consumer build.
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| Q1 | Which `blocked` causes fail the iteration? | A: every `blocked` (D2). B: only `unowned_path` and `external_fix` (P1), keep `manual_prereq` and `request` SUCCESS | **A**: nobody repairs before the cause is cleared, and after that a re-run is wanted |
+| Q2 | Option A only, or B as a fallback? | A; A then B if S0/S1 fail | **A**, and stop to decide if a spike fails |
+| Q3 | Build the skip-passed fresh-run mode (D5)? | Yes / later | **Yes** (phase 6): setup re-patches force fresh runs (it happened in a consumer build) and item 21 needs the same input |
+| Q4 | When to build | before or after the current consumer build finishes | **After** (phases 2-5 change the job graph and notebooks running builds read); phase 0 spikes and phase 1 can start now in the framework Git folder |
+
+## Where to build it
+
+The framework Git folder `/Users/matthew.giglia@databricks.com/mbp-framework` (sparse `genie-build-waves/`) on its own branch, for example `mg-genie-build-waves-failing-iterations`, from the same base as the ledger branch. Spikes use a throwaway job and a scratch instance (`instance_suffix=-iterations-test`) deployed from that folder, never a running build's instance.
+
+## Out of scope
+
+* The build ledger (its own plan); it needs no change for this.
+* Item 10 (owner decisions in Git) and item 11 (machine-checked preconditions): a `manual_prereq` block is still cleared by a person.
