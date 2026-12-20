@@ -44,6 +44,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Defer (confirmed 2026-12-19): shadow mode first, after the prerequisites below | No |
 | 33 | Monitor cannot read the project's Git folder (added 2026-12-19) | Done 2026-12-20 on `mg-genie-build-waves-setup-checks` (setup grants `CAN_READ` on the Git folder or prints the command; monitor start check exports the manifest; README); with build-2 observation 16's setup check that the status folder is git-ignored | Adopt (confirmed 2026-12-20) | Done once that branch merges; until then grant by hand |
 | 34 | Published UC skills that Genie Code cannot load (added 2026-12-20) | Fix built 2026-12-20 on `mg-genie-build-waves-setup-checks`: setup's prompt loads skills through the Skills MCP server, then the Files API (`skill_prompt.py`); real sessions passed as the owner and as a service principal that owns its automation. Setup, smoke and build all passed as a service principal on a scratch instance. `run_as` bundle variable and smoke `iteration_count` fix done 2026-12-20. Open: setup re-run on a real instance; a deploy with `run_as` in the vars file (overrides file path untested) | Adopt (proposed) | **Yes**: know which skill text sessions follow |
+| 35 | Spike: genie-build-waves as a Genie One co-worker (added 2026-12-20) | Spike done 2026-12-20 on `mg-genie-build-waves-genie-one`: see [2026-12-20_spike-genie-one-coworker.md](2026-12-20_spike-genie-one-coworker.md). Planning works in Genie One once the planner skill is installed; setup, deploy and job control are blocked there today (no CLI, no `jobs` scope, `system.ai.sandbox` not loadable, MCP-created sandboxes have no credential) | Spike (owner to choose follow-ups) | No |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 Items that should be built together (each section also says so):
@@ -529,6 +530,23 @@ Proposed: **adopt**.
 * **Runner:** record `skill_source` (`uc:<fqn>` or `workspace:<path>`) in the status file; the gate or ledger warns when a published skill was not used.
 * **Smoke:** the smoke automation reports whether the UC runner skill loaded, so setup's smoke result shows it before the first build run.
 
+## 35. Spike: genie-build-waves as a Genie One co-worker
+
+Type: **spike** (question, not a defect). Can a business user plan, set up and run a build entirely from Genie One, using the `system.ai.sandbox` MCP service for CLI work? Full report, per-stage verdicts and options: [2026-12-20_spike-genie-one-coworker.md](2026-12-20_spike-genie-one-coworker.md). Evidence: scratch project `scratch/spike-genie-one-sandbox/out/`.
+
+Outcome (2026-12-20):
+
+* A sandbox from MCP `create_sandbox` has no Databricks credential and no access to `/Workspace` or `/Volumes`.
+* A sandbox from `POST /api/2.0/sandboxes` with `spec.identity.databricks_access_token_included`, driven by MCP `run_code` with its id, runs as the owner: workspace files read and write, `bundle validate --strict` OK, job reads OK, 334 tests pass.
+* Genie One code execution runs as the user on serverless notebook compute with a downscoped token: the CLI refuses (web terminal only), and the SDK lacks the `jobs` scope. `system.ai.sandbox` is not among its loadable connectors. `genie-build-planner` is not installed, so Genie One improvised the manifest.
+* `system.ai.lakehouse` is out of scope (not enabled, no tools).
+
+Proposed follow-ups (owner to confirm):
+
+* **35a, small:** make `genie-build-planner` installable for Genie One (workspace skill or published and enabled) with a Genie One note: no CLI in chat, so hand deploy and run off.
+* **35b, prototype if wanted:** option C, a custom UC MCP service on Databricks Apps with narrow tools (`plan_lint`, `build_status` first, then `start_build`, `run_setup`, `deploy_instance`).
+* **35c, watch:** product asks: `system.ai.sandbox` in Genie One, credentials for MCP-created sandboxes, API scopes for Genie One code execution, an API to enable a published skill.
+
 ## Done when
 
 The owner has confirmed adopt / defer / drop for each item, with a branch or plan for the adopted ones.
@@ -539,7 +557,7 @@ Decision state (2026-12-19):
 * **Confirmed adopt, not started:** 7 (with P1), P3, P5, P6, 25, 26, 31, and 8, 10, 11, 12, 16, 17, 18 (confirmed 2026-12-19); the planner guidance in 4 (evidence only so far); and the open parts of the batch A items (the gate's `fresh_since`, the poll task, `prior_status`, the item 20 scopes and grants, the item 24 validator warning, the item 27 setup warning, the item 29 integrator listing, the item 6 integrator hint, item 22's `release` block and gate helpers).
 * **Confirmed defer:** 9, P7, 32 (confirmed 2026-12-19: shadow mode first, after its prerequisites).
 * **Confirmed adopt 2026-12-20, done on a branch:** 33 (`mg-genie-build-waves-setup-checks`).
-* **Still to confirm:** 34 (proposed adopt, added 2026-12-20). Every other item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
+* **Still to confirm:** 34 (proposed adopt, added 2026-12-20); 35's follow-ups 35a-35c (spike done 2026-12-20). Every other item has an owner decision; the remaining "Done when" condition is a branch or plan for each adopted item that is not started.
 * **Plans:** items 12, 26, 31 and P5: `docs/plans/2026-12-19_build-ledger-handoff-plan.md` (approved 2026-12-19: monitor journal in Git, budget counts every repair and fresh run, gate `checked_at`, JSON only). Phases 1 and 4 done 2026-12-20 on `mg-genie-build-waves-build-ledger`.
 * **Branch chain and merge order (2026-12-20):** `mg-genie-ontology-build-2-plan` -> `mg-genie-build-waves-build-ledger` -> `mg-genie-build-waves-failing-iterations` -> `mg-genie-build-waves-setup-checks`, each branched from the one before, so `setup-checks` holds all three framework branches plus build-2 commits up to its branch point. Merge build 2's PR into `main` first, then one PR from `setup-checks` (it covers ledger and failing-iterations; delete those two branches afterwards). After it merges: re-run each instance's setup between builds (republishes skills, patches the prompt and job graph) and set `run_as` in the deploy vars file for any service principal instance.
 * **Next session, from 2026-12-20 (`docs/sessions/2026-12-20_item-34-spn-run-as-setup-fixes.md`):** confirm item 34's decision; a deploy with `run_as` in the vars file; setup on a real instance with `monitor_principal` set; item 7 / P1 phases 2-7 and ledger phases 2, 3, 5, 6 after build 2.
