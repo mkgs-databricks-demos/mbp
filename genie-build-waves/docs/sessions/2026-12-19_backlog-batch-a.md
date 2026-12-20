@@ -21,7 +21,7 @@ The framework backlog (`docs/plans/2026-11-15_framework-backlog.md`) had grown t
 | 24 | planner tips | "Self-checks read only stable files" |
 | 27 | planner tips | "Scope names every side effect, and only those" |
 | 20 | monitor section 0 step 6 | Report which skill copy is in effect (UC vs repository at a commit, or the exact UC read error) |
-| 29 | monitor guardrail 8, section 0 step 7, section 7 | Required `Build-Run`, `Monitor-Session`, and `Co-authored-by` (owner identity) trailers; commit identity reported at start; review lists monitor commits |
+| 29 | monitor guardrail 8, section 0 step 7, section 7 | Required `Build-Run` and `Monitor-Session` trailers; commit identity reported at start; review lists monitor commits |
 | 30 | monitor guardrail 10, section 0 step 8 | Escalation route reported at start with a test post; level 4 no-channel warning; one `poll` reminder at half of `max_wait_hours` |
 | 28 | monitor section 6 step 2, section 7 | Test edits classified as pin update or assertion change; removing a check without a replacement is a stop condition |
 | backlog | `docs/plans/2026-11-15_framework-backlog.md` | State column renamed and explained (branch state, not `main`); Decision column with confirmed vs proposed; "build together" list (2+10, 7/P1+13+14+21, 12+P5+31, 16+P2, 11+22, 26+31) and per-section "Related" lines; "Done 2026-12-19" notes per batch A item; decision state under "Done when" |
