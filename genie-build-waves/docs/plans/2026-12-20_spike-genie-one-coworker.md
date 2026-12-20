@@ -1,6 +1,6 @@
 # Spike: genie-build-waves as a Genie One co-worker (backlog item 35)
 
-Status: **SPIKE, done 2026-12-20.** Branch `mg-genie-build-waves-genie-one`. Raw evidence in the scratch project `/Users/matthew.giglia@databricks.com/scratch/spike-genie-one-sandbox` (`out/01_sandbox_probe.md`, `out/02_genie_one_probe.md`). Nothing was deployed or run against a real build (build 2 is pending); every sandbox and probe conversation was deleted.
+Status: **SPIKE, done 2026-12-20; retested the same day (section "Retest") after `system.ai.sandbox` was enabled for Genie One.** Branch `mg-genie-build-waves-genie-one`. Raw evidence in the scratch project `/Users/matthew.giglia@databricks.com/scratch/spike-genie-one-sandbox` (`out/01_sandbox_probe.md`, `out/02_genie_one_probe.md`, `out/03_genie_one_sandbox_retest.md`). Nothing was deployed or run against a real build (build 2 is pending); every sandbox and probe conversation was deleted.
 
 ## Question
 
@@ -19,27 +19,38 @@ Can a business user plan, set up and run a genie-build-waves build entirely from
 | A sandbox from the **Sandbox REST API with a token**, driven by MCP `run_code`, has the full loop as the owner: CLI `current-user me` = owner, `/Workspace` read, write and delete, `bundle validate --strict --target dev` OK, `jobs get` and `jobs list-runs` OK, framework tests 334 passed | 01, section B |
 | Python state persists across `run_code` calls with the same `sandbox_id`; `delete_sandbox` works and later calls fail with "not found" | 01, section A |
 | Genie One's own code execution (built-in `code_execution` skill, `run_code`, not MCP) runs on serverless notebook compute as the user (`auth_type: runtime`). It can read `/Workspace`. The CLI refuses ("only supported for interactive use from the web terminal"), and the SDK's token **lacks the `jobs` scope** (`PermissionDenied ... required scopes: jobs`) | 02, follow-up probes |
-| Genie One's loadable connectors list custom UC MCP services (including `dev_matthew_giglia_build_waves.devin`) and system.ai Atlassian, GitHub, Gmail, Google Calendar, Google Drive, Microsoft 365 and Slack. **`system.ai.sandbox` and `system.ai.dbsql` are not listed** | 02, turn 1 |
+| Genie One's loadable connectors list custom UC MCP services (including `dev_matthew_giglia_build_waves.devin`) and system.ai Atlassian, GitHub, Gmail, Google Calendar, Google Drive, Microsoft 365 and Slack. At first probe **`system.ai.sandbox` and `system.ai.dbsql` were not listed**; `system.ai.sandbox` was enabled later the same day (see Retest) | 02, turn 1; 03 |
+| **Retest: Genie One drives a REST-created sandbox with a token.** Genie One loaded `system.ai.sandbox` and called `mcp__system_ai_sandbox__run_code` with the REST sandbox's id: CLI `current-user me` = owner, `ls` of the framework bundle under `/Workspace` OK, `jobs list-runs` on the build job OK. The sandbox's own command log (`GET /api/2.0/sandbox-exec/sandboxes/<id>/commands`) shows that command with exit code 0 | 03, test 1 |
+| **Retest: a sandbox Genie One creates itself has no credential.** Genie One's `create_sandbox` -> `run_code` -> `delete_sandbox` all succeeded, but `current-user me` failed ("`/run/lakebox/databrickscfg` has no DEFAULT profile configured"; the file is 61 bytes), no `DATABRICKS_HOST` is set, and `/Workspace` = "Operation not permitted". Same as the MCP-created sandbox in 01, section A | 03, test 2 |
 | Of the framework skills, Genie One can use `genie-build-session-runner` (workspace copy). The UC copies of monitor and integrator exist but are off (item 34's Disabled toggle). **`genie-build-planner` is not installed** (it is in `src/skills/` but not in `.assistant/skills` or published), so Genie One improvised a plausible two-wave `waves.json` from the runner skill and said itself it could not confirm the schema | 02, turns 2 and 4 |
 | Genie One said its code execution writes to a per-conversation `outputs/` folder and that "other workspace locations are read-only unless you give me write access". This comes from its skill text and was **not tested** | 02, turn 3 |
 
 ## Per-stage verdict
 
-| Stage | In Genie One today | With a credentialed sandbox (REST create + MCP `run_code`) | Notes |
+| Stage | Genie One on its own (own code execution or own `create_sandbox`) | Genie One + a REST-created sandbox with a token (MCP `run_code` by id) | Notes |
 | --- | --- | --- | --- |
 | Plan and design (talk through the project, decompose into waves) | **Workaround**: works conversationally; needs `genie-build-planner` installed (workspace skill or published and enabled) to be authoritative | n/a | Planner reads README, `docs/manifest-schema.md` and the examples from the bundle path; Genie One can read `/Workspace` |
 | Write plan files and `waves.json` | **Workaround** (untested): Genie One's `outputs/` folder or granted write access | **Works** (verified write, read and delete under `/Workspace`) | |
-| Setup and deploy (`deploy_instance.py`, `bundle deploy`, setup job) | **Blocked**: no CLI, no `jobs` scope | **Works up to validate** (`bundle validate --strict` OK); deploy and `jobs run-now` use the same CLI auth but were not run (build 2 pending) | Setup creates the automations as its `run_as` identity, and the build must run as that owner (item 34) |
+| Setup and deploy (`deploy_instance.py`, `bundle deploy`, setup job) | **Blocked**: no CLI, no `jobs` scope, and its own sandbox has no credential | **Works up to validate** from Genie Code (`bundle validate --strict` OK); from Genie One the CLI is signed in as the owner, but validate, deploy and `jobs run-now` were not run (build 2 pending) | Setup creates the automations as its `run_as` identity, and the build must run as that owner (item 34) |
 | Execute sessions | **By design not in Genie One**: sessions are Genie Code job tasks (`genie_code` task type, auto-approve, `readSkillFile`, `runGit`) | same | Genie One only starts the build |
-| Start the build job, read status, repair | **Blocked** from code (no `jobs` scope); no connector offers Jobs actions | **Works** for reads (`jobs get`, `list-runs`); run-now and repair untested | A read-only status brief might work via Genie One SQL over `system.lakeflow` job tables (not tested) |
+| Start the build job, read status, repair | **Blocked** from code (no `jobs` scope); no connector offers Jobs actions | **Works** for reads, including from Genie One (`list-runs` in the retest); run-now and repair untested | A read-only status brief might work via Genie One SQL over `system.lakeflow` job tables (not tested) |
 | Monitor on a schedule | **Workaround**: Genie One scheduled tasks (post results to a chat thread and email; per the docs, shared skills work in them) could call the same tools once they exist (not tested) | n/a | The genie-build-monitor skill is Genie Code-only today (`runGit`, repair) |
 
-In short, the blocker is not the sandbox but **how Genie One reaches a credentialed one**: the MCP-created sandbox has no credential, a REST-created one does, and Genie One cannot load `system.ai.sandbox` and cannot call the Jobs API from its own code (no `jobs` scope; calling the Sandbox API from it was not tried).
+In short, the blocker is not the sandbox but **getting a credentialed one to Genie One**. Since the retest, Genie One can load `system.ai.sandbox` and run the CLI as the owner in a REST-created sandbox. What remains is that a sandbox Genie One creates itself has no credential, so something outside Genie One must create the sandbox (REST, with `spec.identity.databricks_access_token_included`) and give Genie One its id. Genie One's own code execution still cannot call the Jobs API (no `jobs` scope; calling the Sandbox API from it was not tried).
+
+## Retest (2026-12-20, after `system.ai.sandbox` was enabled for Genie One)
+
+Caller = owner, through `POST /api/2.0/genie/one/responses` (body `{"input": "..."}`); read-only commands only. Evidence: `out/03_genie_one_sandbox_retest.md`.
+
+1. **REST-created sandbox, driven by Genie One.** Created `gbw-spike-g1-rest2` with `POST /api/2.0/sandboxes` (`databricks_access_token_included = true`, `persistence_enabled = false`; running in about 2 s). Genie One loaded `system.ai.sandbox` and ran one Bash command through `mcp__system_ai_sandbox__run_code` with `sandbox_id = gbw-spike-g1-rest2`: `whoami` = sandbox-agent, CLI v1.31.0, `current-user me` = matthew.giglia@databricks.com, framework bundle listing OK, `jobs list-runs --job-id 419885870201924 --limit 1` returned the latest run. Confirmed outside Genie One by the sandbox's command log (same command, exit 0). The log also shows the sandbox configured its token at startup (`ug configure --profiles DEFAULT ... --use-pat`).
+2. **Sandbox created by Genie One.** Genie One called `create_sandbox` (`mas-sbx-de6f868699954135986aec60`), `run_code` and `delete_sandbox` (`deleted: true`). In it, `current-user me` failed with "no DEFAULT profile configured", `/run/lakebox/databrickscfg` is 61 bytes, only `DATABRICKS_CONFIG_FILE` and `DATABRICKS_CONFIG_PROFILE` are set, and `/Workspace` is blocked. The Sandbox API returns 404 for that id (MCP sandboxes are not visible to it), so the deletion is confirmed only by the MCP result.
+
+Cleanup: the REST sandbox was deleted (GET 404) and all three retest conversations were deleted (DELETE 200, GET 404). A sandbox from an earlier Genie One UI test (outside this spike) returned no id and could not be deleted from here.
 
 ## Options
 
-* **A. Genie One + ephemeral MCP sandbox per task.** Blocked today: needs `system.ai.sandbox` loadable in Genie One and credentials in MCP-created sandboxes (an `identity` or `api_scopes` input on `create_sandbox`, like the REST spec).
-* **B. Persistent credentialed sandbox per builder.** A setup step (Genie Code or CLI) creates `sandboxes/gbw-<user>` with `databricks_access_token_included` and `persistence_enabled`, clones the bundle and sets a Git credential; Genie One drives it by id through `system.ai.sandbox` `run_code`. Proven from outside Genie One (section B). Still needs `system.ai.sandbox` loadable in Genie One. Token lifetime, the 24 h runtime limit and stop/start are untested.
+* **A. Genie One + ephemeral MCP sandbox per task.** Still blocked after the retest: `system.ai.sandbox` now loads in Genie One, but sandboxes from `create_sandbox` have no credential. Needs an `identity` or `api_scopes` input on `create_sandbox`, like the REST spec.
+* **B. Persistent credentialed sandbox per builder.** A setup step (Genie Code or CLI) creates `sandboxes/gbw-<user>` with `databricks_access_token_included` and `persistence_enabled`, clones the bundle and sets a Git credential; Genie One drives it by id through `system.ai.sandbox` `run_code`. Proven from Genie Code (01, section B) and **from Genie One** for reads (Retest, test 1). Missing: a supported way to create the sandbox for a builder (a setup step, a small app, or a function), and the planner's Genie One instructions for using it. Untested: bundle validate and deploy and `jobs run-now` from Genie One, whether another user can drive a sandbox by id, token lifetime, the 24 h runtime limit, and stop/start.
 * **C. Custom UC MCP service on Databricks Apps (`gbw-mcp`).** A few narrow tools: `plan_lint` (manifest checker), `write_project_file`, `bundle_validate` and `deploy_instance`, `run_setup`, `start_build`, `build_status`, `repair_build`, each calling the CLI or SDK under the user's identity (on-behalf-of) or a declared service principal. Works within today's limits (custom UC MCP services are loadable, as the `devin` service shows) and Unity Gateway governs it (EXECUTE grant, audit). More to build and own.
 
 ## Identity and permissions
@@ -55,15 +66,16 @@ In short, the blocker is not the sandbox but **how Genie One reaches a credentia
 
 ## Product asks
 
-1. `system.ai.sandbox` (and `system.ai.dbsql`) available as Genie One connectors.
+1. ~~`system.ai.sandbox` available as a Genie One connector~~ (done; enabled 2026-12-20). `system.ai.dbsql` not rechecked.
 2. MCP `create_sandbox` able to provision a workspace credential (same as REST `spec.identity`), and MCP sandboxes visible to the Sandbox API.
 3. Genie One code execution: a way to grant API scopes (`jobs`) or use the CLI, within the user's own permissions.
 4. An API to enable a published UC skill for a user (item 34).
 
 ## Recommendation
 
-Do not move setup or execution into Genie One yet. Next steps, as follow-up backlog items:
+Session execution stays in Genie Code. After the retest, option B is the shortest path for setup and job control from Genie One. Next steps, as follow-up backlog items:
 
-1. **Now, small:** make `genie-build-planner` installable for Genie One and add a Genie One note to it (planning and writing plan files from chat).
-2. **If business-user builds are wanted before the product asks land:** prototype option C with the read-only tools first (`plan_lint`, `build_status`), then `start_build` and setup.
-3. **Watch:** product asks 1 and 2. Once both exist, option B (then A) needs no custom service and reuses the CLI flow verified here.
+1. **Now, small:** make `genie-build-planner` installable for Genie One and add a Genie One note to it (planning and writing plan files from chat; use a builder sandbox for CLI work).
+2. **Next:** option B end to end: a way to create a builder's sandbox with a token, then from Genie One run `bundle validate`, deploy on a scratch instance, and `jobs run-now` on the smoke job. Settle token lifetime and who may drive a sandbox.
+3. **Fallback:** option C (custom MCP) if option B's sandbox lifecycle or identity model does not hold up.
+4. **Watch:** product ask 2. Once `create_sandbox` can provision a credential, option A needs no setup step.
