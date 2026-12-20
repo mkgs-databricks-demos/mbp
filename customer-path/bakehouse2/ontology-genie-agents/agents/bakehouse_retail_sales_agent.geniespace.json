@@ -2070,7 +2070,7 @@
         "content": [
           "The sales data covers 2024-05-01 to 2024-05-17 only. Interpret relative periods such as 'last week' or 'this month' against the latest dates in the data, not today's date, and say so in the answer.",
           "When a question asks for metrics that live in different metric views (for example franchise network counts or supplier coverage and sales revenue), compute each in its own CTE from its own view grouped by the shared dimension, then join the CTEs on that dimension and return every metric the question asks for.",
-          "When a question names a number N ('top 5', 'which 10'), ORDER BY the measure DESC and LIMIT N; do not use RANK, DENSE_RANK or other window functions. When it names no number, return every group ordered by the measure with no LIMIT."
+          "For 'top N', 'which N' or 'the most' questions, ORDER BY the measure DESC and LIMIT N; do not use RANK, DENSE_RANK or other window functions."
         ],
         "id": "e389eb9e31c95a50b0ace6804236ea08"
       }

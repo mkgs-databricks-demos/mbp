@@ -13,7 +13,9 @@
 
 **Asymptote:** not reached (4 plans applied, window [7.92, 5.94] pp; each must be < 1.0). Holdout gap 6.06pp (warning: exceeds 0.0pp from iteration 3; possible overfitting signal).
 
-**Status:** planned
+**Status:** applied (iteration 5, session 16, eval run 01f1fc28c2661ffaa2ed39033cfcb258)
+
+**Outcome:** Holdout recovered to 84.8% (28/33, +6.1pp from 78.8%), confirming overfitting hypothesis. Tuning held at 94.1% (95/101, 0.0pp delta). Revert fixed b-015 and b-013 but regressed b-014 and x-036 (net zero). Asymptote not reached (deltas [5.94, 0.0] pp; 5.94 still in window).
 
 
 ## Holdout regression analysis

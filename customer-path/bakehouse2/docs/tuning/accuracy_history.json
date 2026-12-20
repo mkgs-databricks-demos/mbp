@@ -443,5 +443,58 @@
       "correct": 95,
       "n": 101
     }
+  },
+  {
+    "benchmark_version": 1,
+    "changes": [
+      {
+        "change": "reverted top-N instruction to iteration-3 wording (removed 'When it names no number, return every group ordered by the measure with no LIMIT')",
+        "iteration": 5,
+        "layer": "agent",
+        "step": 9,
+        "view": "bakehouse_retail_sales_agent"
+      }
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.8888888888888888,
+        "correct": 48,
+        "n": 54
+      },
+      "holdout": {
+        "accuracy": 0.6666666666666666,
+        "correct": 6,
+        "n": 9
+      },
+      "tuning": {
+        "accuracy": 0.9333333333333333,
+        "correct": 42,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fc28c2661ffaa2ed39033cfcb258",
+    "followup": {
+      "chains": {
+        "correct_turns": 0,
+        "n": 0,
+        "turns": 0
+      },
+      "note": {
+        "text": "expected_sql tokens not rendered (owner request open)"
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8484848484848485,
+      "correct": 28,
+      "n": 33
+    },
+    "iteration": 5,
+    "label": "iteration_05",
+    "started_at": "2026-12-20T03:52:21.471084+00:00",
+    "tuning": {
+      "accuracy": 0.9405940594059405,
+      "correct": 95,
+      "n": 101
+    }
   }
 ]
