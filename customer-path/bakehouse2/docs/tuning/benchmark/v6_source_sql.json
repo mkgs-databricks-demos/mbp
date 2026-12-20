@@ -1,0 +1,987 @@
+{
+ "benchmark_version": 6,
+ "derived_from_version": 5,
+ "source_tables": "samples.bakehouse",
+ "method": "Mechanical rewrite of each v5 statement: metric view replaced by its source table and joins, dimensions by their expressions, MEASURE() by the measure aggregate (window measures as SUM(...) OVER the other group keys); unused joins removed. Not independent of the metric view definitions (observation 25).",
+ "validation": "Every statement returns the same rows, in the same order (numbers rounded to 6 places), as v5 on the bakehouse2 metric views: 163/163 equal, 0 errors, 0 empty results, 0 unused joins; negative control detected.",
+ "questions": {
+  "a-001": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+  },
+  "a-002": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  SUM(source.totalPrice) AS customer_revenue\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+  },
+  "a-003": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.transactionID) AS customer_transaction_count\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Customer Transaction Count`) AS customer_transaction_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+  },
+  "a-004": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n  ) AS revenue_per_customer\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+  },
+  "a-005": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS purchase_frequency\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+  },
+  "a-006": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.country AS `Customer Country`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  active_customers DESC",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Customer Country`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC"
+  },
+  "a-007": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.gender AS `Customer Gender`,\n  SUM(source.totalPrice) AS customer_revenue,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n  ) AS revenue_per_customer\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  customer.gender",
+   "rows": 2,
+   "v5_expected_sql": "SELECT `Customer Gender`, MEASURE(`Customer Revenue`) AS customer_revenue, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Gender`"
+  },
+  "a-008": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.country AS `Customer Country`,\n  customer.state AS `Customer State`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  active_customers DESC,\n  customer.country,\n  customer.state\nLIMIT 9",
+   "rows": 9,
+   "v5_expected_sql": "SELECT `Customer Country`, `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Customer Country`, `Customer State` LIMIT 9"
+  },
+  "a-009": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  source.franchiseID AS `Franchise ID`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  active_customers DESC,\n  source.franchiseID\nLIMIT 10",
+   "rows": 10,
+   "v5_expected_sql": "SELECT `Franchise ID`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Franchise ID` LIMIT 10"
+  },
+  "a-010": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  CAST(source.dateTime AS DATE) AS `Transaction Date`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  CAST(source.dateTime AS DATE)",
+   "rows": 17,
+   "v5_expected_sql": "SELECT `Transaction Date`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Date`"
+  },
+  "a-011": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  DATE_TRUNC('WEEK', source.dateTime) AS `Transaction Week`,\n  SUM(source.totalPrice) AS customer_revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_TRUNC('WEEK', source.dateTime)",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Transaction Week`, MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Week`"
+  },
+  "a-012": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  DATE_TRUNC('MONTH', source.dateTime) AS `Transaction Month`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_TRUNC('MONTH', source.dateTime)",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Month`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Month`"
+  },
+  "a-013": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  DATE_FORMAT(source.dateTime, 'yyyy-MM') AS `Transaction Month Label`,\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS purchase_frequency\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_FORMAT(source.dateTime, 'yyyy-MM')",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Month Label`, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Month Label`"
+  },
+  "a-014": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  DATE_TRUNC('QUARTER', source.dateTime) AS `Transaction Quarter`,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n  ) AS revenue_per_customer\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_TRUNC('QUARTER', source.dateTime)",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Quarter`, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Transaction Quarter`"
+  },
+  "a-015": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  CONCAT(\n    CAST(YEAR(source.dateTime) AS STRING),\n    '-Q',\n    CAST(QUARTER(source.dateTime) AS STRING)\n  ) = '2024-Q2'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Transaction Quarter Label` = '2024-Q2'"
+  },
+  "a-016": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.customerID) AS active_customers,\n  SUM(source.totalPrice) AS customer_revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nWHERE\n  customer.country = 'Japan'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Active Customers`) AS active_customers, MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'Japan'"
+  },
+  "a-017": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS purchase_frequency\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nWHERE\n  customer.country = 'Australia' AND customer.gender = 'female'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'Australia' AND `Customer Gender` = 'female'"
+  },
+  "a-018": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.transactionID) AS customer_transaction_count\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  CAST(source.dateTime AS DATE) BETWEEN CAST('2024-05-01' AS DATE) AND CAST('2024-05-07' AS DATE)",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Customer Transaction Count`) AS customer_transaction_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Transaction Date` BETWEEN DATE'2024-05-01' AND DATE'2024-05-07'"
+  },
+  "a-019": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.country AS `Customer Country`,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n  ) AS revenue_per_customer\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  revenue_per_customer DESC",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Customer Country`, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY revenue_per_customer DESC"
+  },
+  "a-020": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.country AS `Customer Country`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  customer.country",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Customer Country`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Country`"
+  },
+  "a-021": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  source.franchiseID AS `Franchise ID`,\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS purchase_frequency\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  purchase_frequency DESC,\n  source.franchiseID\nLIMIT 5",
+   "rows": 5,
+   "v5_expected_sql": "SELECT `Franchise ID`, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY purchase_frequency DESC, `Franchise ID` LIMIT 5"
+  },
+  "a-022": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.state AS `Customer State`,\n  COUNT(DISTINCT source.transactionID) AS customer_transaction_count,\n  SUM(source.totalPrice) AS customer_revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nWHERE\n  customer.country = 'USA'\nGROUP BY ALL\nORDER BY\n  customer_revenue DESC",
+   "rows": 49,
+   "v5_expected_sql": "SELECT `Customer State`, MEASURE(`Customer Transaction Count`) AS customer_transaction_count, MEASURE(`Customer Revenue`) AS customer_revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' GROUP BY ALL ORDER BY customer_revenue DESC"
+  },
+  "a-023": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  COALESCE(COUNT(DISTINCT source.customerID), 0) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  CAST(source.dateTime AS DATE) = CAST('2024-05-31' AS DATE)",
+   "rows": 1,
+   "v5_expected_sql": "SELECT COALESCE(MEASURE(`Active Customers`), 0) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Transaction Date` = DATE'2024-05-31'"
+  },
+  "a-024": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.country AS `Customer Country`,\n  customer.state AS `Customer State`,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n  ) AS revenue_per_customer,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nHAVING\n  COUNT(DISTINCT source.customerID) >= 5\nORDER BY\n  revenue_per_customer ASC\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Customer Country`, `Customer State`, MEASURE(`Revenue per Customer`) AS revenue_per_customer, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) >= 5 ORDER BY revenue_per_customer ASC LIMIT 1"
+  },
+  "a-025": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  customer.country AS `Customer Country`,\n  customer.gender AS `Customer Gender`,\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS purchase_frequency\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  customer.country,\n  customer.gender",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Customer Country`, `Customer Gender`, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Country`, `Customer Gender`"
+  },
+  "a-026": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  CAST(source.dateTime AS DATE) AS `Transaction Date`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  active_customers DESC,\n  CAST(source.dateTime AS DATE)\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Date`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Transaction Date` LIMIT 1"
+  },
+  "a-027": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  franchise.country AS `Franchise Country`,\n  franchise.size AS `Franchise Size`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  franchise.country,\n  franchise.size",
+   "rows": 19,
+   "v5_expected_sql": "SELECT `Franchise Country`, `Franchise Size`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Franchise Country`, `Franchise Size`"
+  },
+  "a-028": {
+   "file": "group_a.yml",
+   "expected_sql": "SELECT\n  franchise.name AS `Franchise Name`,\n  franchise.city AS `Franchise City`,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nHAVING\n  COUNT(DISTINCT source.customerID) > 72\nORDER BY\n  active_customers DESC,\n  franchise.name",
+   "rows": 4,
+   "v5_expected_sql": "SELECT `Franchise Name`, `Franchise City`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) > 72 ORDER BY active_customers DESC, `Franchise Name`"
+  },
+  "b-001": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-002": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.transactionID) AS transaction_count\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Transaction Count`) AS transaction_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-003": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  SUM(source.quantity) AS units_sold\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Units Sold`) AS units_sold\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-004": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.franchiseID) AS store_count\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Store Count`) AS store_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-005": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n  ) AS average_transaction_value\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Average Transaction Value`) AS average_transaction_value\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-006": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    SUM(source.quantity) / COUNT(DISTINCT source.transactionID)\n  ) AS units_per_transaction\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Units per Transaction`) AS units_per_transaction\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-007": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    SUM(source.totalPrice) / SUM(source.quantity)\n  ) AS average_unit_price\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Average Unit Price`) AS average_unit_price\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-008": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)\n  ) AS sales_per_store\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Sales per Store`) AS sales_per_store\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-009": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.product AS `Product`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  gross_sales_revenue DESC",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY gross_sales_revenue DESC"
+  },
+  "b-010": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.product AS `Product`,\n  SUM(source.quantity) AS units_sold\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  units_sold DESC",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product`, MEASURE(`Units Sold`) AS units_sold\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY units_sold DESC"
+  },
+  "b-011": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.paymentMethod AS `Payment Method`,\n  COUNT(DISTINCT source.transactionID) AS transaction_count\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  transaction_count DESC",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Payment Method`, MEASURE(`Transaction Count`) AS transaction_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY transaction_count DESC"
+  },
+  "b-012": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.paymentMethod AS `Payment Method`,\n  (\n    COUNT(DISTINCT source.transactionID) / SUM(COUNT(DISTINCT source.transactionID)) OVER ()\n  ) AS payment_method_mix_transactions,\n  COUNT(DISTINCT source.transactionID) AS transaction_count,\n  SUM(COUNT(DISTINCT source.transactionID)) OVER () AS transaction_count_all_payment_methods\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  source.paymentMethod",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Payment Method`, MEASURE(`Payment Method Mix (Transactions)`) AS payment_method_mix_transactions, MEASURE(`Transaction Count`) AS transaction_count, MEASURE(`Transaction Count All Payment Methods`) AS transaction_count_all_payment_methods\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Payment Method`"
+  },
+  "b-013": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.paymentMethod AS `Payment Method`,\n  (\n    SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()\n  ) AS payment_method_mix_value,\n  SUM(source.totalPrice) AS gross_sales_revenue,\n  SUM(SUM(source.totalPrice)) OVER () AS gross_sales_revenue_all_payment_methods\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  source.paymentMethod",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Payment Method`, MEASURE(`Payment Method Mix (Value)`) AS payment_method_mix_value, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue, MEASURE(`Gross Sales Revenue All Payment Methods`) AS gross_sales_revenue_all_payment_methods\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Payment Method`"
+  },
+  "b-014": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.product AS `Product`,\n  (\n    SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()\n  ) AS product_sales_mix_revenue,\n  SUM(source.totalPrice) AS gross_sales_revenue,\n  SUM(SUM(source.totalPrice)) OVER () AS gross_sales_revenue_all_products\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  product_sales_mix_revenue DESC",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product`, MEASURE(`Product Sales Mix (Revenue)`) AS product_sales_mix_revenue, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue, MEASURE(`Gross Sales Revenue All Products`) AS gross_sales_revenue_all_products\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY product_sales_mix_revenue DESC"
+  },
+  "b-015": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.product AS `Product`,\n  (\n    SUM(source.quantity) / SUM(SUM(source.quantity)) OVER ()\n  ) AS product_sales_mix_units,\n  SUM(source.quantity) AS units_sold,\n  SUM(SUM(source.quantity)) OVER () AS units_sold_all_products\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  product_sales_mix_units DESC",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product`, MEASURE(`Product Sales Mix (Units)`) AS product_sales_mix_units, MEASURE(`Units Sold`) AS units_sold, MEASURE(`Units Sold All Products`) AS units_sold_all_products\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY product_sales_mix_units DESC"
+  },
+  "b-016": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  CAST(source.dateTime AS DATE) AS `Transaction Date`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  CAST(source.dateTime AS DATE)",
+   "rows": 17,
+   "v5_expected_sql": "SELECT `Transaction Date`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Transaction Date`"
+  },
+  "b-017": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  DATE_TRUNC('WEEK', source.dateTime) AS `Transaction Week`,\n  COUNT(DISTINCT source.transactionID) AS transaction_count\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_TRUNC('WEEK', source.dateTime)",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Transaction Week`, MEASURE(`Transaction Count`) AS transaction_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Transaction Week`"
+  },
+  "b-018": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  DATE_TRUNC('MONTH', source.dateTime) AS `Transaction Month`,\n  SUM(source.quantity) AS units_sold\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_TRUNC('MONTH', source.dateTime)",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Month`, MEASURE(`Units Sold`) AS units_sold\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Transaction Month`"
+  },
+  "b-019": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  DATE_FORMAT(source.dateTime, 'yyyy-MM') AS `Transaction Month Label`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_FORMAT(source.dateTime, 'yyyy-MM')",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Month Label`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Transaction Month Label`"
+  },
+  "b-020": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  DATE_TRUNC('QUARTER', source.dateTime) AS `Transaction Quarter`,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n  ) AS average_transaction_value\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  DATE_TRUNC('QUARTER', source.dateTime)",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Quarter`, MEASURE(`Average Transaction Value`) AS average_transaction_value\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Transaction Quarter`"
+  },
+  "b-021": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  CONCAT(\n    CAST(YEAR(source.dateTime) AS STRING),\n    '-Q',\n    CAST(QUARTER(source.dateTime) AS STRING)\n  ) AS `Transaction Quarter Label`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  CONCAT(\n    CAST(YEAR(source.dateTime) AS STRING),\n    '-Q',\n    CAST(QUARTER(source.dateTime) AS STRING)\n  )",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Quarter Label`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Transaction Quarter Label`"
+  },
+  "b-022": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  YEAR(source.dateTime) AS `Transaction Year`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  YEAR(source.dateTime)",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Year`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Transaction Year`"
+  },
+  "b-023": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.franchiseID AS `Franchise ID`,\n  franchise.name AS `Franchise Name`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  gross_sales_revenue DESC\nLIMIT 10",
+   "rows": 10,
+   "v5_expected_sql": "SELECT `Franchise ID`, `Franchise Name`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY gross_sales_revenue DESC LIMIT 10"
+  },
+  "b-024": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  franchise.city AS `Franchise City`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  gross_sales_revenue DESC",
+   "rows": 47,
+   "v5_expected_sql": "SELECT `Franchise City`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY gross_sales_revenue DESC"
+  },
+  "b-025": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  franchise.country AS `Franchise Country`,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)\n  ) AS sales_per_store,\n  COUNT(DISTINCT source.franchiseID) AS store_count\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  sales_per_store DESC",
+   "rows": 9,
+   "v5_expected_sql": "SELECT `Franchise Country`, MEASURE(`Sales per Store`) AS sales_per_store, MEASURE(`Store Count`) AS store_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY sales_per_store DESC"
+  },
+  "b-026": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  franchise.size AS `Franchise Size`,\n  (\n    SUM(source.quantity) / COUNT(DISTINCT source.transactionID)\n  ) AS units_per_transaction\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  franchise.size",
+   "rows": 5,
+   "v5_expected_sql": "SELECT `Franchise Size`, MEASURE(`Units per Transaction`) AS units_per_transaction\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Franchise Size`"
+  },
+  "b-027": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  source.paymentMethod = 'visa'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nWHERE `Payment Method` = 'visa'"
+  },
+  "b-028": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  SUM(source.quantity) AS units_sold\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  source.product = 'Golden Gate Ginger'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Units Sold`) AS units_sold\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nWHERE `Product` = 'Golden Gate Ginger'"
+  },
+  "b-029": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nWHERE\n  franchise.country = 'US'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nWHERE `Franchise Country` = 'US'"
+  },
+  "b-030": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.transactionID) AS transaction_count\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nWHERE\n  franchise.size = 'XL'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Transaction Count`) AS transaction_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nWHERE `Franchise Size` = 'XL'"
+  },
+  "b-031": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.transactionID AS `Transaction ID`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  gross_sales_revenue DESC,\n  source.transactionID\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction ID`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY gross_sales_revenue DESC, `Transaction ID` LIMIT 1"
+  },
+  "b-032": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  franchise.name AS `Franchise Name`,\n  source.franchiseID AS `Franchise ID`,\n  SUM(source.totalPrice) AS gross_sales_revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nWHERE\n  franchise.name IN (\n    SELECT\n      `Franchise Name`\n    FROM (\n      SELECT\n        franchise.name AS `Franchise Name`,\n        COUNT(DISTINCT source.franchiseID) AS n\n      FROM samples.bakehouse.sales_transactions AS source\n      LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n        ON source.franchiseID = franchise.franchiseID\n      GROUP BY ALL\n    )\n    WHERE\n      n > 1\n  )\nGROUP BY ALL\nORDER BY\n  franchise.name,\n  source.franchiseID",
+   "rows": 4,
+   "v5_expected_sql": "SELECT `Franchise Name`, `Franchise ID`, MEASURE(`Gross Sales Revenue`) AS gross_sales_revenue\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nWHERE `Franchise Name` IN (SELECT `Franchise Name` FROM (SELECT `Franchise Name`, MEASURE(`Store Count`) AS n FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) WHERE n > 1)\nGROUP BY ALL ORDER BY `Franchise Name`, `Franchise ID`"
+  },
+  "b-033": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.product AS `Product`,\n  (\n    SUM(source.totalPrice) / SUM(source.quantity)\n  ) AS average_unit_price\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  source.product",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product`, MEASURE(`Average Unit Price`) AS average_unit_price\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Product`"
+  },
+  "b-034": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  franchise.country AS `Franchise Country`,\n  source.paymentMethod AS `Payment Method`,\n  (\n    COUNT(DISTINCT source.transactionID) / SUM(COUNT(DISTINCT source.transactionID)) OVER (PARTITION BY (\n      franchise.country\n    ))\n  ) AS payment_method_mix_transactions\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  franchise.country,\n  source.paymentMethod",
+   "rows": 27,
+   "v5_expected_sql": "SELECT `Franchise Country`, `Payment Method`, MEASURE(`Payment Method Mix (Transactions)`) AS payment_method_mix_transactions\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\nGROUP BY ALL ORDER BY `Franchise Country`, `Payment Method`"
+  },
+  "b-035": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.franchiseID) AS franchise_count\nFROM samples.bakehouse.sales_franchises AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Franchise Count`) AS franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "b-036": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT supplier.supplierID) AS supplier_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplier Count`) AS supplier_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "b-037": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n      NOT supplier.supplierID IS NULL)\n  ) AS supplied_franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "b-038": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  TRY_DIVIDE(\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ),\n    (\n      COUNT(DISTINCT supplier.supplierID)\n    )\n  ) AS supplier_coverage\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplier Coverage`) AS supplier_coverage\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "b-039": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n      supplier.approved = 'Y')\n  ) AS approved_supplier_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Approved Supplier Count`) AS approved_supplier_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "b-040": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  TRY_DIVIDE(\n    (\n      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n        supplier.approved = 'Y')\n    ),\n    (\n      COUNT(DISTINCT supplier.supplierID)\n    )\n  ) AS approved_supplier_share\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Approved Supplier Share`) AS approved_supplier_share\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "b-041": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ) / COUNT(DISTINCT source.franchiseID)\n  ) AS supplier_record_match_rate\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplier Record Match Rate`) AS supplier_record_match_rate\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "b-042": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.country AS `Franchise Country`,\n  COUNT(DISTINCT source.franchiseID) AS franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nGROUP BY ALL\nORDER BY\n  franchise_count DESC",
+   "rows": 9,
+   "v5_expected_sql": "SELECT `Franchise Country`, MEASURE(`Franchise Count`) AS franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nGROUP BY ALL ORDER BY franchise_count DESC"
+  },
+  "b-043": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.size AS `Franchise Size`,\n  COUNT(DISTINCT source.franchiseID) AS franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nGROUP BY ALL\nORDER BY\n  source.size",
+   "rows": 5,
+   "v5_expected_sql": "SELECT `Franchise Size`, MEASURE(`Franchise Count`) AS franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nGROUP BY ALL ORDER BY `Franchise Size`"
+  },
+  "b-044": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  supplier.name AS `Supplier Name`,\n  (\n    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n      NOT supplier.supplierID IS NULL)\n  ) AS supplied_franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  NOT supplier.name IS NULL\nGROUP BY ALL\nORDER BY\n  supplied_franchise_count DESC",
+   "rows": 27,
+   "v5_expected_sql": "SELECT `Supplier Name`, MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Supplier Name` IS NOT NULL\nGROUP BY ALL ORDER BY supplied_franchise_count DESC"
+  },
+  "b-045": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  supplier.ingredient AS `Supplier Ingredient`,\n  COUNT(DISTINCT supplier.supplierID) AS supplier_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  NOT supplier.ingredient IS NULL\nGROUP BY ALL\nORDER BY\n  supplier_count DESC,\n  supplier.ingredient",
+   "rows": 27,
+   "v5_expected_sql": "SELECT `Supplier Ingredient`, MEASURE(`Supplier Count`) AS supplier_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Supplier Ingredient` IS NOT NULL\nGROUP BY ALL ORDER BY supplier_count DESC, `Supplier Ingredient`"
+  },
+  "b-046": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  supplier.continent AS `Supplier Continent`,\n  COUNT(DISTINCT supplier.supplierID) AS supplier_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  NOT supplier.continent IS NULL\nGROUP BY ALL\nORDER BY\n  supplier_count DESC",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Supplier Continent`, MEASURE(`Supplier Count`) AS supplier_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Supplier Continent` IS NOT NULL\nGROUP BY ALL ORDER BY supplier_count DESC"
+  },
+  "b-047": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  supplier.size AS `Supplier Size`,\n  TRY_DIVIDE(\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ),\n    (\n      COUNT(DISTINCT supplier.supplierID)\n    )\n  ) AS supplier_coverage\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  NOT supplier.size IS NULL\nGROUP BY ALL\nORDER BY\n  supplier.size",
+   "rows": 5,
+   "v5_expected_sql": "SELECT `Supplier Size`, MEASURE(`Supplier Coverage`) AS supplier_coverage\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Supplier Size` IS NOT NULL\nGROUP BY ALL ORDER BY `Supplier Size`"
+  },
+  "b-048": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS `Has Supplier Record`,\n  COUNT(DISTINCT source.franchiseID) AS franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nGROUP BY ALL\nORDER BY\n  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END",
+   "rows": 2,
+   "v5_expected_sql": "SELECT `Has Supplier Record`, MEASURE(`Franchise Count`) AS franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nGROUP BY ALL ORDER BY `Has Supplier Record`"
+  },
+  "b-049": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.franchiseID AS `Franchise ID`,\n  source.name AS `Franchise Name`\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'\nGROUP BY ALL\nORDER BY\n  source.franchiseID",
+   "rows": 21,
+   "v5_expected_sql": "SELECT `Franchise ID`, `Franchise Name`\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Has Supplier Record` = 'No'\nGROUP BY ALL ORDER BY `Franchise ID`"
+  },
+  "b-050": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  source.country AS `Franchise Country`,\n  (\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ) / COUNT(DISTINCT source.franchiseID)\n  ) AS supplier_record_match_rate\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nGROUP BY ALL\nORDER BY\n  supplier_record_match_rate",
+   "rows": 9,
+   "v5_expected_sql": "SELECT `Franchise Country`, MEASURE(`Supplier Record Match Rate`) AS supplier_record_match_rate\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nGROUP BY ALL ORDER BY supplier_record_match_rate"
+  },
+  "b-051": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n      NOT supplier.supplierID IS NULL)\n  ) AS supplied_franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  source.country = 'US'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Franchise Country` = 'US'"
+  },
+  "b-052": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n      NOT supplier.supplierID IS NULL)\n  ) AS supplied_franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  supplier.continent = 'Europe'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Supplier Continent` = 'Europe'"
+  },
+  "b-053": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  TRY_DIVIDE(\n    (\n      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n        supplier.approved = 'Y')\n    ),\n    (\n      COUNT(DISTINCT supplier.supplierID)\n    )\n  ) AS approved_supplier_share\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  supplier.size = 'L'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Approved Supplier Share`) AS approved_supplier_share\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Supplier Size` = 'L'"
+  },
+  "b-054": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  TRY_DIVIDE(\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ),\n    (\n      COUNT(DISTINCT supplier.supplierID)\n    )\n  ) AS supplier_coverage,\n  COUNT(DISTINCT source.franchiseID) AS franchise_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplier Coverage`) AS supplier_coverage, MEASURE(`Franchise Count`) AS franchise_count\nFROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\nWHERE `Has Supplier Record` = 'No'"
+  },
+  "b-055": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS txns_per_customer,\n  (\n    SUM(source.quantity) / COUNT(DISTINCT source.customerID)\n  ) AS units_per_customer\nFROM samples.bakehouse.sales_transactions AS source",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Transactions per Customer`) AS txns_per_customer, MEASURE(`Units per Customer`) AS units_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+  },
+  "b-056": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  supplier.ingredient AS `Supplier Ingredient`,\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON franchise.supplierID = supplier.supplierID\nWHERE\n  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'Yes'\nGROUP BY ALL\nORDER BY\n  revenue DESC\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Supplier Ingredient`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY revenue DESC LIMIT 1"
+  },
+  "b-057": {
+   "file": "group_b.yml",
+   "expected_sql": "SELECT\n  supplier.continent AS `Supplier Continent`,\n  supplier.size AS `Supplier Size`,\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON franchise.supplierID = supplier.supplierID\nWHERE\n  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'Yes'\nGROUP BY ALL\nORDER BY\n  supplier.continent,\n  supplier.size",
+   "rows": 16,
+   "v5_expected_sql": "SELECT `Supplier Continent`, `Supplier Size`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY `Supplier Continent`, `Supplier Size`"
+  },
+  "x-001": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.has_supplier,\n  SUM(s.revenue) AS gross_sales_revenue\nFROM s\nJOIN c\n  ON s.fid = c.fid\nGROUP BY\n  c.has_supplier\nORDER BY\n  c.has_supplier",
+   "rows": 2,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.has_supplier, SUM(s.revenue) AS gross_sales_revenue FROM s JOIN c ON s.fid = c.fid GROUP BY c.has_supplier ORDER BY c.has_supplier"
+  },
+  "x-002": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.ingredient AS ingredient,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.ingredient,\n  SUM(s.transactions) AS transaction_count\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  NOT c.ingredient IS NULL\nGROUP BY\n  c.ingredient\nORDER BY\n  transaction_count DESC,\n  c.ingredient",
+   "rows": 27,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Ingredient` AS ingredient, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.ingredient, SUM(s.transactions) AS transaction_count FROM s JOIN c ON s.fid = c.fid WHERE c.ingredient IS NOT NULL GROUP BY c.ingredient ORDER BY transaction_count DESC, c.ingredient"
+  },
+  "x-003": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.name AS supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.supplier,\n  SUM(s.revenue) AS gross_sales_revenue\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  NOT c.supplier IS NULL\nGROUP BY\n  c.supplier\nORDER BY\n  gross_sales_revenue DESC,\n  c.supplier\nLIMIT 5",
+   "rows": 5,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Name` AS supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.supplier, SUM(s.revenue) AS gross_sales_revenue FROM s JOIN c ON s.fid = c.fid WHERE c.supplier IS NOT NULL GROUP BY c.supplier ORDER BY gross_sales_revenue DESC, c.supplier LIMIT 5"
+  },
+  "x-004": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.continent AS continent,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.continent,\n  SUM(s.units) AS units_sold\nFROM s\nJOIN c\n  ON s.fid = c.fid\nGROUP BY\n  c.continent\nORDER BY\n  units_sold DESC",
+   "rows": 7,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Continent` AS continent, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.continent, SUM(s.units) AS units_sold FROM s JOIN c ON s.fid = c.fid GROUP BY c.continent ORDER BY units_sold DESC"
+  },
+  "x-005": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.size AS supplier_size,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.supplier_size,\n  SUM(s.revenue) / SUM(s.transactions) AS average_transaction_value\nFROM s\nJOIN c\n  ON s.fid = c.fid\nGROUP BY\n  c.supplier_size\nORDER BY\n  c.supplier_size",
+   "rows": 6,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Size` AS supplier_size, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.supplier_size, SUM(s.revenue) / SUM(s.transactions) AS average_transaction_value FROM s JOIN c ON s.fid = c.fid GROUP BY c.supplier_size ORDER BY c.supplier_size"
+  },
+  "x-006": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.name AS store,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  s.fid,\n  s.store,\n  s.revenue,\n  c.active_customers\nFROM s\nJOIN c\n  ON s.fid = c.fid\nORDER BY\n  s.revenue DESC,\n  s.fid\nLIMIT 10",
+   "rows": 10,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Franchise Name` AS store, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL) SELECT s.fid, s.store, s.revenue, c.active_customers FROM s JOIN c ON s.fid = c.fid ORDER BY s.revenue DESC, s.fid LIMIT 10"
+  },
+  "x-007": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    (\n      SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n    ) AS revenue_per_customer\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.name AS store\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  c.fid,\n  s.store,\n  c.revenue_per_customer\nFROM c\nJOIN s\n  ON c.fid = s.fid\nORDER BY\n  c.revenue_per_customer DESC,\n  c.fid\nLIMIT 5",
+   "rows": 5,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, `Franchise Name` AS store FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT c.fid, s.store, c.revenue_per_customer FROM c JOIN s ON c.fid = s.fid ORDER BY c.revenue_per_customer DESC, c.fid LIMIT 5"
+  },
+  "x-008": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.name AS store,\n    franchise.city AS city\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  c.fid,\n  s.store,\n  s.city,\n  c.active_customers\nFROM c\nJOIN s\n  ON c.fid = s.fid\nORDER BY\n  c.active_customers DESC,\n  c.fid\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, `Franchise Name` AS store, `Franchise City` AS city FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT c.fid, s.store, s.city, c.active_customers FROM c JOIN s ON c.fid = s.fid ORDER BY c.active_customers DESC, c.fid LIMIT 1"
+  },
+  "x-009": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    CAST(source.dateTime AS DATE) AS day,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    CAST(source.dateTime AS DATE) AS day,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  s.day,\n  s.revenue,\n  c.active_customers\nFROM s\nJOIN c\n  ON s.day = c.day\nORDER BY\n  s.day",
+   "rows": 17,
+   "v5_expected_sql": "WITH s AS (SELECT `Transaction Date` AS day, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Transaction Date` AS day, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL) SELECT s.day, s.revenue, c.active_customers FROM s JOIN c ON s.day = c.day ORDER BY s.day"
+  },
+  "x-010": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  s.wk,\n  s.units,\n  c.active_customers\nFROM s\nJOIN c\n  ON s.wk = c.wk\nORDER BY\n  s.wk",
+   "rows": 3,
+   "v5_expected_sql": "WITH s AS (SELECT `Transaction Week` AS wk, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Transaction Week` AS wk, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL) SELECT s.wk, s.units, c.active_customers FROM s JOIN c ON s.wk = c.wk ORDER BY s.wk"
+  },
+  "x-011": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  s.wk,\n  s.units / c.active_customers AS units_per_active_customer\nFROM s\nJOIN c\n  ON s.wk = c.wk\nORDER BY\n  s.wk",
+   "rows": 3,
+   "v5_expected_sql": "WITH s AS (SELECT `Transaction Week` AS wk, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Transaction Week` AS wk, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL) SELECT s.wk, s.units / c.active_customers AS units_per_active_customer FROM s JOIN c ON s.wk = c.wk ORDER BY s.wk"
+  },
+  "x-012": {
+   "file": "cross_view.yml",
+   "expected_sql": "SELECT\n  s.revenue,\n  s.transactions,\n  c.active_customers\nFROM (\n  SELECT\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions\n  FROM samples.bakehouse.sales_transactions AS source\n) AS s\nCROSS JOIN (\n  SELECT\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n) AS c",
+   "rows": 1,
+   "v5_expected_sql": "SELECT s.revenue, s.transactions, c.active_customers FROM (SELECT MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales) s CROSS JOIN (SELECT MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity) c"
+  },
+  "x-013": {
+   "file": "cross_view.yml",
+   "expected_sql": "SELECT\n  s.average_transaction_value,\n  c.purchase_frequency\nFROM (\n  SELECT\n    (\n      SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n    ) AS average_transaction_value\n  FROM samples.bakehouse.sales_transactions AS source\n) AS s\nCROSS JOIN (\n  SELECT\n    (\n      COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n    ) AS purchase_frequency\n  FROM samples.bakehouse.sales_transactions AS source\n) AS c",
+   "rows": 1,
+   "v5_expected_sql": "SELECT s.average_transaction_value, c.purchase_frequency FROM (SELECT MEASURE(`Average Transaction Value`) AS average_transaction_value FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales) s CROSS JOIN (SELECT MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity) c"
+  },
+  "x-014": {
+   "file": "cross_view.yml",
+   "expected_sql": "SELECT\n  f.franchise_count,\n  s.store_count\nFROM (\n  SELECT\n    COUNT(DISTINCT source.franchiseID) AS franchise_count\n  FROM samples.bakehouse.sales_franchises AS source\n) AS f\nCROSS JOIN (\n  SELECT\n    COUNT(DISTINCT source.franchiseID) AS store_count\n  FROM samples.bakehouse.sales_transactions AS source\n) AS s",
+   "rows": 1,
+   "v5_expected_sql": "SELECT f.franchise_count, s.store_count FROM (SELECT MEASURE(`Franchise Count`) AS franchise_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage) f CROSS JOIN (SELECT MEASURE(`Store Count`) AS store_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales) s"
+  },
+  "x-015": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH f AS (\n  SELECT\n    source.country AS country,\n    COUNT(DISTINCT source.franchiseID) AS franchise_count\n  FROM samples.bakehouse.sales_franchises AS source\n  GROUP BY ALL\n), s AS (\n  SELECT\n    franchise.country AS country,\n    COUNT(DISTINCT source.franchiseID) AS selling_stores,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  f.country,\n  f.franchise_count,\n  s.selling_stores,\n  s.revenue\nFROM f\nLEFT JOIN s\n  ON f.country = s.country\nORDER BY\n  f.country",
+   "rows": 9,
+   "v5_expected_sql": "WITH f AS (SELECT `Franchise Country` AS country, MEASURE(`Franchise Count`) AS franchise_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), s AS (SELECT `Franchise Country` AS country, MEASURE(`Store Count`) AS selling_stores, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT f.country, f.franchise_count, s.selling_stores, s.revenue FROM f LEFT JOIN s ON f.country = s.country ORDER BY f.country"
+  },
+  "x-016": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH f AS (\n  SELECT\n    source.country AS country,\n    (\n      (\n        COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n          NOT supplier.supplierID IS NULL)\n      ) / COUNT(DISTINCT source.franchiseID)\n    ) AS match_rate\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    franchise.country AS country,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  f.country,\n  s.revenue,\n  f.match_rate\nFROM f\nJOIN s\n  ON f.country = s.country\nORDER BY\n  s.revenue DESC,\n  f.country",
+   "rows": 9,
+   "v5_expected_sql": "WITH f AS (SELECT `Franchise Country` AS country, MEASURE(`Supplier Record Match Rate`) AS match_rate FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), s AS (SELECT `Franchise Country` AS country, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT f.country, s.revenue, f.match_rate FROM f JOIN s ON f.country = s.country ORDER BY s.revenue DESC, f.country"
+  },
+  "x-017": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH f AS (\n  SELECT\n    source.country AS country,\n    COUNT(DISTINCT supplier.supplierID) AS suppliers\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    franchise.country AS country,\n    (\n      SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)\n    ) AS sales_per_store\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  f.country,\n  s.sales_per_store,\n  f.suppliers\nFROM f\nJOIN s\n  ON f.country = s.country\nORDER BY\n  f.country",
+   "rows": 9,
+   "v5_expected_sql": "WITH f AS (SELECT `Franchise Country` AS country, MEASURE(`Supplier Count`) AS suppliers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), s AS (SELECT `Franchise Country` AS country, MEASURE(`Sales per Store`) AS sales_per_store FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT f.country, s.sales_per_store, f.suppliers FROM f JOIN s ON f.country = s.country ORDER BY f.country"
+  },
+  "x-018": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    franchise.country AS country,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n  ORDER BY\n    revenue DESC\n  LIMIT 1\n)\nSELECT\n  source.country AS country,\n  TRY_DIVIDE(\n    (\n      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n        supplier.approved = 'Y')\n    ),\n    (\n      COUNT(DISTINCT supplier.supplierID)\n    )\n  ) AS approved_supplier_share\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  source.country IN (\n    SELECT\n      country\n    FROM s\n  )\nGROUP BY ALL",
+   "rows": 1,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise Country` AS country, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC LIMIT 1) SELECT c.`Franchise Country` AS country, MEASURE(c.`Approved Supplier Share`) AS approved_supplier_share FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage c WHERE c.`Franchise Country` IN (SELECT country FROM s) GROUP BY ALL"
+  },
+  "x-019": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.name AS store,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  WHERE\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  c.fid,\n  c.store,\n  s.revenue\nFROM c\nJOIN s\n  ON c.fid = s.fid\nORDER BY\n  s.revenue DESC,\n  c.fid",
+   "rows": 21,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, `Franchise Name` AS store, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Has Supplier Record` = 'No' GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT c.fid, c.store, s.revenue FROM c JOIN s ON c.fid = s.fid ORDER BY s.revenue DESC, c.fid"
+  },
+  "x-020": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.product AS product,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.ingredient AS ingredient,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.ingredient,\n  s.product,\n  SUM(s.revenue) AS gross_sales_revenue\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  NOT c.ingredient IS NULL\nGROUP BY\n  c.ingredient,\n  s.product\nORDER BY\n  c.ingredient,\n  s.product",
+   "rows": 162,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Product` AS product, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Ingredient` AS ingredient, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.ingredient, s.product, SUM(s.revenue) AS gross_sales_revenue FROM s JOIN c ON s.fid = c.fid WHERE c.ingredient IS NOT NULL GROUP BY c.ingredient, s.product ORDER BY c.ingredient, s.product"
+  },
+  "x-021": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.paymentMethod AS pm,\n    COUNT(DISTINCT source.transactionID) AS tx\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), g AS (\n  SELECT\n    c.has_supplier,\n    s.pm,\n    SUM(s.tx) AS tx\n  FROM s\n  JOIN c\n    ON s.fid = c.fid\n  GROUP BY\n    c.has_supplier,\n    s.pm\n)\nSELECT\n  has_supplier,\n  pm AS payment_method,\n  tx / SUM(tx) OVER (PARTITION BY has_supplier) AS payment_method_mix\nFROM g\nORDER BY\n  has_supplier,\n  pm",
+   "rows": 6,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Payment Method` AS pm, MEASURE(`Transaction Count`) AS tx FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), g AS (SELECT c.has_supplier, s.pm, SUM(s.tx) AS tx FROM s JOIN c ON s.fid = c.fid GROUP BY c.has_supplier, s.pm) SELECT has_supplier, pm AS payment_method, tx / SUM(tx) OVER (PARTITION BY has_supplier) AS payment_method_mix FROM g ORDER BY has_supplier, pm"
+  },
+  "x-022": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    customer.country AS customer_country,\n    SUM(source.totalPrice) AS spend\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_customers AS customer\n    ON source.customerID = customer.customerID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.country AS store_country\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  c.customer_country,\n  s.store_country,\n  SUM(c.spend) AS customer_revenue\nFROM c\nJOIN s\n  ON c.fid = s.fid\nGROUP BY\n  c.customer_country,\n  s.store_country\nORDER BY\n  c.customer_country,\n  s.store_country",
+   "rows": 27,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, `Customer Country` AS customer_country, MEASURE(`Customer Revenue`) AS spend FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, `Franchise Country` AS store_country FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT c.customer_country, s.store_country, SUM(c.spend) AS customer_revenue FROM c JOIN s ON c.fid = s.fid GROUP BY c.customer_country, s.store_country ORDER BY c.customer_country, s.store_country"
+  },
+  "x-023": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    customer.gender AS gender,\n    COUNT(DISTINCT source.transactionID) AS tx\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_customers AS customer\n    ON source.customerID = customer.customerID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.size AS store_size\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  s.store_size,\n  c.gender,\n  SUM(c.tx) AS customer_transactions\nFROM c\nJOIN s\n  ON c.fid = s.fid\nGROUP BY\n  s.store_size,\n  c.gender\nORDER BY\n  s.store_size,\n  c.gender",
+   "rows": 10,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, `Customer Gender` AS gender, MEASURE(`Customer Transaction Count`) AS tx FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, `Franchise Size` AS store_size FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT s.store_size, c.gender, SUM(c.tx) AS customer_transactions FROM c JOIN s ON c.fid = s.fid GROUP BY s.store_size, c.gender ORDER BY s.store_size, c.gender"
+  },
+  "x-024": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    customer.country AS country,\n    customer.state AS state,\n    SUM(source.totalPrice) AS spend\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_customers AS customer\n    ON source.customerID = customer.customerID\n  GROUP BY ALL\n), f AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.country,\n  c.state,\n  SUM(c.spend) AS customer_revenue\nFROM c\nJOIN f\n  ON c.fid = f.fid\nWHERE\n  f.has_supplier = 'No'\nGROUP BY\n  c.country,\n  c.state\nORDER BY\n  customer_revenue DESC,\n  c.country,\n  c.state",
+   "rows": 131,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, `Customer Country` AS country, `Customer State` AS state, MEASURE(`Customer Revenue`) AS spend FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.country, c.state, SUM(c.spend) AS customer_revenue FROM c JOIN f ON c.fid = f.fid WHERE f.has_supplier = 'No' GROUP BY c.country, c.state ORDER BY customer_revenue DESC, c.country, c.state"
+  },
+  "x-025": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH f AS (\n  SELECT\n    source.country AS country,\n    TRY_DIVIDE(\n      (\n        COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n          NOT supplier.supplierID IS NULL)\n      ),\n      (\n        COUNT(DISTINCT supplier.supplierID)\n      )\n    ) AS franchises_per_supplier\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    franchise.country AS country,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  f.country,\n  f.franchises_per_supplier,\n  s.revenue\nFROM f\nJOIN s\n  ON f.country = s.country\nORDER BY\n  f.country",
+   "rows": 9,
+   "v5_expected_sql": "WITH f AS (SELECT `Franchise Country` AS country, MEASURE(`Supplier Coverage`) AS franchises_per_supplier FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), s AS (SELECT `Franchise Country` AS country, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT f.country, f.franchises_per_supplier, s.revenue FROM f JOIN s ON f.country = s.country ORDER BY f.country"
+  },
+  "x-026": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH f AS (\n  SELECT\n    supplier.continent AS continent,\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ) AS supplied\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  WHERE\n    NOT supplier.continent IS NULL\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.continent AS continent,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), x AS (\n  SELECT\n    c.continent,\n    SUM(s.revenue) / COUNT(DISTINCT s.fid) AS sales_per_store\n  FROM s\n  JOIN c\n    ON s.fid = c.fid\n  WHERE\n    NOT c.continent IS NULL\n  GROUP BY\n    c.continent\n)\nSELECT\n  f.continent,\n  f.supplied,\n  x.sales_per_store\nFROM f\nJOIN x\n  ON f.continent = x.continent\nORDER BY\n  f.continent",
+   "rows": 6,
+   "v5_expected_sql": "WITH f AS (SELECT `Supplier Continent` AS continent, MEASURE(`Supplied Franchise Count`) AS supplied FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Supplier Continent` IS NOT NULL GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Continent` AS continent, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), x AS (SELECT c.continent, SUM(s.revenue) / COUNT(DISTINCT s.fid) AS sales_per_store FROM s JOIN c ON s.fid = c.fid WHERE c.continent IS NOT NULL GROUP BY c.continent) SELECT f.continent, f.supplied, x.sales_per_store FROM f JOIN x ON f.continent = x.continent ORDER BY f.continent"
+  },
+  "x-027": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  SUM(s.revenue) / SUM(s.units) AS average_unit_price\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  c.has_supplier = 'No'",
+   "rows": 1,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT SUM(s.revenue) / SUM(s.units) AS average_unit_price FROM s JOIN c ON s.fid = c.fid WHERE c.has_supplier = 'No'"
+  },
+  "x-028": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  s.wk,\n  SUM(s.revenue) AS gross_sales_revenue\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  c.has_supplier = 'Yes'\nGROUP BY\n  s.wk\nORDER BY\n  s.wk",
+   "rows": 3,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Transaction Week` AS wk, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT s.wk, SUM(s.revenue) AS gross_sales_revenue FROM s JOIN c ON s.fid = c.fid WHERE c.has_supplier = 'Yes' GROUP BY s.wk ORDER BY s.wk"
+  },
+  "x-029": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    CAST(source.dateTime AS DATE) AS day,\n    COUNT(DISTINCT source.transactionID) AS tx\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  s.day,\n  SUM(s.tx) AS transaction_count\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  c.has_supplier = 'No'\nGROUP BY\n  s.day\nORDER BY\n  s.day",
+   "rows": 17,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Transaction Date` AS day, MEASURE(`Transaction Count`) AS tx FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT s.day, SUM(s.tx) AS transaction_count FROM s JOIN c ON s.fid = c.fid WHERE c.has_supplier = 'No' GROUP BY s.day ORDER BY s.day"
+  },
+  "x-030": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n  ORDER BY\n    revenue DESC,\n    fid\n  LIMIT 3\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.name AS supplier,\n    supplier.ingredient AS ingredient,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  s.fid,\n  s.revenue,\n  c.supplier,\n  c.ingredient\nFROM s\nJOIN c\n  ON s.fid = c.fid\nORDER BY\n  s.revenue DESC,\n  s.fid",
+   "rows": 3,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, fid LIMIT 3), c AS (SELECT `Franchise ID` AS fid, `Supplier Name` AS supplier, `Supplier Ingredient` AS ingredient, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT s.fid, s.revenue, c.supplier, c.ingredient FROM s JOIN c ON s.fid = c.fid ORDER BY s.revenue DESC, s.fid"
+  },
+  "x-031": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.product AS product,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), g AS (\n  SELECT\n    c.has_supplier,\n    s.product,\n    SUM(s.revenue) AS revenue\n  FROM s\n  JOIN c\n    ON s.fid = c.fid\n  GROUP BY\n    c.has_supplier,\n    s.product\n)\nSELECT\n  has_supplier,\n  product,\n  revenue / SUM(revenue) OVER (PARTITION BY has_supplier) AS product_sales_mix\nFROM g\nORDER BY\n  has_supplier,\n  product",
+   "rows": 12,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Product` AS product, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), g AS (SELECT c.has_supplier, s.product, SUM(s.revenue) AS revenue FROM s JOIN c ON s.fid = c.fid GROUP BY c.has_supplier, s.product) SELECT has_supplier, product, revenue / SUM(revenue) OVER (PARTITION BY has_supplier) AS product_sales_mix FROM g ORDER BY has_supplier, product"
+  },
+  "x-032": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    customer.gender AS gender,\n    SUM(source.totalPrice) AS spend\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_customers AS customer\n    ON source.customerID = customer.customerID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.country AS store_country\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  c.gender,\n  SUM(c.spend) AS customer_revenue\nFROM c\nJOIN s\n  ON c.fid = s.fid\nWHERE\n  s.store_country = 'Japan'\nGROUP BY\n  c.gender\nORDER BY\n  c.gender",
+   "rows": 2,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, `Customer Gender` AS gender, MEASURE(`Customer Revenue`) AS spend FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, `Franchise Country` AS store_country FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT c.gender, SUM(c.spend) AS customer_revenue FROM c JOIN s ON c.fid = s.fid WHERE s.store_country = 'Japan' GROUP BY c.gender ORDER BY c.gender"
+  },
+  "x-033": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    (\n      COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n    ) AS purchase_frequency\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.name AS store\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  c.fid,\n  s.store,\n  c.purchase_frequency\nFROM c\nJOIN s\n  ON c.fid = s.fid\nORDER BY\n  c.purchase_frequency DESC,\n  c.fid\nLIMIT 5",
+   "rows": 5,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), s AS (SELECT `Franchise ID` AS fid, `Franchise Name` AS store FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT c.fid, s.store, c.purchase_frequency FROM c JOIN s ON c.fid = s.fid ORDER BY c.purchase_frequency DESC, c.fid LIMIT 5"
+  },
+  "x-034": {
+   "file": "cross_view.yml",
+   "expected_sql": "SELECT\n  CONCAT(\n    CAST(YEAR(source.dateTime) AS STRING),\n    '-Q',\n    CAST(QUARTER(source.dateTime) AS STRING)\n  ) AS qtr,\n  SUM(source.totalPrice) AS revenue,\n  COUNT(DISTINCT source.customerID) AS unique_customers\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  qtr",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Transaction Quarter Label` AS qtr, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Unique Customers`) AS unique_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY qtr"
+  },
+  "x-035": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    DATE_TRUNC('QUARTER', source.dateTime) AS qtr,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    DATE_TRUNC('QUARTER', source.dateTime) AS qtr,\n    COUNT(DISTINCT source.transactionID) AS customer_transactions\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  s.qtr,\n  s.units,\n  c.customer_transactions\nFROM s\nJOIN c\n  ON s.qtr = c.qtr\nORDER BY\n  s.qtr",
+   "rows": 1,
+   "v5_expected_sql": "WITH s AS (SELECT `Transaction Quarter` AS qtr, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Transaction Quarter` AS qtr, MEASURE(`Customer Transaction Count`) AS customer_transactions FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL) SELECT s.qtr, s.units, c.customer_transactions FROM s JOIN c ON s.qtr = c.qtr ORDER BY s.qtr"
+  },
+  "x-036": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    DATE_TRUNC('MONTH', source.dateTime) AS mon,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    DATE_TRUNC('MONTH', source.dateTime) AS mon,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  s.mon,\n  s.revenue,\n  c.active_customers\nFROM s\nJOIN c\n  ON s.mon = c.mon\nORDER BY\n  s.mon",
+   "rows": 1,
+   "v5_expected_sql": "WITH s AS (SELECT `Transaction Month` AS mon, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Transaction Month` AS mon, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL) SELECT s.mon, s.revenue, c.active_customers FROM s JOIN c ON s.mon = c.mon ORDER BY s.mon"
+  },
+  "x-037": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    DATE_FORMAT(source.dateTime, 'yyyy-MM') AS mon,\n    (\n      SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n    ) AS average_transaction_value\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    DATE_FORMAT(source.dateTime, 'yyyy-MM') AS mon,\n    (\n      SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n    ) AS revenue_per_customer\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n)\nSELECT\n  s.mon,\n  c.revenue_per_customer,\n  s.average_transaction_value\nFROM s\nJOIN c\n  ON s.mon = c.mon\nORDER BY\n  s.mon",
+   "rows": 1,
+   "v5_expected_sql": "WITH s AS (SELECT `Transaction Month Label` AS mon, MEASURE(`Average Transaction Value`) AS average_transaction_value FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Transaction Month Label` AS mon, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL) SELECT s.mon, c.revenue_per_customer, s.average_transaction_value FROM s JOIN c ON s.mon = c.mon ORDER BY s.mon"
+  },
+  "x-038": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  WHERE\n    YEAR(source.dateTime) = 2024\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.size AS store_size,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  GROUP BY ALL\n)\nSELECT\n  c.store_size,\n  SUM(s.revenue) AS gross_sales_revenue,\n  COUNT(DISTINCT c.fid) AS franchise_count\nFROM c\nLEFT JOIN s\n  ON s.fid = c.fid\nGROUP BY\n  c.store_size\nORDER BY\n  c.store_size",
+   "rows": 5,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Transaction Year` = 2024 GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Franchise Size` AS store_size, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.store_size, SUM(s.revenue) AS gross_sales_revenue, COUNT(DISTINCT c.fid) AS franchise_count FROM c LEFT JOIN s ON s.fid = c.fid GROUP BY c.store_size ORDER BY c.store_size"
+  },
+  "x-039": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.city AS city,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  s.city,\n  SUM(s.revenue) AS gross_sales_revenue\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  c.has_supplier = 'Yes'\nGROUP BY\n  s.city\nORDER BY\n  gross_sales_revenue DESC,\n  s.city\nLIMIT 10",
+   "rows": 10,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Franchise City` AS city, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT s.city, SUM(s.revenue) AS gross_sales_revenue FROM s JOIN c ON s.fid = c.fid WHERE c.has_supplier = 'Yes' GROUP BY s.city ORDER BY gross_sales_revenue DESC, s.city LIMIT 10"
+  },
+  "x-040": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    customer.country AS customer_country,\n    SUM(source.totalPrice) AS spend\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_customers AS customer\n    ON source.customerID = customer.customerID\n  GROUP BY ALL\n), f AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.continent AS continent,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  f.continent AS supplier_continent,\n  c.customer_country,\n  SUM(c.spend) AS customer_revenue\nFROM c\nJOIN f\n  ON c.fid = f.fid\nGROUP BY\n  f.continent,\n  c.customer_country\nORDER BY\n  supplier_continent,\n  c.customer_country",
+   "rows": 21,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, `Customer Country` AS customer_country, MEASURE(`Customer Revenue`) AS spend FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, `Supplier Continent` AS continent, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT f.continent AS supplier_continent, c.customer_country, SUM(c.spend) AS customer_revenue FROM c JOIN f ON c.fid = f.fid GROUP BY f.continent, c.customer_country ORDER BY supplier_continent, c.customer_country"
+  },
+  "x-041": {
+   "file": "cross_view.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT supplier.supplierID) AS supplier_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  source.franchiseID IN (\n    SELECT\n      fid\n    FROM (\n      SELECT\n        source.franchiseID AS fid,\n        SUM(source.totalPrice) AS revenue,\n        COUNT(DISTINCT source.transactionID) AS transactions,\n        SUM(source.quantity) AS units\n      FROM samples.bakehouse.sales_transactions AS source\n      GROUP BY ALL\n      ORDER BY\n        revenue DESC,\n        fid\n      LIMIT 10\n    )\n  )",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Supplier Count`) AS supplier_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Franchise ID` IN (SELECT fid FROM (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, fid LIMIT 10))"
+  },
+  "x-042": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH f AS (\n  SELECT\n    source.country AS country,\n    (\n      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n        supplier.approved = 'Y')\n    ) AS approved_suppliers\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), s AS (\n  SELECT\n    franchise.country AS country,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n)\nSELECT\n  f.country,\n  f.approved_suppliers,\n  s.revenue\nFROM f\nJOIN s\n  ON f.country = s.country\nORDER BY\n  f.country",
+   "rows": 9,
+   "v5_expected_sql": "WITH f AS (SELECT `Franchise Country` AS country, MEASURE(`Approved Supplier Count`) AS approved_suppliers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), s AS (SELECT `Franchise Country` AS country, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL) SELECT f.country, f.approved_suppliers, s.revenue FROM f JOIN s ON f.country = s.country ORDER BY f.country"
+  },
+  "x-043": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.paymentMethod AS pm,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.continent AS continent,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), g AS (\n  SELECT\n    c.continent,\n    s.pm,\n    SUM(s.revenue) AS revenue\n  FROM s\n  JOIN c\n    ON s.fid = c.fid\n  GROUP BY\n    c.continent,\n    s.pm\n)\nSELECT\n  continent AS supplier_continent,\n  pm AS payment_method,\n  revenue / SUM(revenue) OVER (PARTITION BY continent) AS payment_method_mix_value\nFROM g\nORDER BY\n  supplier_continent,\n  payment_method",
+   "rows": 21,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Payment Method` AS pm, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Continent` AS continent, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), g AS (SELECT c.continent, s.pm, SUM(s.revenue) AS revenue FROM s JOIN c ON s.fid = c.fid GROUP BY c.continent, s.pm) SELECT continent AS supplier_continent, pm AS payment_method, revenue / SUM(revenue) OVER (PARTITION BY continent) AS payment_method_mix_value FROM g ORDER BY supplier_continent, payment_method"
+  },
+  "x-044": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.product AS product,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n), g AS (\n  SELECT\n    c.has_supplier,\n    s.product,\n    SUM(s.units) AS units\n  FROM s\n  JOIN c\n    ON s.fid = c.fid\n  GROUP BY\n    c.has_supplier,\n    s.product\n)\nSELECT\n  has_supplier,\n  product,\n  units / SUM(units) OVER (PARTITION BY has_supplier) AS product_unit_mix\nFROM g\nORDER BY\n  has_supplier,\n  product",
+   "rows": 12,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Product` AS product, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL), g AS (SELECT c.has_supplier, s.product, SUM(s.units) AS units FROM s JOIN c ON s.fid = c.fid GROUP BY c.has_supplier, s.product) SELECT has_supplier, product, units / SUM(units) OVER (PARTITION BY has_supplier) AS product_unit_mix FROM g ORDER BY has_supplier, product"
+  },
+  "x-045": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), a AS (\n  SELECT\n    fid\n  FROM s\n  WHERE\n    revenue > (\n      SELECT\n        AVG(revenue)\n      FROM s\n    )\n)\nSELECT\n  (\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ) / COUNT(DISTINCT source.franchiseID)\n  ) AS supplier_record_match_rate\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  source.franchiseID IN (\n    SELECT\n      fid\n    FROM a\n  )",
+   "rows": 1,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), a AS (SELECT fid FROM s WHERE revenue > (SELECT AVG(revenue) FROM s)) SELECT MEASURE(`Supplier Record Match Rate`) AS supplier_record_match_rate FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Franchise ID` IN (SELECT fid FROM a)"
+  },
+  "x-046": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.ingredient AS ingredient,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.ingredient,\n  SUM(s.units) / SUM(s.transactions) AS units_per_transaction\nFROM s\nJOIN c\n  ON s.fid = c.fid\nWHERE\n  NOT c.ingredient IS NULL\nGROUP BY\n  c.ingredient\nORDER BY\n  c.ingredient",
+   "rows": 27,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Ingredient` AS ingredient, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.ingredient, SUM(s.units) / SUM(s.transactions) AS units_per_transaction FROM s JOIN c ON s.fid = c.fid WHERE c.ingredient IS NOT NULL GROUP BY c.ingredient ORDER BY c.ingredient"
+  },
+  "x-047": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS revenue,\n    COUNT(DISTINCT source.transactionID) AS transactions,\n    SUM(source.quantity) AS units\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.size AS supplier_size,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  c.supplier_size,\n  SUM(s.revenue) / SUM(s.units) AS average_unit_price\nFROM s\nJOIN c\n  ON s.fid = c.fid\nGROUP BY\n  c.supplier_size\nORDER BY\n  c.supplier_size",
+   "rows": 6,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Transaction Count`) AS transactions, MEASURE(`Units Sold`) AS units FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, `Supplier Size` AS supplier_size, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.supplier_size, SUM(s.revenue) / SUM(s.units) AS average_unit_price FROM s JOIN c ON s.fid = c.fid GROUP BY c.supplier_size ORDER BY c.supplier_size"
+  },
+  "x-048": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), f AS (\n  SELECT\n    source.franchiseID AS fid,\n    source.size AS store_size,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  GROUP BY ALL\n)\nSELECT\n  f.store_size,\n  MAX(c.active_customers) AS max_active_customers\nFROM c\nJOIN f\n  ON c.fid = f.fid\nGROUP BY\n  f.store_size\nORDER BY\n  f.store_size",
+   "rows": 5,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, `Franchise Size` AS store_size, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT f.store_size, MAX(c.active_customers) AS max_active_customers FROM c JOIN f ON c.fid = f.fid GROUP BY f.store_size ORDER BY f.store_size"
+  },
+  "x-049": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS spend,\n    COUNT(DISTINCT source.transactionID) AS tx\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_customers AS customer\n    ON source.customerID = customer.customerID\n  WHERE\n    customer.country = 'USA'\n  GROUP BY ALL\n), f AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.name AS supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  f.supplier,\n  SUM(c.spend) / SUM(c.tx) AS revenue_per_transaction\nFROM c\nJOIN f\n  ON c.fid = f.fid\nWHERE\n  NOT f.supplier IS NULL\nGROUP BY\n  f.supplier\nORDER BY\n  revenue_per_transaction DESC,\n  f.supplier\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, MEASURE(`Customer Revenue`) AS spend, MEASURE(`Customer Transaction Count`) AS tx FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, `Supplier Name` AS supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT f.supplier, SUM(c.spend) / SUM(c.tx) AS revenue_per_transaction FROM c JOIN f ON c.fid = f.fid WHERE f.supplier IS NOT NULL GROUP BY f.supplier ORDER BY revenue_per_transaction DESC, f.supplier LIMIT 1"
+  },
+  "x-050": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    source.franchiseID AS fid,\n    franchise.country AS country,\n    SUM(source.totalPrice) AS revenue\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n), c AS (\n  SELECT\n    source.franchiseID AS fid,\n    COUNT(DISTINCT source.customerID) AS active_customers\n  FROM samples.bakehouse.sales_transactions AS source\n  GROUP BY ALL\n), f AS (\n  SELECT\n    source.franchiseID AS fid,\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ) AS supplied\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  s.country,\n  SUM(s.revenue) AS revenue,\n  SUM(c.active_customers) AS store_customer_count,\n  SUM(f.supplied) AS supplied_franchises\nFROM s\nJOIN c\n  ON s.fid = c.fid\nJOIN f\n  ON s.fid = f.fid\nGROUP BY\n  s.country\nORDER BY\n  s.country",
+   "rows": 9,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise ID` AS fid, `Franchise Country` AS country, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), c AS (SELECT `Franchise ID` AS fid, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, MEASURE(`Supplied Franchise Count`) AS supplied FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT s.country, SUM(s.revenue) AS revenue, SUM(c.active_customers) AS store_customer_count, SUM(f.supplied) AS supplied_franchises FROM s JOIN c ON s.fid = c.fid JOIN f ON s.fid = f.fid GROUP BY s.country ORDER BY s.country"
+  },
+  "x-051": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH c AS (\n  SELECT\n    source.franchiseID AS fid,\n    SUM(source.totalPrice) AS spend\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_customers AS customer\n    ON source.customerID = customer.customerID\n  WHERE\n    customer.gender = 'female'\n  GROUP BY ALL\n), f AS (\n  SELECT\n    source.franchiseID AS fid,\n    supplier.name AS supplier,\n    COUNT(DISTINCT source.franchiseID) AS franchises\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  f.supplier,\n  SUM(c.spend) AS female_customer_revenue\nFROM c\nJOIN f\n  ON c.fid = f.fid\nWHERE\n  NOT f.supplier IS NULL\nGROUP BY\n  f.supplier\nORDER BY\n  female_customer_revenue DESC,\n  f.supplier\nLIMIT 3",
+   "rows": 3,
+   "v5_expected_sql": "WITH c AS (SELECT `Franchise ID` AS fid, MEASURE(`Customer Revenue`) AS spend FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Gender` = 'female' GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, `Supplier Name` AS supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT f.supplier, SUM(c.spend) AS female_customer_revenue FROM c JOIN f ON c.fid = f.fid WHERE f.supplier IS NOT NULL GROUP BY f.supplier ORDER BY female_customer_revenue DESC, f.supplier LIMIT 3"
+  },
+  "x-052": {
+   "file": "cross_view.yml",
+   "expected_sql": "WITH s AS (\n  SELECT\n    franchise.country AS country,\n    source.paymentMethod AS pm,\n    SUM(source.totalPrice) AS revenue,\n    SUM(SUM(source.totalPrice)) OVER (PARTITION BY (\n      franchise.country\n    )) AS revenue_all_payment_methods,\n    SUM(COUNT(DISTINCT source.transactionID)) OVER (PARTITION BY (\n      franchise.country\n    )) AS transactions_all_payment_methods\n  FROM samples.bakehouse.sales_transactions AS source\n  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n    ON source.franchiseID = franchise.franchiseID\n  GROUP BY ALL\n), f AS (\n  SELECT\n    source.country AS country,\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ) AS supplied\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  GROUP BY ALL\n)\nSELECT\n  s.country,\n  s.pm AS payment_method,\n  s.revenue,\n  s.revenue_all_payment_methods,\n  s.transactions_all_payment_methods,\n  f.supplied\nFROM s\nJOIN f\n  ON s.country = f.country\nORDER BY\n  s.country,\n  s.pm",
+   "rows": 27,
+   "v5_expected_sql": "WITH s AS (SELECT `Franchise Country` AS country, `Payment Method` AS pm, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Gross Sales Revenue All Payment Methods`) AS revenue_all_payment_methods, MEASURE(`Transaction Count All Payment Methods`) AS transactions_all_payment_methods FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL), f AS (SELECT `Franchise Country` AS country, MEASURE(`Supplied Franchise Count`) AS supplied FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT s.country, s.pm AS payment_method, s.revenue, s.revenue_all_payment_methods, s.transactions_all_payment_methods, f.supplied FROM s JOIN f ON s.country = f.country ORDER BY s.country, s.pm"
+  },
+  "x-053": {
+   "file": "cross_view.yml",
+   "expected_sql": "SELECT\n  source.product AS product,\n  SUM(source.totalPrice) AS revenue,\n  SUM(SUM(source.totalPrice)) OVER () AS revenue_all_products,\n  SUM(source.quantity) AS units,\n  SUM(SUM(source.quantity)) OVER () AS units_all_products\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  source.franchiseID IN (\n    SELECT\n      `Franchise ID`\n    FROM (\n      SELECT\n        source.franchiseID AS `Franchise ID`,\n        (\n          COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n            supplier.approved = 'Y')\n        ) AS approved\n      FROM samples.bakehouse.sales_franchises AS source\n      LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n        ON source.supplierID = supplier.supplierID\n      GROUP BY ALL\n    )\n    WHERE\n      approved > 0\n  )\nGROUP BY ALL\nORDER BY\n  product",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product` AS product, MEASURE(`Gross Sales Revenue`) AS revenue, MEASURE(`Gross Sales Revenue All Products`) AS revenue_all_products, MEASURE(`Units Sold`) AS units, MEASURE(`Units Sold All Products`) AS units_all_products FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise ID` IN (SELECT `Franchise ID` FROM (SELECT `Franchise ID`, MEASURE(`Approved Supplier Count`) AS approved FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) WHERE approved > 0) GROUP BY ALL ORDER BY product"
+  },
+  "x-054": {
+   "file": "cross_view.yml",
+   "expected_sql": "SELECT\n  sale_amount,\n  COUNT(*) AS sales_at_amount\nFROM (\n  SELECT\n    source.transactionID AS transaction_id,\n    SUM(source.totalPrice) AS sale_amount\n  FROM samples.bakehouse.sales_transactions AS source\n  WHERE\n    source.franchiseID IN (\n      SELECT\n        `Franchise ID`\n      FROM (\n        SELECT\n          source.franchiseID AS `Franchise ID`,\n          CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS `Has Supplier Record`,\n          COUNT(DISTINCT source.franchiseID) AS n\n        FROM samples.bakehouse.sales_franchises AS source\n        LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n          ON source.supplierID = supplier.supplierID\n        GROUP BY ALL\n      )\n      WHERE\n        `Has Supplier Record` = 'No'\n    )\n  GROUP BY ALL\n)\nGROUP BY\n  sale_amount\nORDER BY\n  sale_amount DESC\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "SELECT sale_amount, COUNT(*) AS sales_at_amount FROM (SELECT `Transaction ID` AS transaction_id, MEASURE(`Gross Sales Revenue`) AS sale_amount FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise ID` IN (SELECT `Franchise ID` FROM (SELECT `Franchise ID`, `Has Supplier Record`, MEASURE(`Franchise Count`) AS n FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) WHERE `Has Supplier Record` = 'No') GROUP BY ALL) GROUP BY sale_amount ORDER BY sale_amount DESC LIMIT 1"
+  },
+  "x-c01.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  franchise.country AS country,\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  revenue DESC,\n  country",
+   "rows": 9,
+   "v5_expected_sql": "SELECT `Franchise Country` AS country, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, country"
+  },
+  "x-c01.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  source.product AS product,\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nWHERE\n  franchise.country = (\n    SELECT\n      `Franchise Country`\n    FROM (\n      SELECT\n        franchise.country AS `Franchise Country`,\n        SUM(source.totalPrice) AS r\n      FROM samples.bakehouse.sales_transactions AS source\n      LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n        ON source.franchiseID = franchise.franchiseID\n      GROUP BY ALL\n      ORDER BY\n        r DESC\n      LIMIT 1\n    )\n  )\nGROUP BY ALL\nORDER BY\n  revenue DESC,\n  product",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product` AS product, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise Country` = (SELECT `Franchise Country` FROM (SELECT `Franchise Country`, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC LIMIT 1)) GROUP BY ALL ORDER BY revenue DESC, product"
+  },
+  "x-c01.t3": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  source.product AS product,\n  (\n    SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()\n  ) AS product_sales_mix\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nWHERE\n  franchise.country = (\n    SELECT\n      `Franchise Country`\n    FROM (\n      SELECT\n        franchise.country AS `Franchise Country`,\n        SUM(source.totalPrice) AS r\n      FROM samples.bakehouse.sales_transactions AS source\n      LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n        ON source.franchiseID = franchise.franchiseID\n      GROUP BY ALL\n      ORDER BY\n        r DESC\n      LIMIT 1\n    )\n  )\nGROUP BY ALL\nORDER BY\n  product",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product` AS product, MEASURE(`Product Sales Mix (Revenue)`) AS product_sales_mix FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise Country` = (SELECT `Franchise Country` FROM (SELECT `Franchise Country`, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC LIMIT 1)) GROUP BY ALL ORDER BY product"
+  },
+  "x-c01.t4": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  source.product AS product,\n  (\n    SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()\n  ) AS product_sales_mix\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  product",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Product` AS product, MEASURE(`Product Sales Mix (Revenue)`) AS product_sales_mix FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY product"
+  },
+  "x-c02.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  DATE_TRUNC('WEEK', source.dateTime) AS week,\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nGROUP BY ALL\nORDER BY\n  week",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Transaction Week` AS week, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY week"
+  },
+  "x-c02.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  source.paymentMethod AS payment_method,\n  (\n    COUNT(DISTINCT source.transactionID) / SUM(COUNT(DISTINCT source.transactionID)) OVER ()\n  ) AS payment_method_mix\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  DATE_TRUNC('WEEK', source.dateTime) = (\n    SELECT\n      week\n    FROM (\n      SELECT\n        DATE_TRUNC('WEEK', source.dateTime) AS week,\n        SUM(source.totalPrice) AS r\n      FROM samples.bakehouse.sales_transactions AS source\n      GROUP BY ALL\n      ORDER BY\n        r DESC\n      LIMIT 1\n    )\n  )\nGROUP BY ALL\nORDER BY\n  payment_method",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Payment Method` AS payment_method, MEASURE(`Payment Method Mix (Transactions)`) AS payment_method_mix FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Transaction Week` = (SELECT week FROM (SELECT `Transaction Week` AS week, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC LIMIT 1)) GROUP BY ALL ORDER BY payment_method"
+  },
+  "x-c03.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  source.franchiseID AS franchise_id,\n  franchise.name AS store,\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  revenue DESC,\n  franchise_id\nLIMIT 5",
+   "rows": 5,
+   "v5_expected_sql": "SELECT `Franchise ID` AS franchise_id, `Franchise Name` AS store, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, franchise_id LIMIT 5"
+  },
+  "x-c03.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n  ) AS average_transaction_value,\n  (\n    SUM(source.quantity) / COUNT(DISTINCT source.transactionID)\n  ) AS units_per_transaction\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  source.franchiseID = (\n    SELECT\n      fid\n    FROM (\n      SELECT\n        source.franchiseID AS fid,\n        SUM(source.totalPrice) AS r\n      FROM samples.bakehouse.sales_transactions AS source\n      GROUP BY ALL\n      ORDER BY\n        r DESC,\n        fid\n      LIMIT 1\n    )\n  )",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Average Transaction Value`) AS average_transaction_value, MEASURE(`Units per Transaction`) AS units_per_transaction FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise ID` = (SELECT fid FROM (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, fid LIMIT 1))"
+  },
+  "x-c03.t3": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  franchise.size AS store_size,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n  ) AS average_transaction_value\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nWHERE\n  franchise.size = (\n    SELECT\n      `Franchise Size`\n    FROM (\n      SELECT\n        source.franchiseID AS `Franchise ID`,\n        franchise.size AS `Franchise Size`,\n        SUM(source.totalPrice) AS r\n      FROM samples.bakehouse.sales_transactions AS source\n      LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n        ON source.franchiseID = franchise.franchiseID\n      GROUP BY ALL\n      ORDER BY\n        r DESC,\n        source.franchiseID\n      LIMIT 1\n    )\n  )\nGROUP BY ALL",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Franchise Size` AS store_size, MEASURE(`Average Transaction Value`) AS average_transaction_value FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise Size` = (SELECT `Franchise Size` FROM (SELECT `Franchise ID`, `Franchise Size`, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, `Franchise ID` LIMIT 1)) GROUP BY ALL"
+  },
+  "x-c04.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  source.franchiseID AS franchise_id,\n  franchise.name AS store,\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_franchises AS franchise\n  ON source.franchiseID = franchise.franchiseID\nGROUP BY ALL\nORDER BY\n  revenue DESC,\n  franchise_id\nLIMIT 1",
+   "rows": 1,
+   "v5_expected_sql": "SELECT `Franchise ID` AS franchise_id, `Franchise Name` AS store, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY revenue DESC, franchise_id LIMIT 1"
+  },
+  "x-c04.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  source.franchiseID = (\n    SELECT\n      fid\n    FROM (\n      SELECT\n        source.franchiseID AS fid,\n        SUM(source.totalPrice) AS r\n      FROM samples.bakehouse.sales_transactions AS source\n      GROUP BY ALL\n      ORDER BY\n        r DESC,\n        fid\n      LIMIT 1\n    )\n  )",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Franchise ID` = (SELECT fid FROM (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, fid LIMIT 1))"
+  },
+  "x-c04.t3": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS purchase_frequency\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  source.franchiseID = (\n    SELECT\n      fid\n    FROM (\n      SELECT\n        source.franchiseID AS fid,\n        SUM(source.totalPrice) AS r\n      FROM samples.bakehouse.sales_transactions AS source\n      GROUP BY ALL\n      ORDER BY\n        r DESC,\n        fid\n      LIMIT 1\n    )\n  )",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Franchise ID` = (SELECT fid FROM (SELECT `Franchise ID` AS fid, MEASURE(`Gross Sales Revenue`) AS r FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales GROUP BY ALL ORDER BY r DESC, fid LIMIT 1))"
+  },
+  "x-c05.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  source.country AS country,\n  (\n    (\n      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n        NOT supplier.supplierID IS NULL)\n    ) / COUNT(DISTINCT source.franchiseID)\n  ) AS supplier_record_match_rate\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nGROUP BY ALL\nORDER BY\n  country",
+   "rows": 9,
+   "v5_expected_sql": "SELECT `Franchise Country` AS country, MEASURE(`Supplier Record Match Rate`) AS supplier_record_match_rate FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL ORDER BY country"
+  },
+  "x-c05.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  `Franchise ID` AS franchise_id,\n  `Franchise Name` AS store\nFROM (\n  SELECT\n    source.franchiseID AS `Franchise ID`,\n    source.name AS `Franchise Name`,\n    COUNT(DISTINCT source.franchiseID) AS n\n  FROM samples.bakehouse.sales_franchises AS source\n  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n    ON source.supplierID = supplier.supplierID\n  WHERE\n    source.country = 'Japan'\n    AND CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'\n  GROUP BY ALL\n)\nORDER BY\n  franchise_id",
+   "rows": 10,
+   "v5_expected_sql": "SELECT `Franchise ID` AS franchise_id, `Franchise Name` AS store FROM (SELECT `Franchise ID`, `Franchise Name`, MEASURE(`Franchise Count`) AS n FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Franchise Country` = 'Japan' AND `Has Supplier Record` = 'No' GROUP BY ALL) ORDER BY franchise_id"
+  },
+  "x-c05.t3": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  SUM(source.totalPrice) AS revenue\nFROM samples.bakehouse.sales_transactions AS source\nWHERE\n  source.franchiseID IN (\n    SELECT\n      `Franchise ID`\n    FROM (\n      SELECT\n        source.franchiseID AS `Franchise ID`,\n        COUNT(DISTINCT source.franchiseID) AS n\n      FROM samples.bakehouse.sales_franchises AS source\n      LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n        ON source.supplierID = supplier.supplierID\n      WHERE\n        source.country = 'Japan'\n        AND CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'\n      GROUP BY ALL\n    )\n  )",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Franchise ID` IN (SELECT `Franchise ID` FROM (SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS n FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Franchise Country` = 'Japan' AND `Has Supplier Record` = 'No' GROUP BY ALL))"
+  },
+  "x-c06.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  supplier.ingredient AS ingredient,\n  COUNT(DISTINCT supplier.supplierID) AS supplier_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  NOT supplier.ingredient IS NULL\nGROUP BY ALL\nORDER BY\n  supplier_count DESC,\n  ingredient",
+   "rows": 27,
+   "v5_expected_sql": "SELECT `Supplier Ingredient` AS ingredient, MEASURE(`Supplier Count`) AS supplier_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Supplier Ingredient` IS NOT NULL GROUP BY ALL ORDER BY supplier_count DESC, ingredient"
+  },
+  "x-c06.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  (\n    COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n      supplier.approved = 'Y')\n  ) AS approved_supplier_count,\n  TRY_DIVIDE(\n    (\n      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n        supplier.approved = 'Y')\n    ),\n    (\n      COUNT(DISTINCT supplier.supplierID)\n    )\n  ) AS approved_supplier_share\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID",
+   "rows": 1,
+   "v5_expected_sql": "SELECT MEASURE(`Approved Supplier Count`) AS approved_supplier_count, MEASURE(`Approved Supplier Share`) AS approved_supplier_share FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+  },
+  "x-c06.t3": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  supplier.continent AS continent,\n  COUNT(DISTINCT supplier.supplierID) AS supplier_count\nFROM samples.bakehouse.sales_franchises AS source\nLEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n  ON source.supplierID = supplier.supplierID\nWHERE\n  NOT supplier.continent IS NULL\nGROUP BY ALL\nORDER BY\n  supplier_count DESC,\n  continent",
+   "rows": 6,
+   "v5_expected_sql": "SELECT `Supplier Continent` AS continent, MEASURE(`Supplier Count`) AS supplier_count FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage WHERE `Supplier Continent` IS NOT NULL GROUP BY ALL ORDER BY supplier_count DESC, continent"
+  },
+  "x-c07.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  customer.country AS country,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  active_customers DESC,\n  country",
+   "rows": 3,
+   "v5_expected_sql": "SELECT `Customer Country` AS country, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, country"
+  },
+  "x-c07.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  customer.state AS state,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nWHERE\n  customer.country = 'USA'\nGROUP BY ALL\nORDER BY\n  active_customers DESC,\n  state\nLIMIT 5",
+   "rows": 5,
+   "v5_expected_sql": "SELECT `Customer State` AS state, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' GROUP BY ALL ORDER BY active_customers DESC, state LIMIT 5"
+  },
+  "x-c07.t3": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  customer.state AS state,\n  (\n    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n  ) AS revenue_per_customer\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nWHERE\n  customer.country = 'USA'\n  AND customer.state IN (\n    SELECT\n      state\n    FROM (\n      SELECT\n        customer.state AS state,\n        COUNT(DISTINCT source.customerID) AS a\n      FROM samples.bakehouse.sales_transactions AS source\n      LEFT JOIN samples.bakehouse.sales_customers AS customer\n        ON source.customerID = customer.customerID\n      WHERE\n        customer.country = 'USA'\n      GROUP BY ALL\n      ORDER BY\n        a DESC,\n        state\n      LIMIT 5\n    )\n  )\nGROUP BY ALL\nORDER BY\n  state",
+   "rows": 5,
+   "v5_expected_sql": "SELECT `Customer State` AS state, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' AND `Customer State` IN (SELECT state FROM (SELECT `Customer State` AS state, MEASURE(`Active Customers`) AS a FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Country` = 'USA' GROUP BY ALL ORDER BY a DESC, state LIMIT 5)) GROUP BY ALL ORDER BY state"
+  },
+  "x-c08.t1": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  customer.gender AS gender,\n  COUNT(DISTINCT source.transactionID) AS customer_transactions\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  gender",
+   "rows": 2,
+   "v5_expected_sql": "SELECT `Customer Gender` AS gender, MEASURE(`Customer Transaction Count`) AS customer_transactions FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY gender"
+  },
+  "x-c08.t2": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  customer.gender AS gender,\n  (\n    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n  ) AS purchase_frequency\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nGROUP BY ALL\nORDER BY\n  purchase_frequency DESC,\n  gender",
+   "rows": 2,
+   "v5_expected_sql": "SELECT `Customer Gender` AS gender, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY purchase_frequency DESC, gender"
+  },
+  "x-c08.t3": {
+   "file": "followups.yml",
+   "expected_sql": "SELECT\n  CAST(source.dateTime AS DATE) AS day,\n  COUNT(DISTINCT source.customerID) AS active_customers\nFROM samples.bakehouse.sales_transactions AS source\nLEFT JOIN samples.bakehouse.sales_customers AS customer\n  ON source.customerID = customer.customerID\nWHERE\n  customer.gender = (\n    SELECT\n      gender\n    FROM (\n      SELECT\n        customer.gender AS gender,\n        (\n          COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n        ) AS f\n      FROM samples.bakehouse.sales_transactions AS source\n      LEFT JOIN samples.bakehouse.sales_customers AS customer\n        ON source.customerID = customer.customerID\n      GROUP BY ALL\n      ORDER BY\n        f DESC,\n        gender\n      LIMIT 1\n    )\n  )\nGROUP BY ALL\nORDER BY\n  day",
+   "rows": 17,
+   "v5_expected_sql": "SELECT `Transaction Date` AS day, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity WHERE `Customer Gender` = (SELECT gender FROM (SELECT `Customer Gender` AS gender, MEASURE(`Purchase Frequency`) AS f FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY f DESC, gender LIMIT 1)) GROUP BY ALL ORDER BY day"
+  }
+ }
+}
