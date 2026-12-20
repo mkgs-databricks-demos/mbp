@@ -60,7 +60,7 @@ dimensions:
       - customer market
   - name: Customer State
     expr: customer.state
-    comment: "State or region of the customer"
+    comment: "State or region of the customer (33 state names, such as Hawaii, Ohio and Washington, appear under more than one Customer Country; a state is identified by Customer Country plus Customer State, so group or filter by both and never add a state name up across countries; when the user does not name a country, break results out by country and say the state name repeats)"
   - name: Customer Gender
     expr: customer.gender
     comment: "Gender of the customer as recorded (female, male)"

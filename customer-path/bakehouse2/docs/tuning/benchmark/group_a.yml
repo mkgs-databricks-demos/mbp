@@ -36,11 +36,11 @@ questions:
   expected_sql: SELECT `Customer Gender`, MEASURE(`Customer Revenue`) AS customer_revenue, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Gender`
   tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'measure:Revenue per Customer', 'dimension:Customer Gender']
 - id: a-008
-  question: Which 6 customer states have the most active customers?
-  expected_sql: SELECT `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Customer State` LIMIT 6
-  benchmark_version: 2
-  version_reason: "Owner correction 2026-12-20: top 5 cut through a four-way tie at 7 active customers (ranks 3-6), so the expected rows were arbitrary; top 6 ends at a clean break (7 vs 6) and the state name breaks display ties."
-  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer State']
+  question: Which 9 customer states have the most active customers?
+  expected_sql: SELECT `Customer Country`, `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Customer Country`, `Customer State` LIMIT 9
+  benchmark_version: 5
+  version_reason: "Owner correction 2026-12-20 (version 5): 33 Customer State names repeat under different Customer Countries, so a state is identified by country and state; summing a name across countries is wrong (owner: Genie should break out by country and tell the user, not aggregate by state alone). At that grain ranks 3-9 tie at 5 active customers, so top 6 was arbitrary; top 9 ends at a clean break (5 vs 4). Version 2 had corrected top 5 to top 6 at the state-only grain."
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer State', 'dimension:Customer Country']
 - id: a-009
   question: How many unique customers did each franchise store serve? List the top 10 stores.
   expected_sql: SELECT `Franchise ID`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Franchise ID` LIMIT 10
@@ -103,8 +103,10 @@ questions:
   tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']
 - id: a-024
   question: Which customer state has the lowest revenue per customer, among states with at least 5 active customers?
-  expected_sql: SELECT `Customer State`, MEASURE(`Revenue per Customer`) AS revenue_per_customer, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) >= 5 ORDER BY revenue_per_customer ASC LIMIT 1
-  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'measure:Active Customers', 'dimension:Customer State']
+  expected_sql: SELECT `Customer Country`, `Customer State`, MEASURE(`Revenue per Customer`) AS revenue_per_customer, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) >= 5 ORDER BY revenue_per_customer ASC LIMIT 1
+  benchmark_version: 5
+  version_reason: "Owner correction 2026-12-20 (version 5): 33 Customer State names repeat under different Customer Countries, so states are grouped by country and state, not summed across countries (state-only answer was Mississippi 172.2; Hawaii combined Australia+Japan). Answer: Hawaii (Australia) 166 with 6 active customers; no tie (next 183.6)."
+  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'measure:Active Customers', 'dimension:Customer State', 'dimension:Customer Country']
 - id: a-025
   question: Compare purchase frequency for male versus female customers in each country.
   expected_sql: SELECT `Customer Country`, `Customer Gender`, MEASURE(`Purchase Frequency`) AS purchase_frequency FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Country`, `Customer Gender`

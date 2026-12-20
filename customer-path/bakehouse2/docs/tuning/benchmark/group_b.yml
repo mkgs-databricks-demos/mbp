@@ -619,9 +619,9 @@
   - measure:mv_bakehouse_retail_sales_sales.Units per Customer
 - id: b-056
   question: Which supplier ingredient drove the most revenue from stores that have a supplier on file?
-  expected_sql: SELECT `Supplier Ingredient`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY revenue DESC
-  benchmark_version: 3
-  version_reason: "New question added in version 3 to cover Supplier Ingredient and Has Supplier Record dimensions on mv_bakehouse_retail_sales_sales (previously had no benchmark coverage)."
+  expected_sql: SELECT `Supplier Ingredient`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY revenue DESC LIMIT 1
+  benchmark_version: 4
+  version_reason: "Added in version 3 to cover Supplier Ingredient and Has Supplier Record on mv_bakehouse_retail_sales_sales. Owner correction 2026-12-20 (version 4): the question asks for the single top ingredient but the expected SQL returned all 27, so a correct top-1 answer was judged wrong in Chat; added LIMIT 1 (no tie at the boundary: cacao 2790, next cocoa butter 2514)."
   tags:
   - type:breakdown
   - view:mv_bakehouse_retail_sales_sales

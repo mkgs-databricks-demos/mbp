@@ -977,7 +977,7 @@
         "answer": [
           {
             "content": [
-              "WITH c AS (SELECT `Franchise ID` AS fid, `Customer State` AS state, MEASURE(`Customer Revenue`) AS spend FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.state, SUM(c.spend) AS customer_revenue FROM c JOIN f ON c.fid = f.fid WHERE f.has_supplier = 'No' GROUP BY c.state ORDER BY customer_revenue DESC, c.state"
+              "WITH c AS (SELECT `Franchise ID` AS fid, `Customer Country` AS country, `Customer State` AS state, MEASURE(`Customer Revenue`) AS spend FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL), f AS (SELECT `Franchise ID` AS fid, `Has Supplier Record` AS has_supplier, MEASURE(`Franchise Count`) AS franchises FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage GROUP BY ALL) SELECT c.country, c.state, SUM(c.spend) AS customer_revenue FROM c JOIN f ON c.fid = f.fid WHERE f.has_supplier = 'No' GROUP BY c.country, c.state ORDER BY customer_revenue DESC, c.country, c.state"
             ],
             "format": "SQL"
           }
@@ -1341,14 +1341,14 @@
         "answer": [
           {
             "content": [
-              "SELECT `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Customer State` LIMIT 6"
+              "SELECT `Customer Country`, `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Customer Country`, `Customer State` LIMIT 9"
             ],
             "format": "SQL"
           }
         ],
         "id": "a9bb8ab943385577bad5e2a7a1e0a018",
         "question": [
-          "Which 6 customer states have the most active customers?"
+          "Which 9 customer states have the most active customers?"
         ]
       },
       {
@@ -1401,7 +1401,7 @@
         "answer": [
           {
             "content": [
-              "SELECT `Customer State`, MEASURE(`Revenue per Customer`) AS revenue_per_customer, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) >= 5 ORDER BY revenue_per_customer ASC LIMIT 1"
+              "SELECT `Customer Country`, `Customer State`, MEASURE(`Revenue per Customer`) AS revenue_per_customer, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) >= 5 ORDER BY revenue_per_customer ASC LIMIT 1"
             ],
             "format": "SQL"
           }
@@ -1768,7 +1768,7 @@
         "answer": [
           {
             "content": [
-              "SELECT `Supplier Ingredient`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY revenue DESC"
+              "SELECT `Supplier Ingredient`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY revenue DESC LIMIT 1"
             ],
             "format": "SQL"
           }
