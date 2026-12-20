@@ -16,6 +16,8 @@ import yaml
 import genie_ontology_modeled_knowledge_sdk.benchmark as bm
 from genie_ontology_modeled_knowledge_sdk.benchmark import (
     ACCURACY_GATE,
+    DEFAULT_EXECUTION_MODE,
+    EXECUTION_MODES,
     Question,
     Result,
     append_history,
@@ -676,7 +678,10 @@ def test_run_eval_polls_pages_and_maps_results(no_sleep):
     run = run_eval(SPACE, NS(api_client=api), question_ids=["s001", "s002"], poll_s=10, questions=qs)
     post = api.calls[0]
     assert post[:2] == ("POST", f"/api/2.0/genie/spaces/{SPACE}/eval-runs")
-    assert post[2] == {"benchmark_question_ids": [benchmark_id("s001"), benchmark_id("s002")]}
+    assert post[2] == {
+        "benchmark_question_ids": [benchmark_id("s001"), benchmark_id("s002")],
+        "execution_mode": "GENIE_EVAL_EXECUTION_MODE_AGENT",
+    }
     assert run.eval_run_id == "run1" and run.status == "DONE" and run.num_correct == 2
     pages = [c for c in api.calls if c[1].endswith("/results")]
     assert [c[3] for c in pages] == [{"page_size": 100}, {"page_size": 100, "page_token": "p2"}]
@@ -713,7 +718,7 @@ def test_run_eval_without_question_ids_runs_all_and_fails_loud():
     qs = load_question_set(QUESTION_SET)
     api = FakeApi(qs, throttle_first_get=False)
     run_eval(SPACE, NS(api_client=api), questions=qs)
-    assert api.calls[0][2] == {}
+    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_AGENT"}  # no ids: all questions
     with pytest.raises(RuntimeError, match="ended EVALUATION_FAILED"):
         run_eval(SPACE, NS(api_client=FakeApi(qs, final_status="EVALUATION_FAILED")), questions=qs)
     with pytest.raises(TimeoutError, match="still"):
@@ -1560,3 +1565,42 @@ def test_routed_subagents_extract_and_negative_routing():
     extra = bm.RoutingResult("e", "q", "single", ["a"], ["a", "b"], Result("e", "q"))
     assert extra.routing_failure == "extra_subagent"
     assert bm.ROUTING_TUNING_ORDER == ("metric_views", "subagent_metadata", "parent_instructions")
+
+
+# --- execution_mode (build 3) -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("mode", "api_value"),
+    [("agent", "AGENT"), ("flash", "FLASH"), ("Chat", "CHAT"), ("GENIE_EVAL_EXECUTION_MODE_FLASH", "FLASH")],
+)
+def test_run_eval_sends_the_execution_mode(no_sleep, mode, api_value):
+    qs = load_question_set(QUESTION_SET)
+    api = FakeApi(qs, throttle_first_get=False)
+    run = run_eval(SPACE, NS(api_client=api), questions=qs, execution_mode=mode)
+    assert api.calls[0][2] == {"execution_mode": f"GENIE_EVAL_EXECUTION_MODE_{api_value}"}
+    assert run.execution_mode == api_value.lower()
+
+
+def test_run_eval_defaults_to_agent_mode_and_none_uses_the_server_default(no_sleep):
+    qs = load_question_set(QUESTION_SET)
+    api = FakeApi(qs, throttle_first_get=False)
+    assert DEFAULT_EXECUTION_MODE == "agent" and EXECUTION_MODES == ("agent", "flash", "chat")
+    assert run_eval(SPACE, NS(api_client=api), questions=qs).execution_mode == "agent"
+    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_AGENT"}
+    api2 = FakeApi(qs, throttle_first_get=False)
+    assert run_eval(SPACE, NS(api_client=api2), questions=qs, execution_mode=None).execution_mode is None
+    assert api2.calls[0][2] == {}
+
+
+def test_run_eval_rejects_an_unknown_mode_before_starting_a_run():
+    api = FakeApi(load_question_set(QUESTION_SET), throttle_first_get=False)
+    with pytest.raises(ValueError, match="execution_mode"):
+        run_eval(SPACE, NS(api_client=api), execution_mode="turbo")
+    assert api.calls == []
+
+
+def test_history_entry_records_the_execution_mode():
+    s = score([])
+    assert history_entry(5, "iteration_05", s, execution_mode="flash")["execution_mode"] == "flash"
+    assert "execution_mode" not in history_entry(5, "iteration_05", s)

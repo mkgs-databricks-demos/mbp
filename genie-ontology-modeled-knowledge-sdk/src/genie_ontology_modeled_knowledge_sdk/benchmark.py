@@ -155,7 +155,9 @@ SDK floor 0.45 has no wrapper): ``POST /api/2.0/genie/spaces/{id}/eval-runs``
 all), polls ``GET .../eval-runs/{run}`` with growing intervals until
 ``eval_run_status`` leaves ``NOT_STARTED``/``RUNNING``, then pages
 ``GET .../eval-runs/{run}/results`` (100 per page) and reads
-``GET .../results/{result_id}`` for each. Per result: ``assessment`` is the verdict
+``GET .../results/{result_id}`` for each. The run mode is ``execution_mode``
+(``EXECUTION_MODES``, default ``agent``; ``None`` leaves it to the server).
+Per result: ``assessment`` is the verdict
 (a reviewer's edit in the UI updates it; ``manual_assessment`` is only a
 flag saying whether that happened, never a verdict); ``GOOD`` is a match,
 ``BAD`` a miss, ``NEEDS_REVIEW`` or no assessment a miss with
@@ -321,9 +323,11 @@ __all__ = [
     "BASES",
     "CROSS_VIEW_TYPE",
     "DEFAULT_EVAL_TIMEOUT_S",
+    "DEFAULT_EXECUTION_MODE",
     "DEFECT_REVIEW_SHARE",
     "EVAL_TIMEOUT_MIN_S",
     "EVAL_TIMEOUT_PER_QUESTION_S",
+    "EXECUTION_MODES",
     "FAILURE_CLASSES",
     "FOLLOWUP_TYPE",
     "HOLDOUT_SHARE",
@@ -451,6 +455,10 @@ RERUN_WAIT_S = 50
 BASES = ("eval", "rerun", "none")
 #: Failure classes of a miss, in precedence order (``failure_class``).
 FAILURE_CLASSES = ("unit_mismatch", "needs_review", "no_sql", "sql_failed", "wrong_answer")
+#: Genie benchmark run modes (``run_eval(execution_mode=...)``): standard Agent mode, Flash
+#: (Agent mode with less reasoning) and Chat (one SQL query). Tune and gate in the default.
+EXECUTION_MODES = ("agent", "flash", "chat")
+DEFAULT_EXECUTION_MODE = "agent"
 
 #: Routing benchmarks (B32 item 9): question kinds, routing failure classes and the tuning order.
 ROUTING_MODE = "agent"
@@ -1628,6 +1636,7 @@ class EvalRun:
     num_correct: int | None = None
     num_needs_review: int | None = None
     started_at: str | None = None
+    execution_mode: str | None = None
     results: list[Result] = field(default_factory=list)
     needs_review: list[str] = field(default_factory=list)
 
@@ -1769,6 +1778,7 @@ def run_eval(
     questions: Iterable[Question] | None = None,
     warehouse_id: str | None = None,
     row_cap: int = RERUN_ROW_CAP,
+    execution_mode: str | None = DEFAULT_EXECUTION_MODE,
 ) -> EvalRun:
     """Run a Genie benchmark evaluation and return its results as ``Result`` objects.
 
@@ -1780,8 +1790,12 @@ def run_eval(
     ``warehouse_id`` (with ``ws.statement_execution``) enables the row rerun
     for results without rows, at most ``row_cap`` rows per statement. Raises
     ``TimeoutError`` after ``timeout_s`` and ``RuntimeError`` when the run ends
-    in a status other than ``DONE``. See the module docstring for the mapping.
+    in a status other than ``DONE``. ``execution_mode`` is one of ``EXECUTION_MODES``
+    (``agent`` by default; the API's ``GENIE_EVAL_EXECUTION_MODE_*`` names are accepted);
+    ``None`` sends no mode, so the server default applies. An unknown mode raises
+    ``ValueError`` before a run starts. See the module docstring for the mapping.
     """
+    mode = _execution_mode(execution_mode)
     qs = list(questions or [])
     ids = list(question_ids) if question_ids is not None else None
     by_bid: dict[str, Question] = {}
@@ -1793,6 +1807,8 @@ def run_eval(
     body: dict[str, Any] = {}
     if ids is not None:
         body["benchmark_question_ids"] = [benchmark_id(qid) for qid in ids]
+    if mode is not None:
+        body["execution_mode"] = f"GENIE_EVAL_EXECUTION_MODE_{mode.upper()}"
     started_at = datetime.now(UTC).isoformat(timespec="seconds")
     run = _api(ws, "POST", base, body=body)
     run_id = str(run.get("eval_run_id") or "")
@@ -1823,6 +1839,7 @@ def run_eval(
         num_correct=run.get("num_correct"),
         num_needs_review=run.get("num_needs_review"),
         started_at=started_at,
+        execution_mode=_execution_mode(_enum_value(run.get("execution_mode")) or None) or mode,
     )
     token: str | None = None
     while True:
@@ -1842,6 +1859,16 @@ def run_eval(
         if not token:
             break
     return out
+
+
+def _execution_mode(mode: str | None) -> str | None:
+    """``mode`` as an ``EXECUTION_MODES`` entry (``None`` stays ``None``); raises ``ValueError`` otherwise."""
+    if mode is None:
+        return None
+    m = str(mode).strip().lower().removeprefix("genie_eval_execution_mode_")
+    if m not in EXECUTION_MODES:
+        raise ValueError(f"execution_mode must be one of {EXECUTION_MODES} or None, got {mode!r}")
+    return m
 
 
 def eval_timeout_s(n_questions: int) -> int:
@@ -1984,6 +2011,7 @@ def history_entry(
     benchmark_version: int = 1,
     followup: Mapping[str, Any] | None = None,
     routing: Mapping[str, Any] | None = None,
+    execution_mode: str | None = None,
 ) -> dict[str, Any]:
     """An ``accuracy_history.json`` entry from a scored run.
 
@@ -1991,6 +2019,8 @@ def history_entry(
     ``followup`` is ``score_chains`` output, recorded apart from the gated tuning/holdout accuracy.
     The cross-view category (``Summary.cross_view``) is recorded as ``cross_view``; ``routing``
     (``score_routing`` output) is recorded apart, never in the tuning accuracy.
+    ``execution_mode`` (``EvalRun.execution_mode``) is recorded when given, so entries from
+    different benchmark modes are never compared as one curve.
     """
     entry: dict[str, Any] = {
         "iteration": int(iteration),
@@ -2002,6 +2032,8 @@ def history_entry(
         "holdout": dict(summary.holdout),
         "changes": list(changes or []),
     }
+    if execution_mode is not None:
+        entry["execution_mode"] = _execution_mode(execution_mode)
     if followup is not None:
         entry["followup"] = {k: dict(v) for k, v in followup.items()}
     if summary.cross_view.get("all", {}).get("n"):

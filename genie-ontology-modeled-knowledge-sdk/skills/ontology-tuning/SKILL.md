@@ -113,9 +113,12 @@ section = benchmark.to_space_benchmarks(qs)  # into build_space(..., benchmarks=
 # Genie benchmark evaluation run, both splits. timeout_s defaults to
 # benchmark.eval_timeout_s(len(qs)); never pass a smaller literal.
 # warehouse_id lets results without rows be re-scored from the warehouse.
+# execution_mode defaults to "agent" (benchmark.DEFAULT_EXECUTION_MODE): tune and gate in one mode.
 run = benchmark.run_eval(space_id, ws, questions=qs, warehouse_id=warehouse_id)
 summary = benchmark.score(run.results, splits)
-entry = benchmark.history_entry(k, label, summary, eval_run_id=run.eval_run_id, changes=changes)
+entry = benchmark.history_entry(
+    k, label, summary, eval_run_id=run.eval_run_id, changes=changes, execution_mode=run.execution_mode
+)
 history = benchmark.append_history("docs/tuning/accuracy_history.json", entry)
 benchmark.write_iteration_md(
     f"docs/tuning/iterations/{kk}.md",
@@ -129,6 +132,7 @@ benchmark.write_iteration_md(
 
 * **Follow-up chains** are not space benchmarks; ask them with `chains = benchmark.run_chains(space_id, qs, ws, warehouse_id=warehouse_id, params="docs/registration/resolved_target.json")` (turn 1 starts a conversation, later turns are messages in it). `params` resolves the `${target_catalog}` / `${target_schema}` tokens in each turn's `expected_sql` (committed chains stay tokenized); without it a tokenized set raises before any turn is asked (SDK 0.2.2; on 0.2.1 the tokens reached the warehouse and every turn scored 0). Pass `followup=benchmark.score_chains(chains)` and `benchmark_version=benchmark.benchmark_version(qs)` to `history_entry`, `questions=qs, chains=chains` to `write_iteration_md`. The follow-up block is reported per chain and per turn, never in the tuning or holdout accuracy.
 * All questions, holdout included, are loaded into the agent's benchmarks (benchmarks do not feed answers), so one evaluation run scores both splits.
+* **Run mode:** Genie benchmarks run in Agent mode (default), Flash or Chat. All three read the same agent context, so tune in one mode only: Agent, unless the owner names the mode their users work in. Chat and Flash results are a comparison (questions that pass in Agent but fail in another mode point to instructions that lean on Agent reasoning, ladder step 1 first), never a separate tuning target. Every history entry records `execution_mode`.
 * **Fallback:** if the eval-runs API is refused or unavailable, use `benchmark.run_benchmark(space_id, qs, ws, warehouse_id=..., params="docs/registration/resolved_target.json")` (bounded concurrency, 429/5xx backoff) and say so in the iteration file. Pass `warehouse_id` so `expected_sql` is evaluated, and `params` so its tokens are resolved.
 * **Timeout:** leave `timeout_s` unset (`benchmark.eval_timeout_s` of the question count) or pass `benchmark.eval_timeout_s(n)`. A literal below 1800 is never allowed in a plan, notebook or skill (a test checks this).
 * **Row basis:** every result has `basis` = `eval` (rows from the evaluation result), `rerun` (the result had no rows, so the generated and expected SQL were re-run on `warehouse_id`, capped at `RERUN_ROW_CAP`) or `none` (nothing compared). Show `Summary.rows_basis` (the `Row basis` line of `write_results_md`) in `iterations/<kk>.md`; a high `none` count means `unit_mismatch` could not be detected, so pass `warehouse_id`.
