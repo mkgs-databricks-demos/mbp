@@ -358,6 +358,7 @@ Sessions also have **modes** (`edit`, `execute`, `configure`, `converge`) that c
 * **Dynamic task graph** — The setup notebook generates the wave task structure from the manifest, so different projects with different wave counts work without YAML changes. Jobs calls use API 2.2 and read every page, so graphs with more than 100 tasks work.
 * **Repair-friendly** — `run_if: ALL_DONE` on integrator/gate means failures get reported. Repair re-runs from the failed wave (with dependents); passing earlier waves are not re-run.
 * **Zero-compute cascade** — If/else gate checks use the Excluded propagation rule: when a gate fails, all downstream wave tasks are Excluded instantly (no wasted Genie Code compute).
+* **Build jobs run as the automation owner** — A Genie Code task starts only when the job's `run_as` identity has *Can run* on its automation, and automations cannot be shared (Genie Code docs; no Permissions API object type). Setup creates the automations as the identity that runs setup, so keep the build and smoke jobs' `run_as` at that same user. A service principal `run_as` fails before the session starts ("The job's run-as identity doesn't have Can run permission on this Genie Code task"; tested 2026-12-20, backlog item 34).
 
 ## Guardrails
 
