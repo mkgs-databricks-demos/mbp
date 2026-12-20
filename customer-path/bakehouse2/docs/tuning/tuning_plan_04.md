@@ -78,6 +78,23 @@
 **Status:** applied — top-N instruction on agent repaired to LIMIT only when N is named
 **Outcome:** a-008 STILL FAILING (column mismatch: agent returns correct 5 rows but column alias differs; candidate for benchmark_defect review)
 
+Exhaustion record (owner exception, added by the owner on 2026-12-20 after the wave 11 `mv_first` gate failed):
+
+```json
+{"question_id": "a-008", "category": "Filter / edge",
+ "owner_exception": "The iteration-4 change rewords the iteration-3 top-N agent instruction, whose exhaustion record is in tuning_plan_03.md. For a-008 the planned step 1 (comment on Active Customers or the view) was skipped in iteration 4, so this record is incomplete for that change. The owner accepts it for this run because tuning_plan_05.md reverts the change first (holdout fell 6.1 pp) and the iteration-4 evaluation is kept. Not a precedent: later agent changes need a complete record.",
+ "tried": [{"step": 1, "iteration": 2, "result": "still failing (tuning_plan_03.md): view comments say ORDER BY + LIMIT, no RANK; agent still emitted RANK()"},
+           {"step": 1, "iteration": 4, "result": "not tried: planned in this plan, skipped before the step-9 change"},
+           {"step": 2, "iteration": 2, "result": "not applicable (tuning_plan_03.md): no term is misread"},
+           {"step": 3, "iteration": 2, "result": "not applicable (tuning_plan_03.md)"},
+           {"step": 4, "iteration": 2, "result": "not applicable (tuning_plan_03.md); iteration 4 outcome suggests a column alias mismatch, a step-4 or benchmark_defect candidate"},
+           {"step": 5, "iteration": 2, "result": "not applicable (tuning_plan_03.md): measures are correct"},
+           {"step": 6, "iteration": 2, "result": "not applicable (tuning_plan_03.md): no missing measure"},
+           {"step": 7, "iteration": 2, "result": "not applicable (tuning_plan_03.md): no join problem"},
+           {"step": 8, "iteration": 2, "result": "not applicable (tuning_plan_03.md): no glossary term"}],
+ "follow_up": "tuning_plan_05.md reverts the step-9 rewording; a-008 then starts again at step 1 (or step 4 for the alias)"}
+```
+
 - `a-008`: "Which 5 customer states have the most active customers?" — check if the agent uses ORDER BY + LIMIT 5. If it does but the rows don't match, the issue may be a column mismatch (Customer State vs State).
 
 
