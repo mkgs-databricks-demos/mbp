@@ -36,8 +36,10 @@ questions:
   expected_sql: SELECT `Customer Gender`, MEASURE(`Customer Revenue`) AS customer_revenue, MEASURE(`Revenue per Customer`) AS revenue_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Customer Gender`
   tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'measure:Revenue per Customer', 'dimension:Customer Gender']
 - id: a-008
-  question: Which 5 customer states have the most active customers?
-  expected_sql: SELECT `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC LIMIT 5
+  question: Which 6 customer states have the most active customers?
+  expected_sql: SELECT `Customer State`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Customer State` LIMIT 6
+  benchmark_version: 2
+  version_reason: "Owner correction 2026-12-20: top 5 cut through a four-way tie at 7 active customers (ranks 3-6), so the expected rows were arbitrary; top 6 ends at a clean break (7 vs 6) and the state name breaks display ties."
   tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer State']
 - id: a-009
   question: How many unique customers did each franchise store serve? List the top 10 stores.

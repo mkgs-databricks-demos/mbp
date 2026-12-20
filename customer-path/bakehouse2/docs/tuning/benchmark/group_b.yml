@@ -594,7 +594,9 @@
   - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size
 - id: b-054
-  question: What is franchises-per-supplier for franchises that have no supplier record?
+  question: What is franchises-per-supplier for franchises that have no supplier record, and how many such franchises are there?
+  benchmark_version: 2
+  version_reason: "Owner correction 2026-12-20: the expected SQL also returns Franchise Count, which the question did not ask for, so correct single-column answers (NULL ratio) were judged wrong; the question now asks for the count too."
   expected_sql: |-
     SELECT MEASURE(`Supplier Coverage`) AS supplier_coverage, MEASURE(`Franchise Count`) AS franchise_count
     FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
