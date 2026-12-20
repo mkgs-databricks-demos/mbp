@@ -55,9 +55,15 @@ This project stands up modeled knowledge for `bakehouse_retail_sales`. It takes 
 
 ## Preview features
 
-Written by session 19 from `docs/previews/RECOMMENDATIONS.md`: one line per feature (`mv_relationships`, `query_time_joins`, `wikis`, `pages_publish`, `domain_creation`, `subagents_mode`, `local_mv_mode`) with the requested mode, the effective mode and the date. Downgrades and owner actions are in `docs/previews/RECOMMENDATIONS.md`.
+Written by session 19 (run 557758343291315) on 2026-12-20. Downgrades (none) and owner actions are in `docs/previews/RECOMMENDATIONS.md`.
 
-(No build run yet.)
+* `mv_relationships`: requested off, effective off (2026-12-20)
+* `query_time_joins`: requested off, effective off (2026-12-20)
+* `wikis`: requested off, effective off (2026-12-20)
+* `pages_publish`: requested off, effective off (2026-12-20)
+* `domain_creation`: requested off, effective off (2026-12-20)
+* `subagents_mode`: requested off, effective off (2026-12-20)
+* `local_mv_mode`: requested suggest, effective suggest (2026-12-20)
 
 ## Findings
 
