@@ -1,6 +1,6 @@
 # Spike: genie-build-waves as a Genie One co-worker (backlog item 35)
 
-Status: **SPIKE, done 2026-12-20; retested the same day (section "Retest") after `system.ai.sandbox` was enabled for Genie One.** Branch `mg-genie-build-waves-genie-one`. Raw evidence in the scratch project `/Users/matthew.giglia@databricks.com/scratch/spike-genie-one-sandbox` (`out/01_sandbox_probe.md`, `out/02_genie_one_probe.md`, `out/03_genie_one_sandbox_retest.md`). Nothing was deployed or run against a real build (build 2 is pending); every sandbox and probe conversation was deleted.
+Status: **SPIKE, done 2026-12-20; retested the same day (section "Retest") after `system.ai.sandbox` was enabled for Genie One.** Branch `mg-genie-build-waves-genie-one`. Raw evidence in the scratch project `/Users/matthew.giglia@databricks.com/scratch/spike-genie-one-sandbox` (`out/01_sandbox_probe.md`, `out/02_genie_one_probe.md`, `out/03_genie_one_sandbox_retest.md`, `out/04_genie_one_e2e.md`). An end-to-end test on a scratch instance (section "End-to-end test") deployed and ran a one-session build from Genie One; nothing touched a real build (build 2 is pending). Every sandbox and probe conversation was deleted.
 
 ## Question
 
@@ -31,9 +31,9 @@ Can a business user plan, set up and run a genie-build-waves build entirely from
 | --- | --- | --- | --- |
 | Plan and design (talk through the project, decompose into waves) | **Workaround**: works conversationally; needs `genie-build-planner` installed (workspace skill or published and enabled) to be authoritative | n/a | Planner reads README, `docs/manifest-schema.md` and the examples from the bundle path; Genie One can read `/Workspace` |
 | Write plan files and `waves.json` | **Workaround** (untested): Genie One's `outputs/` folder or granted write access | **Works** (verified write, read and delete under `/Workspace`) | |
-| Setup and deploy (`deploy_instance.py`, `bundle deploy`, setup job) | **Blocked**: no CLI, no `jobs` scope, and its own sandbox has no credential | **Works up to validate** from Genie Code (`bundle validate --strict` OK); from Genie One the CLI is signed in as the owner, but validate, deploy and `jobs run-now` were not run (build 2 pending) | Setup creates the automations as its `run_as` identity, and the build must run as that owner (item 34) |
+| Setup and deploy (`deploy_instance.py`, `bundle deploy`, setup job) | **Blocked**: no CLI, no `jobs` scope, and its own sandbox has no credential | **Works up to validate** from Genie Code (`bundle validate --strict` OK); **Works from Genie One** on a scratch instance (end-to-end test): validate, `deploy_instance.py`, setup with smoke | Setup creates the automations as its `run_as` identity, and the build must run as that owner (item 34) |
 | Execute sessions | **By design not in Genie One**: sessions are Genie Code job tasks (`genie_code` task type, auto-approve, `readSkillFile`, `runGit`) | same | Genie One only starts the build |
-| Start the build job, read status, repair | **Blocked** from code (no `jobs` scope); no connector offers Jobs actions | **Works** for reads, including from Genie One (`list-runs` in the retest); run-now and repair untested | A read-only status brief might work via Genie One SQL over `system.lakeflow` job tables (not tested) |
+| Start the build job, read status, repair | **Blocked** from code (no `jobs` scope); no connector offers Jobs actions | **Works** from Genie One: `jobs run-now` (setup, build) and status reads (end-to-end test); repair untested | A read-only status brief might work via Genie One SQL over `system.lakeflow` job tables (not tested) |
 | Monitor on a schedule | **Workaround**: Genie One scheduled tasks (post results to a chat thread and email; per the docs, shared skills work in them) could call the same tools once they exist (not tested) | n/a | The genie-build-monitor skill is Genie Code-only today (`runGit`, repair) |
 
 In short, the blocker is not the sandbox but **getting a credentialed one to Genie One**. Since the retest, Genie One can load `system.ai.sandbox` and run the CLI as the owner in a REST-created sandbox. What remains is that a sandbox Genie One creates itself has no credential, so something outside Genie One must create the sandbox (REST, with `spec.identity.databricks_access_token_included`) and give Genie One its id. Genie One's own code execution still cannot call the Jobs API (no `jobs` scope; calling the Sandbox API from it was not tried).
@@ -46,6 +46,19 @@ Caller = owner, through `POST /api/2.0/genie/one/responses` (body `{"input": "..
 2. **Sandbox created by Genie One.** Genie One called `create_sandbox` (`mas-sbx-de6f868699954135986aec60`), `run_code` and `delete_sandbox` (`deleted: true`). In it, `current-user me` failed with "no DEFAULT profile configured", `/run/lakebox/databrickscfg` is 61 bytes, only `DATABRICKS_CONFIG_FILE` and `DATABRICKS_CONFIG_PROFILE` are set, and `/Workspace` is blocked. The Sandbox API returns 404 for that id (MCP sandboxes are not visible to it), so the deletion is confirmed only by the MCP result.
 
 Cleanup: the REST sandbox was deleted (GET 404) and all three retest conversations were deleted (DELETE 200, GET 404). A sandbox from an earlier Genie One UI test (outside this spike) returned no id and could not be deleted from here.
+
+## End-to-end test (2026-12-20, scratch instance, option B)
+
+Evidence: `out/04_genie_one_e2e.md`. Something outside Genie One created a REST sandbox with the owner's token (`gbw-g1-e2e`); Genie One's own code execution cannot (`POST /api/2.0/sandboxes` -> PermissionDenied). Then, one command per Genie One turn, all through `system.ai.sandbox` `run_code` with that id:
+
+1. Sparse clone of this branch; `bundle validate --strict`; `deploy_instance.py --check-only`; `deploy_instance.py` (instance `-g1-e2e`: 3 new jobs, creator and `run_as` = owner, post-deploy checks passed).
+2. A real `git push` of a throwaway branch with the owner's Git credential: the sandbox has the Databricks Git credential helper preconfigured (GitHub OAuth); with the helper disabled the push fails.
+3. `jobs run-now` setup with `run_smoke=true`: SUCCESS in 97 s, skills published, 4 automations owned by the owner, smoke 2/2 iterations.
+4. `jobs run-now` build: `BUILD_PASSED`; the session wrote `out/hello.md` as the owner and loaded its skill through MCP. Genie One's `jobs get-run` read matched.
+
+Lessons for a Genie One skill: one command per turn (a long multi-step prompt failed after 318 s with no tool call); CLI 1.31.0 `jobs run-now` takes parameters only as `--json` with `job_id` inside it; quote variable values (a project name with spaces broke an unquoted `$(...)`); MCP `run_code` commands do not appear in the sandbox's REST command log, so check effects.
+
+Left for the owner: the throwaway remote branch `mg-genie-sbx-e2e-push-test` (deleting it needs the owner's confirmation), the 3 scratch jobs, 4 automations, the schema `hls_fde_dev.scratch_gbw_g1e2e` and the bundle folder.
 
 ## Options
 
