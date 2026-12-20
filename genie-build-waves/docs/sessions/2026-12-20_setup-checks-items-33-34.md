@@ -8,7 +8,7 @@ Build 2 has had no run since 22979942582369. Waves 2-18 and 2-19 wait on an owne
 
 ## Item 34 filed: published UC skills that Genie Code cannot load
 
-Every bakehouse2 session reports "skill file not found" for the runner skill in `hls_fde_dev.dev_matthew_giglia_ontology_sdk` and follows the workspace copy. Tests the same day: the UC API shows the skills exist and are finalized; interactive `readSkillFile` as the same user fails for the child's runner skill and for the unique `ontology_tuning` skill in that schema, and loads the `..._build_waves` runner copy and a skill in another schema. Likely cause: Genie Code reads only installed UC skills, and setup publishes but cannot install (no install API found). Not confirmed by installing one; the job-task context was not tested separately (the child's job sessions show the same result). Proposed fix in the backlog section.
+Every bakehouse2 session reports "skill file not found" for the runner skill in `hls_fde_dev.dev_matthew_giglia_ontology_sdk` and follows the workspace copy. Tests the same day: the UC API shows the skills exist and are finalized; interactive `readSkillFile` as the same user fails for the child's runner skill and for the unique `ontology_tuning` skill in that schema, and loads the `..._build_waves` runner copy and a skill in another schema. Cause confirmed afterwards: API-published skills show as Disabled under Customizations > Skills. The owner enabled `ontology-domain-research`; `readSkillFile` then loaded it by fqn and by bundle name, while the still-disabled `ontology_tuning` stayed "not found". No enable API found; the job-task context was not tested separately. Proposed fix in the backlog section.
 
 ## Item 33 confirmed and built, with build-2 observation 16's setup check
 

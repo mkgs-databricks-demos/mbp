@@ -43,7 +43,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 31 | Monitor lessons stay in the monitor's own notes (added 2026-12-19) | Open | Adopt (confirmed 2026-12-19; with P5, items 12 and 26) | No |
 | 32 | Level 5 monitor: decide for the owner within a written policy (added 2026-12-19) | Proposed | Defer (confirmed 2026-12-19): shadow mode first, after the prerequisites below | No |
 | 33 | Monitor cannot read the project's Git folder (added 2026-12-19) | Done 2026-12-20 on `mg-genie-build-waves-setup-checks` (setup grants `CAN_READ` on the Git folder or prints the command; monitor start check exports the manifest; README); with build-2 observation 16's setup check that the status folder is git-ignored | Adopt (confirmed 2026-12-20) | Done once that branch merges; until then grant by hand |
-| 34 | Published UC skills that Genie Code cannot load (added 2026-12-20) | Open: evidence and a likely cause; fix not started | Adopt (proposed) | **Yes**: know which skill text sessions follow |
+| 34 | Published UC skills that Genie Code cannot load (added 2026-12-20) | Open: cause confirmed 2026-12-20 (published skills start Disabled; enabling one makes it load); fix not started | Adopt (proposed) | **Yes**: know which skill text sessions follow |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P1, P3, P5, P6 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 Items that should be built together (each section also says so):
@@ -508,14 +508,15 @@ Evidence (2026-12-20):
 
 * `GET /api/2.1/unity-catalog/skills/<fqn>`: the child's runner skill and the SDK's `ontology_*` skills exist and are finalized (runner finalized 2026-12-19 08:24 UTC, SDK skills 2026-12-20 00:46 UTC).
 * `readSkillFile` in an interactive Genie Code session as the same user: `skills/hls_fde_dev.dev_matthew_giglia_ontology_sdk.genie_build_session_runner/SKILL.md` and `...ontology_sdk.ontology_tuning/SKILL.md` are not found; `skills/hls_fde_dev.dev_matthew_giglia_build_waves.genie_build_session_runner/SKILL.md` (the copy build 1 sessions loaded in November) and a skill in another schema load.
-* So the cause is not the skill name (a unique SDK skill fails too) and not publishing. The likely cause: Genie Code reads only the UC skills the user has installed (Customizations > Skills; the Genie One docs say "Install a skill to use it in your chats"), and setup publishes but cannot install. No public install API was found. Not yet confirmed by installing one of the child's skills and reading it again.
+* So the cause is not the skill name (a unique SDK skill fails too) and not publishing.
+* **Cause confirmed (2026-12-20, interactive):** a skill published through the API appears under Customizations > Skills as "Your skill" with its toggle **Disabled**, and Genie Code loads only enabled skills. The owner enabled `ontology-domain-research` (not used by any remaining wave of the running child build); `readSkillFile` then loaded it by fqn and by bundle name, while `ontology_tuning` (still disabled) stayed "not found". The child's runner, integrator and monitor skills are also listed as Disabled; the `..._build_waves` copies that load were enabled earlier by hand. No public API to enable a skill was found. Not yet checked in a job task (sessions run as the same user, so the same setting is expected to apply).
 
 Why it matters: sessions follow whatever `SKILL.md` is at `skills_dir` when they run, not the published text. For an instance source-linked to a live checkout (the child reads `mbp/genie-build-waves/src/skills/...`), an edit there reaches running sessions at once, and the published copy, which setup and the monitor treat as the reference, is never used.
 
 Proposed: **adopt**.
 
-* **Confirm the cause:** install one published skill for the build's run-as identity, re-read it, then run one session.
-* **README / setup summary:** after the first publish, install the runner and integrator skills for the `run_as` identity (or publish to a schema whose skills are already installed); setup prints that as an `action`.
+* **Confirm in a job task:** one session (or the smoke automation) after enabling the runner skill reports that it loaded the UC copy.
+* **README / setup summary:** after the first publish, the `run_as` user enables the runner and integrator skills in Customizations > Skills (a skill another identity runs as cannot be enabled this way; check the job's `run_as`); setup prints that as an `action` naming the skills. Enable them between runs, not during one: sessions switch from the workspace copy to the published text.
 * **Runner:** record `skill_source` (`uc:<fqn>` or `workspace:<path>`) in the status file; the gate or ledger warns when a published skill was not used.
 * **Smoke:** the smoke automation reports whether the UC runner skill loaded, so setup's smoke result shows it before the first build run.
 
