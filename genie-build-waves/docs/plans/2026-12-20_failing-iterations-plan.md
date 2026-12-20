@@ -1,7 +1,7 @@
 # Plan: a repair re-runs failed and blocked sessions (backlog item 7, P1)
 
 **Date:** 2026-12-20
-**Status:** Approved 2026-12-20 (owner accepted the recommendation for Q1-Q4). Spikes S0 and S1 run 2026-12-20: **S0 passes, S1 fails for Option A as designed** (see "Spike results"). Stopped for an owner decision (Q2); no other phase started.
+**Status:** Approved 2026-12-20 (owner accepted the recommendation for Q1-Q4). Spikes S0 and S1 run 2026-12-20: **S0 passes, S1 fails for Option A as designed**. Follow-up spikes the same day: **A2 passes, S1c rules out B2** (see "Spike results"). Q5 open, recommendation A2; no other phase started.
 **Backlog:** item 7 in `docs/plans/2026-11-15_framework-backlog.md` (confirmed adopt); P1 in `docs/plans/2026-12-13_build-efficiency-proposals.md` (confirmed adopt). Builds on `docs/plans/2026-11-15_failing-session-iterations-design.md` (Options A and B).
 **Unblocks:** item 13 (repair guide row back to a plain repair), item 14 (keep-the-run path becomes a plain repair), item 21 (`prior_status` input), and item 32's first prerequisite.
 
@@ -96,6 +96,23 @@ Conclusion: a failing task in a child job only re-runs itself on repair, never t
 * **B2, continuation-pass retry with repair detection.** `find_incomplete_sessions` lists `fail`, `error` and `blocked` sessions when it runs inside a repair (detected from `repair_history`), and a retry mode in the runner restarts them. Only robust if a repaired `for_each` re-runs all iterations when its inputs changed; that needs one more spike (S1c) before choosing it.
 * **Keep today's rule** (fresh run with `only`) and build only D5 (skip-passed fresh-run mode), which already removes most of the wasted time.
 
+### Follow-up spikes: A2 and S1c (2026-12-20)
+
+Extra throwaway assets: session-only job `[scratch] spike-failing-iterations session-only` (793145987563031, one task `a2_session`); S1c job `[scratch] spike-failing-iterations s1c` (1038307725269540); notebooks `a2_session`, `a2_driver`, `s1c_find` in the same scratch folder. `a2_session` stands in for Genie Code: always SUCCESS, writes `status/<parent_run_id>/<session_id>.json` (`fail` until the fix flag exists) and counts its own runs.
+
+| Spike | Run | Result |
+|---|---|---|
+| A2 (child = `session`, then `status_check` driver; driver gets `{{job.run_id}}` and `{{task.run_id}}`) | parent 407443842394825, repair 745232297765671 | **Pass.** Original: session `a` pass, session `d` wrote `fail`, the driver failed `d`'s child run and iteration (`in_repair: false`). The serverless automatic retry (attempt 1, about 60 s later) was told apart correctly: its task run id was not in any `REPAIR` entry, so it only re-checked (`in_repair: false`). After the fix flag, the repair re-ran only `d`'s iteration; the child repair re-ran only the driver (attempt 2), whose task run id was listed in the child's new `REPAIR` entry (`in_repair: true`), so it started the session-only job (run 902488747061940, SUCCESS, 13 s including wait), read `pass` and succeeded. Status files: `a` ran once, `d` ran twice. Parent run ended SUCCESS |
+| S1c (B2 shape: `w_find` sets task value `retry`; `w_retry` for_each over it) | 928839915481894, repair 103735950386290 | **B2 ruled out as designed.** Original `retry` = 1 item, `w_retry` ran 1 iteration. After the repair flag, the repaired `w_find` set 2 items and the dependent `w_retry` **failed at once** with `Inputs of a For each task repair must resolve to the same total iterations as the original run. Original run: 1 iterations; Repair run: 2 iterations` (CLIENT_ERROR). A repair cannot change how many iterations a `for_each` has, so a retry list that grows on repair is impossible. Not tested: a `for_each` that was Excluded in the original attempt (the real B2 shape), and same count with different contents |
+
+What A2 means for the design:
+
+* The child-job layout from D1 stays; only `status_check` changes: in a repair it starts a one-task **Genie Code session job** (`run_now`, then wait) before checking. So each instance has three jobs: build, session (child: placeholder `session` + driver), session-only (the Genie Code runner). Setup resets all three with the same Genie Code configuration.
+* The driver needs `CAN_MANAGE_RUN` on the session-only job for its run-as identity, and reads `repair_history` of its own child run (`CAN_VIEW`).
+* The driver's notebook waits while a repair re-runs a session (minutes to hours for converge sessions). Only repairs pay this; original runs keep today's cost. Set the driver's timeout above the session timeout.
+* Status checks must stay idempotent: the serverless automatic retry re-runs a failed driver once, about 60 s later.
+* The session's conversation id in a repair lives in the session-only job's run, which the driver records (`session_rerun.run_id`), so the gate and monitor follow that link instead of the child's `session` task (D4).
+
 ## Work breakdown
 
 | Phase | Change | Files | Checks |
@@ -119,7 +136,7 @@ Accepted 2026-12-20: Q1 A (every `blocked` fails the iteration), Q2 A (stop and 
 | Q2 | Option A only, or B as a fallback? | A; A then B if S0/S1 fail | **A**, and stop to decide if a spike fails |
 | Q3 | Build the skip-passed fresh-run mode (D5)? | Yes / later | **Yes** (phase 6): setup re-patches force fresh runs (it happened in a consumer build) and item 21 needs the same input |
 | Q4 | When to build | before or after the current consumer build finishes | **After** (phases 2-5 change the job graph and notebooks running builds read); phase 0 spikes and phase 1 can start now in the framework Git folder |
-| Q5 | (after S1b) How to re-run the Genie Code task on repair | A2, A3, B2, or keep today's rule plus D5 | Open: see "Spike results" |
+| Q5 | (after S1b) How to re-run the Genie Code task on repair | A2, A3, B2, or keep today's rule plus D5 | **A2** (passes its spike; B2 is ruled out by S1c; A3 waits for every session, not only repairs). Still to check before phase 2: S2 (a real Genie Code task started by `run_now` from a notebook behaves like today) |
 
 ## Where to build it
 
