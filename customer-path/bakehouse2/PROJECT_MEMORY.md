@@ -8,9 +8,9 @@ This project stands up modeled knowledge for `bakehouse_retail_sales`. It takes 
 
 ## Status
 
-* Phase: **build run 1 in progress (2026-12-19).** Waves 0-3 passed on SDK 0.2.0; wave 4 stopped on an SDK dashboard defect, fixed in SDK 0.2.1; run 1 continues from wave 4 on 0.2.1 (`docs/sessions/2026-12-19_owner-sdk-0.2.1.md`). Owner setup: Scaffold committed, genie-build-waves instance deployed, setup passed with 0 manifest errors. Run 1 uses every preview `off`; run 2 repeats with previews on. Details and IDs: `docs/sessions/2026-12-19_owner-setup-run-1.md`.
+* Phase: **build run 1 in progress (2026-12-19).** Waves 0-3 passed on SDK 0.2.0; wave 4 stopped on an SDK dashboard defect, fixed in SDK 0.2.1; run 1 continues from wave 4 on 0.2.1 (`docs/sessions/2026-12-19_owner-sdk-0.2.1.md`). Waves 4-10 passed; wave 11 stopped on the `mv_first` gate check. SDK 0.2.2 fixes follow-up chain scoring (chains scored 0 through iteration 4), so the project moved to 0.2.2 (`docs/sessions/2026-12-20_owner-sdk-0.2.2.md`). Owner setup: Scaffold committed, genie-build-waves instance deployed, setup passed with 0 manifest errors. Run 1 uses every preview `off`; run 2 repeats with previews on. Details and IDs: `docs/sessions/2026-12-19_owner-setup-run-1.md`.
 * Pages go to this project's own Discover domain (`sdk_config.json` `pages_domain_id`), so page titles need no project prefix.
-* Bundle target: `dev`. Build branch: `genie-build-bakehouse2`. SDK: `0.2.1` (`sdk_config.json` `sdk_distribution`; scaffolded with 0.2.0, moved to 0.2.1 on 2026-12-19).
+* Bundle target: `dev`. Build branch: `genie-build-bakehouse2`. SDK: `0.2.2` (`sdk_config.json` `sdk_distribution`; scaffolded with 0.2.0, moved to 0.2.1 on 2026-12-19 and to 0.2.2 on 2026-12-20).
 * History: see `docs/sessions/INDEX.md`.
 
 ## Layout
@@ -32,7 +32,7 @@ This project stands up modeled knowledge for `bakehouse_retail_sales`. It takes 
 
 * `ontology-metric-views/.databricks/bundle/dev/variable-overrides.json` and `ontology-genie-agents/.databricks/bundle/dev/variable-overrides.json` hold the workspace values (see each bundle README). They are gitignored. Sessions never print, edit or commit them.
 * Read access to every source table and volume. The `inputs_report` session (wave `0`) checks this.
-* Wheel mode: the SDK wheel `0.2.1` in the SDK `sdk_wheels` volume, `sdk_volume_path` in the metric-views overrides, and `READ VOLUME` for the run-as principals (wave `3` `manual_prereqs`).
+* Wheel mode: the SDK wheel `0.2.2` in the SDK `sdk_wheels` volume, `sdk_volume_path` in the metric-views overrides, and `READ VOLUME` for the run-as principals (wave `3` `manual_prereqs`).
 * `sdk_config.json` `pages_domain_id` (an existing Discover domain), or the Pages session runs the dry run only (wave `4` `manual_prereqs`).
 * SDK skills published to Unity Catalog before the build starts, recorded in `sdk_config.json` `skills`; setup's `skill_load` check passes.
 * The scaffolded files are committed and pushed on `genie-build-bakehouse2` by the owner before the first build (B40; setup's `scaffold_committed` check).

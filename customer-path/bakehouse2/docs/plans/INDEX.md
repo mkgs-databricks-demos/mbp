@@ -4,7 +4,7 @@
 
 This is a genie-build-waves manifest that runs the Genie Ontology Modeled Knowledge SDK pipeline for one domain. It goes from Unity Catalog source tables plus supplemental business context to parameterized metric views with relationships, then UC Pages, wikis, curated Genie Agents with a companion dashboard and sub-agent routers, exhaustive MV-first tuning until accuracy flattens, an independent report simulation, a preview recommendations report and an optional cross-domain router.
 
-* Manifest: [waves.json](waves.json) (`hybrid` workflow, branch `genie-build-bakehouse2`, bundle target `dev`, SDK `0.2.1`, waves `0`..`4`, `4b`, `5`..`16`). Wave ids are append-only: a new session takes a letter suffix (07b, 08b, 08c, 10a-10c), a new wave between existing ones takes a letter suffix (`4b`), and other new waves take ids after `14` (`15`, `16`). Waves run in manifest order; existing ids never change.
+* Manifest: [waves.json](waves.json) (`hybrid` workflow, branch `genie-build-bakehouse2`, bundle target `dev`, SDK `0.2.2`, waves `0`..`4`, `4b`, `5`..`16`). Wave ids are append-only: a new session takes a letter suffix (07b, 08b, 08c, 10a-10c), a new wave between existing ones takes a letter suffix (`4b`), and other new waves take ids after `14` (`15`, `16`). Waves run in manifest order; existing ids never change.
 * Plans: [plans/](plans/).
 * `build_root` = this project's root (the folder with `sdk_config.json`). The build branch is the manifest's top-level `branch` (also the job parameter).
 * Approvals: `authorization_policy.monitor_may_authorize` covers `jobs.run_now`, `bundle.deploy`, `volume.write` and `workspace.write` on each session's `owned_assets`. Every deploying session names its project bundle in an explicit `bundle.deploy` authorization, and every session that runs `register_metric_views` has `jobs.run_now`. Session 05 has a `sql.ddl` authorization for its `scratch_bakehouse2_*` dry-run views only.
@@ -96,7 +96,7 @@ Owned paths are disjoint within each wave. Tuning sessions take over files from 
 | `docs/previews/*.md` | 06, 07, 07b, 08b, 08c, 20 | 19 | suggest-mode previews and owner requests |
 | `docs/previews/RECOMMENDATIONS.md` | 19 | owner | every suggestion as an owner request; downgraded features with probe results |
 
-SDK modules: `config` (01), `mv_yaml` + `manifest` + `relationships` + `dry_run` (05, 06, 12-17), `pages` (07), `wikis` (07b), `geniespace` (08, 09, 11), `dashboard` (08b, 09), `subagents` (08c, 09, 20), `benchmark` (10-18), `setup_project.deploy_guard` (every deploying session). Projects use the installed SDK wheel `0.2.1` (registration wave `manual_prereqs` `P-wheel`); only a project scaffolded with vendor=True loads the vendored copy through `load_sdk()`.
+SDK modules: `config` (01), `mv_yaml` + `manifest` + `relationships` + `dry_run` (05, 06, 12-17), `pages` (07), `wikis` (07b), `geniespace` (08, 09, 11), `dashboard` (08b, 09), `subagents` (08c, 09, 20), `benchmark` (10-18), `setup_project.deploy_guard` (every deploying session). Projects use the installed SDK wheel `0.2.2` (registration wave `manual_prereqs` `P-wheel`); only a project scaffolded with vendor=True loads the vendored copy through `load_sdk()`.
 
 ## Required checks
 
