@@ -2276,14 +2276,14 @@
       "manual_prereqs": [
         {
           "session_id": "P2-5",
-          "title": "Child build on a second domain with SDK 0.2.0 following docs/customer-path/run_plan.md (previews off, then suggest / apply in a preview-enabled workspace): the owner creates a separate Git folder on a feature branch, runs the guided notebook, deploys a second genie-build-waves instance, runs setup and drives the child build to its verdict, logging every intervention; then sets customer_path_root in .local/build-2.json",
+          "title": "Child builds on a second domain with SDK 0.2.x following docs/customer-path/run_plan.md, one child per preview setting (previews off, then every preview on in a preview-enabled workspace, same frozen benchmark): the owner creates a separate Git folder on a feature branch for each, runs the guided notebook, deploys a genie-build-waves instance, runs setup and drives each child build to its verdict, logging every intervention; then sets customer_path_baseline_root (previews off) and customer_path_root (previews on) in .local/build-2.json",
           "plan_file": "build-2/81_customer_path_report.md",
-          "done_when": ".local/build-2.json has customer_path_root, and that folder's .build-status has a build_verdict.json from a finished child build on SDK 0.2.0"
+          "done_when": ".local/build-2.json has customer_path_baseline_root and customer_path_root, and each folder's .build-status has a build_verdict.json from a finished child build on SDK 0.2.x"
         }
       ],
       "gate": [
         "All session status files have status pass",
-        "docs/customer-path/run_report_0.2.0.md states the child build verdict per preview setting; report as check 'customer_path_verdict'",
+        "docs/customer-path/run_report_0.2.0.md states the child build verdict per preview setting (previews off from customer_path_baseline_root, previews on from customer_path_root) and compares their accuracy on the shared benchmark; report as check 'customer_path_verdict'",
         "Every intervention in the report links a documented prerequisite or a request in docs/plans/build-3/REQUESTS.md; report as check 'interventions_closed'",
         "Every relative link in docs/design/** and docs/diagrams/** resolves to an existing file; report as check 'design_links'"
       ],
