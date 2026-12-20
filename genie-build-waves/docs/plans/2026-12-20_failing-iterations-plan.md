@@ -1,7 +1,7 @@
 # Plan: a repair re-runs failed and blocked sessions (backlog item 7, P1)
 
 **Date:** 2026-12-20
-**Status:** Approved 2026-12-20 (owner accepted the recommendation for Q1-Q4). Spikes S0 and S1 run 2026-12-20: **S0 passes, S1 fails for Option A as designed**. Follow-up spikes the same day: **A2 passes, S1c rules out B2** (see "Spike results"). Q5 open, recommendation A2; no other phase started.
+**Status:** Approved 2026-12-20 (owner accepted the recommendation for Q1-Q4). Spikes S0 and S1 run 2026-12-20: **S0 passes, S1 fails for Option A as designed**. Follow-up spikes the same day: **A2 passes, S1c rules out B2, S2 passes with real Genie Code tasks** (see "Spike results"). Q5 open, recommendation A2; no other phase started.
 **Backlog:** item 7 in `docs/plans/2026-11-15_framework-backlog.md` (confirmed adopt); P1 in `docs/plans/2026-12-13_build-efficiency-proposals.md` (confirmed adopt). Builds on `docs/plans/2026-11-15_failing-session-iterations-design.md` (Options A and B).
 **Unblocks:** item 13 (repair guide row back to a plain repair), item 14 (keep-the-run path becomes a plain repair), item 21 (`prior_status` input), and item 32's first prerequisite.
 
@@ -113,6 +113,17 @@ What A2 means for the design:
 * Status checks must stay idempotent: the serverless automatic retry re-runs a failed driver once, about 60 s later.
 * The session's conversation id in a repair lives in the session-only job's run, which the driver records (`session_rerun.run_id`), so the gate and monitor follow that link instead of the child's `session` task (D4).
 
+### S2: real Genie Code tasks (2026-12-20)
+
+A scratch Genie Code automation `spike-failing-iterations:s2-session` (`genie_code/tree/159535215547297/scheduled_insights/6ffd8169c5cb4472a0d904a5c53546b7`; separate from the build, smoke and capability automations) whose prompt may only write one status file: check the fix flag, write `status/<parent_run_id>/<session_id>.json` (`writer: genie_code`, the `nonce` parameter, `fixed_flag_seen`), reply one line. It replaced the stand-in in both the child job's `session` task and the session-only job (`genie_task.parameters` from `{{job.parameters.*}}`, `max_retries: 0`).
+
+| Step | Run | Result |
+|---|---|---|
+| Original | parent 1019879852432938 | **Pass.** Both iterations started child runs whose Genie Code task ran (about 58 s each), resolved every parameter (the nonce from the parent's `for_each` input reached the prompt: `n7c41a`, `n7c41e`), wrote the status file in the workspace and returned `genie_task_output.conversation_id` (159535215547298, 159535215547299). `s2e` wrote `fail`; its driver failed the child run and iteration; the serverless automatic retry only re-checked. Child runs ran as the owner (`creator_user_name`), like today's build tasks |
+| Repair after the fix flag | repair 319423386381248 | **Pass.** Only `s2e`'s iteration re-ran; its child repair re-ran only the driver, which found itself in the new `REPAIR` entry and started the session-only job (run 556980100092878, trigger `ONE_TIME`, Genie Code task 59 s, new conversation 159535215547304). That session saw the flag and wrote `pass` with the session-only job's own nonce (`rerun-via-session-only-job`), which proves the re-run, not the original, wrote the file. The driver read `pass`; the parent run ended SUCCESS. `s2a` was not re-run (one conversation, original nonce) |
+
+Not covered by S2 (check in the phase 7 scratch end-to-end with the real runner): a run-as service principal instead of the owner, MCP connections and UC Skill loading inside the child and session-only jobs, the step limit and continuation passes, and long sessions near the driver's timeout. A repair starts a **new** conversation (it does not resume the original one), so the runner's retry path must rely on the status file and summary, as continuation passes already do.
+
 ## Work breakdown
 
 | Phase | Change | Files | Checks |
@@ -136,7 +147,7 @@ Accepted 2026-12-20: Q1 A (every `blocked` fails the iteration), Q2 A (stop and 
 | Q2 | Option A only, or B as a fallback? | A; A then B if S0/S1 fail | **A**, and stop to decide if a spike fails |
 | Q3 | Build the skip-passed fresh-run mode (D5)? | Yes / later | **Yes** (phase 6): setup re-patches force fresh runs (it happened in a consumer build) and item 21 needs the same input |
 | Q4 | When to build | before or after the current consumer build finishes | **After** (phases 2-5 change the job graph and notebooks running builds read); phase 0 spikes and phase 1 can start now in the framework Git folder |
-| Q5 | (after S1b) How to re-run the Genie Code task on repair | A2, A3, B2, or keep today's rule plus D5 | **A2** (passes its spike; B2 is ruled out by S1c; A3 waits for every session, not only repairs). Still to check before phase 2: S2 (a real Genie Code task started by `run_now` from a notebook behaves like today) |
+| Q5 | (after S1b) How to re-run the Genie Code task on repair | A2, A3, B2, or keep today's rule plus D5 | **A2** (passes its spike; B2 is ruled out by S1c; A3 waits for every session, not only repairs). S2 passed (real Genie Code tasks in the child and session-only jobs, re-run by the driver on repair); the remaining checks move to the phase 7 end-to-end |
 
 ## Where to build it
 
