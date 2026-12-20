@@ -318,3 +318,68 @@ def map_iterations(inputs, entries, not_before=None):
         else:
             warnings.append(f"iteration #{i} has no matching input; not matched to a session")
     return out, warnings
+
+
+# --------------------------------------------------------------------------- session job driver
+# Backlog item 7 / P1, plan docs/plans/2026-12-20_failing-iterations-plan.md (A2). Each for_each
+# iteration runs a small session job: the Genie Code session, then session_status_check (the
+# driver). The driver fails the child run, and so the iteration, when the session did not pass,
+# so a repair of the build run re-runs that iteration. Jobs repairs the child run in place and
+# re-runs only the driver, so in a repair the driver re-runs the session itself (session-only
+# job) before checking.
+
+# D2 (owner decision Q1, 2026-12-20): every final status but pass fails the iteration, blocked
+# included. Missing, unreadable and non-final statuses do not: the continuation pass handles them.
+ITERATION_FAIL_STATUSES = frozenset({"fail", "error", "blocked"})
+
+
+def iteration_verdict(status, problem=None) -> dict:
+    """{"fail": bool, "status": str | None, "reason": str} for one session's iteration.
+
+    status: the parsed status file (read_status_file), or None. problem: read_status_file's
+    'missing' / 'unreadable', if any.
+    """
+    if problem or not isinstance(status, dict):
+        what = problem or "unreadable"
+        return {"fail": False, "status": None,
+                "reason": f"status file {what}: left to the continuation pass"}
+    value = status.get("status")
+    if value == "pass":
+        return {"fail": False, "status": value, "reason": "pass"}
+    if value in ITERATION_FAIL_STATUSES:
+        extra = ""
+        if value == "blocked":
+            on = status.get("blocked_on")
+            blocking = str(status.get("blocking") or "").strip()
+            extra = "".join([f" on {on}" if on else "", f": {blocking[:200]}" if blocking else ""])
+        return {"fail": True, "status": value,
+                "reason": f"session ended {value}{extra}; a repair re-runs it after the fix"}
+    return {"fail": False, "status": value,
+            "reason": f"status {value!r} is not final: left to the continuation pass"}
+
+
+def in_repair_attempt(repair_history, task_run_id) -> bool:
+    """True when task_run_id belongs to a REPAIR of the run (runs/get include_history=true).
+
+    repair_history: list of dicts (API JSON: type, task_run_ids) or SDK objects with the same
+    attributes. The original attempt and the serverless automatic retry of a failed task are not
+    listed in any REPAIR entry, so they return False (spikes A2 and S2, 2026-12-20).
+    """
+    try:
+        tid = int(task_run_id)
+    except (TypeError, ValueError):
+        return False
+    for h in repair_history or []:
+        get = h.get if isinstance(h, dict) else (lambda k, _h=h: getattr(_h, k, None))
+        kind = get("type")
+        kind = getattr(kind, "value", kind)
+        if kind != "REPAIR":
+            continue
+        if tid in {int(x) for x in (get("task_run_ids") or [])}:
+            return True
+    return False
+
+
+def driver_action(repair_history, task_run_id) -> str:
+    """'rerun_session' in a repair attempt, else 'check_only'."""
+    return "rerun_session" if in_repair_attempt(repair_history, task_run_id) else "check_only"

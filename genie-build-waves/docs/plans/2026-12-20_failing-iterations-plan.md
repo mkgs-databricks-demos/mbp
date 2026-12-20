@@ -1,7 +1,7 @@
 # Plan: a repair re-runs failed and blocked sessions (backlog item 7, P1)
 
 **Date:** 2026-12-20
-**Status:** Approved 2026-12-20 (owner accepted the recommendation for Q1-Q4). Spikes S0 and S1 run 2026-12-20: **S0 passes, S1 fails for Option A as designed**. Follow-up spikes the same day: **A2 passes, S1c rules out B2, S2 passes with real Genie Code tasks** (see "Spike results"). Q5 open, recommendation A2; no other phase started.
+**Status:** Approved 2026-12-20 (owner accepted the recommendation for Q1-Q4). Spikes S0 and S1 run 2026-12-20: **S0 passes, S1 fails for Option A as designed**. Follow-up spikes the same day: **A2 passes, S1c rules out B2, S2 passes with real Genie Code tasks** (see "Spike results"). Q5 accepted 2026-12-20: A2. Phase 1 done 2026-12-20 on `mg-genie-build-waves-failing-iterations` (from the ledger branch; session summary `docs/sessions/2026-12-20_failing-iterations-phase-1.md`). Phases 2-7 not started (2-5 wait for the current consumer build).
 **Backlog:** item 7 in `docs/plans/2026-11-15_framework-backlog.md` (confirmed adopt); P1 in `docs/plans/2026-12-13_build-efficiency-proposals.md` (confirmed adopt). Builds on `docs/plans/2026-11-15_failing-session-iterations-design.md` (Options A and B).
 **Unblocks:** item 13 (repair guide row back to a plain repair), item 14 (keep-the-run path becomes a plain repair), item 21 (`prior_status` input), and item 32's first prerequisite.
 
@@ -129,7 +129,7 @@ Not covered by S2 (check in the phase 7 scratch end-to-end with the real runner)
 | Phase | Change | Files | Checks |
 |---|---|---|---|
 | 0 | Spikes S0-S5 with a throwaway job and a scratch instance | none committed (results into this plan) | table above |
-| 1 | `session_status.iteration_should_fail(status)` (D2) and the `status_check` notebook | `src/notebooks/session_status.py`, `src/notebooks/session_status_check.ipynb` (new) | unit tests for every status and for missing/unreadable files |
+| 1 | D2 rule (`iteration_verdict`) and A2 repair detection (`in_repair_attempt`, `driver_action`) in `session_status.py`; the `session_status_check` driver notebook (check, and in a repair re-run the session through the session-only job first) | `src/notebooks/session_status.py`, `src/notebooks/session_status_check.ipynb` (new) | unit tests for every status, missing/unreadable files, original / automatic retry / repair attempts; driver run against the spike jobs |
 | 2 | Session job resource and its permissions (monitor `CAN_VIEW`), placeholder task like the build job; `max_concurrent_runs` at least the largest wave's concurrency | `resources/*.yml`, `databricks.yml` variables | `bundle validate --strict` |
 | 3 | Setup resets the session job; task graph uses Run Job nested tasks for sessions and continuation passes, with `parent_run_id` and rendered authorizations as job parameters | `setup_build_waves_job.ipynb`, `waves_manifest.py`, `authorizations.py` | `test_waves_manifest.py` (graph shape), `test_authorizations.py` (parameters, never from files) |
 | 4 | Gate and `find_incomplete_sessions` read conversation ids and authorizations through the child run | `wave_gate_check.ipynb`, `find_incomplete_sessions.ipynb`, `jobs_api.py` | unit tests with recorded `get_run` payloads |
@@ -139,7 +139,7 @@ Not covered by S2 (check in the phase 7 scratch end-to-end with the real runner)
 
 ## Decisions for the owner
 
-Accepted 2026-12-20: Q1 A (every `blocked` fails the iteration), Q2 A (stop and decide if S0 or S1 fails), Q3 yes (phase 6), Q4 spikes and phase 1 now, phases 2-5 after the current consumer build.
+Accepted 2026-12-20: Q1 A (every `blocked` fails the iteration), Q2 A (stop and decide if S0 or S1 fails), Q3 yes (phase 6), Q4 spikes and phase 1 now, phases 2-5 after the current consumer build, Q5 A2 (driver re-runs the session through a session-only job on repair).
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
