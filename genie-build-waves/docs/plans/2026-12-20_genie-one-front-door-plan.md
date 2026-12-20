@@ -81,7 +81,19 @@ New pure module `scripts/genie_one_commands.py`: `sandbox_name(user)`, `vars_arg
 3. D1 skill text from D4; D3 planner section.
 4. D5 packaging (setup publishes; README).
 5. **Acceptance run** on a fresh scratch instance (new suffix): bootstrap, enable the skills, then one fresh Genie One conversation given only the project folder, the vars file and the sandbox id. Count the turns and the commands it chose; confirm each step with my own reads; clean up (sandbox, conversations; the owner deletes jobs).
-6. **Open-question probes** (can run beside phase 5): token lifetime and the runtime limit (a sandbox left running overnight; `current-user me` the next day), stop and start with `--persist`, and whether a second user can drive the owner's sandbox by id through `run_code` (expected: no; if yes, that is a security finding to report, and the skill must never share ids).
+6. **Open-question probes** (can run beside phase 5): token lifetime and the runtime limit (a sandbox left running overnight; `current-user me` the next day), and whether a second user can drive the owner's sandbox by id through `run_code` (expected: no; if yes, that is a security finding to report, and the skill must never share ids).
+
+## Stop and start (tested 2026-12-20)
+
+Two scratch sandboxes, both with the owner's token, one with `persistence_enabled = true` and one without; both deleted afterwards (GET 404).
+
+* **Stop needs persistence.** `POST /api/2.0/sandboxes/<id>/stop` on a non-persistent sandbox returns 400 ("StopSandbox is not supported when home_volume_persisted is false"); its only lifecycle is create and delete. Persistence is set at creation.
+* **Same id, same home.** A persistent sandbox stopped in 34-58 s and restarted with `POST .../start` (PENDING, then RUNNING in about 3 s). `$HOME` (a separate 98 GB volume) kept a marker file and a sparse clone across two stop/start cycles; `/tmp` was wiped.
+* **Credentials survive.** After restart, `current-user me` = owner and `git push --dry-run` of a new branch from the clone in `$HOME` succeeded (no branch created on the remote).
+* **A command wakes a stopped sandbox.** Both `exec-sync` and Genie One's `system.ai.sandbox` `run_code` with the id ran on a STOPPED sandbox and left it RUNNING (a following `start` returned "already active"). So Genie One needs no start step.
+* `spec.compute.inactivity_timeout` auto-stops an idle sandbox (not tested).
+
+Consequence for D2 and Q3: `create` should default to `--persist` with an inactivity timeout, keep the clone in `$HOME` (not `/tmp`), and add `stop`; `delete` remains for tokens that must be revoked.
 
 ## Risks
 
@@ -94,6 +106,6 @@ New pure module `scripts/genie_one_commands.py`: `sandbox_name(user)`, `vars_arg
 
 * **Q1.** Skill name `genie-build-genie-one`? (Alternative: `genie-build-front-door`.)
 * **Q2.** Default install for Genie One: publish to UC and enable in the Skills UI (recommended: same path as the other skills), or workspace skills under `.assistant/skills`?
-* **Q3.** Sandbox lifetime: ephemeral per build (recommended at first: delete after the build ends) or persistent `gbw-<user>` with `--persist`?
+* **Q3.** Sandbox lifetime: ephemeral per build, or persistent `gbw-<user>` with `--persist`? Recommended after the stop/start test: persistent, with an inactivity timeout (for example 1 h), deleted when the builder is done with the project.
 * **Q4.** May Genie One start repairs (`jobs repair-run`) through the sandbox, or only report and hand over to the monitor in Genie Code? Recommended: report only for now.
 * **Q5.** Should Git work (commit and push of plan files) be in the catalog? The test proved the credential works; recommended: yes, on a feature branch only, never `main`.
