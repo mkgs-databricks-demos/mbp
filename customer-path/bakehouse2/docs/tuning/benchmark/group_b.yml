@@ -607,3 +607,35 @@
   - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
   - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record
+- id: b-055
+  question: On average, how many transactions per customer and units per customer were there across all sales?
+  expected_sql: SELECT MEASURE(`Transactions per Customer`) AS txns_per_customer, MEASURE(`Units per Customer`) AS units_per_customer FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+  benchmark_version: 3
+  version_reason: "New question added in version 3 to cover Transactions per Customer and Units per Customer measures on mv_bakehouse_retail_sales_sales (previously had no benchmark coverage)."
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transactions per Customer
+  - measure:mv_bakehouse_retail_sales_sales.Units per Customer
+- id: b-056
+  question: Which supplier ingredient drove the most revenue from stores that have a supplier on file?
+  expected_sql: SELECT `Supplier Ingredient`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY revenue DESC
+  benchmark_version: 3
+  version_reason: "New question added in version 3 to cover Supplier Ingredient and Has Supplier Record dimensions on mv_bakehouse_retail_sales_sales (previously had no benchmark coverage)."
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Ingredient
+  - dimension:mv_bakehouse_retail_sales_sales.Has Supplier Record
+- id: b-057
+  question: Break down revenue by supplier continent and size for stores that have a supplier on file.
+  expected_sql: SELECT `Supplier Continent`, `Supplier Size`, MEASURE(`Gross Sales Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales WHERE `Has Supplier Record` = 'Yes' GROUP BY ALL ORDER BY `Supplier Continent`, `Supplier Size`
+  benchmark_version: 3
+  version_reason: "New question added in version 3 to cover Supplier Continent and Supplier Size dimensions on mv_bakehouse_retail_sales_sales (previously had no benchmark coverage)."
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Continent
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Size

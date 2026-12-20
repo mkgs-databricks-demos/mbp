@@ -1,8 +1,8 @@
 {
-  "benchmark_version": 1,
+  "benchmark_version": 3,
   "holdout_share": 0.2,
   "counts": {
-    "tuning": 109,
+    "tuning": 114,
     "holdout": 33
   },
   "splits": {
@@ -147,6 +147,11 @@
     "x-c05": "tuning",
     "x-c06": "tuning",
     "x-c07": "tuning",
-    "x-c08": "tuning"
+    "x-c08": "tuning",
+    "a-027": "tuning",
+    "a-028": "tuning",
+    "b-055": "tuning",
+    "b-056": "tuning",
+    "b-057": "tuning"
   }
 }

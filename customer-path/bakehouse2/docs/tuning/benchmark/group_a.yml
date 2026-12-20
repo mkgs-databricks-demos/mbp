@@ -113,3 +113,25 @@ questions:
   question: On which day did the most distinct customers shop, and how many?
   expected_sql: SELECT `Transaction Date`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY active_customers DESC, `Transaction Date` LIMIT 1
   tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']
+- id: a-027
+  question: How do active customers break down by franchise country and store size?
+  expected_sql: SELECT `Franchise Country`, `Franchise Size`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL ORDER BY `Franchise Country`, `Franchise Size`
+  benchmark_version: 3
+  version_reason: "New question added in version 3 to cover Franchise Country and Franchise Size dimensions on mv_bakehouse_retail_sales_customer_activity (previously had no benchmark coverage)."
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Country
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Size
+- id: a-028
+  question: Which franchise stores had more than 72 active customers? List the store name and city.
+  expected_sql: SELECT `Franchise Name`, `Franchise City`, MEASURE(`Active Customers`) AS active_customers FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity GROUP BY ALL HAVING MEASURE(`Active Customers`) > 72 ORDER BY active_customers DESC, `Franchise Name`
+  benchmark_version: 3
+  version_reason: "New question added in version 3 to cover Franchise Name and Franchise City dimensions on mv_bakehouse_retail_sales_customer_activity (previously had no benchmark coverage)."
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Name
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise City
