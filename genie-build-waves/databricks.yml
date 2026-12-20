@@ -75,6 +75,19 @@ variables:
     description: "Build job permission for monitor_principal: CAN_VIEW or CAN_MANAGE_RUN"
     default: "CAN_VIEW"
 
+  # Run identity of the setup, build and smoke jobs. All three must use the same identity:
+  # setup creates the Genie Code automations as the identity it runs as, automations cannot be
+  # shared, and a Genie Code task only starts for its automation's owner (README: "Build jobs
+  # run as the automation owner"). Default: the deploying user. For a service principal set
+  # run_as to {"service_principal_name": "<application ID>"} ("run_as" in the deploy_instance.py
+  # vars file, or a target's variables); the deployer needs the Service Principal User role on it.
+  # A target-level run_as (prod below) does not apply to these jobs: set this variable instead.
+  run_as:
+    description: "Run identity of setup, build and smoke: {user_name: ...} or {service_principal_name: <application ID>}"
+    type: complex
+    default:
+      user_name: ${workspace.current_user.userName}
+
 targets:
   # Pass project-specific values at deploy time with --var flags.
   # Example:
@@ -118,3 +131,6 @@ targets:
       manifest_path: /Workspace/Users/you@example.com/my-project/docs/plans/waves.json
       skills_catalog: hls_fde
       skills_schema: build_waves
+      # The three jobs take their run identity from this variable, not from run_as above.
+      run_as:
+        user_name: matthew.giglia@databricks.com
