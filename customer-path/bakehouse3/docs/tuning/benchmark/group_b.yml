@@ -1,0 +1,1129 @@
+# View group: B (metric views: mv_bakehouse_retail_sales_sales, mv_bakehouse_retail_sales_supplier_coverage)
+# Session 10b, second half of ontology-metric-views/metric_views/manifest.json by name (names[n//2:] of 3 views).
+# Tags qualify measures and dimensions as <view>.<column> because both views share Franchise ID/Name/Country/Size.
+# KPI tiles owned here: kpi_bakehouse_retail_sales_sales (b-001), kpi_bakehouse_retail_sales_supplier_coverage (b-035).
+# expected_sql checked SUCCEEDED on 2026-12-19 (rendered tokens -> hls_fde_dev.dev_matthew_giglia_bakehouse2_ontology, read-only, warehouse 24087b85239cacac from docs/registration/resolved_target.json)
+- id: b-001
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is our total revenue across the whole franchise network?
+  expected_sql: |-
+    SELECT
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - tile:kpi_bakehouse_retail_sales_sales
+  - kpi:gross_sales_revenue
+- id: b-002
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many POS transactions did we ring up in total?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.transactionID) AS transaction_count
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - kpi:transaction_count
+- id: b-003
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many baked goods did we sell overall?
+  expected_sql: |-
+    SELECT
+      SUM(source.quantity) AS units_sold
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - kpi:units_sold
+- id: b-004
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many stores had at least one sale?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.franchiseID) AS store_count
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Store Count
+- id: b-005
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What's our average check size?
+  expected_sql: |-
+    SELECT
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)
+      ) AS average_transaction_value
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Transaction Value
+  - kpi:average_transaction_value
+- id: b-006
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is our UPT across all stores?
+  expected_sql: |-
+    SELECT
+      (
+        SUM(source.quantity) / COUNT(DISTINCT source.transactionID)
+      ) AS units_per_transaction
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units per Transaction
+  - kpi:units_per_transaction
+- id: b-007
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What's our ASP per item sold?
+  expected_sql: |-
+    SELECT
+      (
+        SUM(source.totalPrice) / SUM(source.quantity)
+      ) AS average_unit_price
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Unit Price
+  - kpi:average_unit_price
+- id: b-008
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is the average unit volume per store?
+  expected_sql: |-
+    SELECT
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)
+      ) AS sales_per_store
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Sales per Store
+  - kpi:sales_per_store
+- id: b-009
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which baked goods bring in the most revenue? Rank them.
+  expected_sql: |-
+    SELECT
+      source.product AS `Product`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      gross_sales_revenue DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-010
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many items of each product did we sell?
+  expected_sql: |-
+    SELECT
+      source.product AS `Product`,
+      SUM(source.quantity) AS units_sold
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      units_sold DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-011
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many transactions were paid with each card type?
+  expected_sql: |-
+    SELECT
+      source.paymentMethod AS `Payment Method`,
+      COUNT(DISTINCT source.transactionID) AS transaction_count
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      transaction_count DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+- id: b-012
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is the tender mix by number of transactions?
+  expected_sql: |-
+    SELECT
+      source.paymentMethod AS `Payment Method`,
+      (
+        COUNT(DISTINCT source.transactionID) / SUM(COUNT(DISTINCT source.transactionID)) OVER ()
+      ) AS payment_method_mix_transactions,
+      COUNT(DISTINCT source.transactionID) AS transaction_count,
+      SUM(COUNT(DISTINCT source.transactionID)) OVER () AS transaction_count_all_payment_methods
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      source.paymentMethod
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Transactions)
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count All Payment Methods
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+  - kpi:payment_method_mix
+- id: b-013
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What share of sales dollars was paid by each payment method?
+  expected_sql: |-
+    SELECT
+      source.paymentMethod AS `Payment Method`,
+      (
+        SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()
+      ) AS payment_method_mix_value,
+      SUM(source.totalPrice) AS gross_sales_revenue,
+      SUM(SUM(source.totalPrice)) OVER () AS gross_sales_revenue_all_payment_methods
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      source.paymentMethod
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Value)
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Payment Methods
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+  - kpi:payment_method_mix
+- id: b-014
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What percentage of revenue comes from each product?
+  expected_sql: |-
+    SELECT
+      source.product AS `Product`,
+      (
+        SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()
+      ) AS product_sales_mix_revenue,
+      SUM(source.totalPrice) AS gross_sales_revenue,
+      SUM(SUM(source.totalPrice)) OVER () AS gross_sales_revenue_all_products
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      product_sales_mix_revenue DESC
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Revenue)
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Products
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+  - kpi:product_sales_mix
+- id: b-015
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What share of units sold is each product?
+  expected_sql: |-
+    SELECT
+      source.product AS `Product`,
+      (
+        SUM(source.quantity) / SUM(SUM(source.quantity)) OVER ()
+      ) AS product_sales_mix_units,
+      SUM(source.quantity) AS units_sold,
+      SUM(SUM(source.quantity)) OVER () AS units_sold_all_products
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      product_sales_mix_units DESC
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Units)
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold All Products
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+  - kpi:product_sales_mix
+- id: b-016
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Show daily revenue over time.
+  expected_sql: |-
+    SELECT
+      CAST(source.dateTime AS DATE) AS `Transaction Date`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      CAST(source.dateTime AS DATE)
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Date
+- id: b-017
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many transactions did we have each week?
+  expected_sql: |-
+    SELECT
+      DATE_TRUNC('WEEK', source.dateTime) AS `Transaction Week`,
+      COUNT(DISTINCT source.transactionID) AS transaction_count
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_TRUNC('WEEK', source.dateTime)
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Week
+- id: b-018
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What were monthly units sold, by month start date?
+  expected_sql: |-
+    SELECT
+      DATE_TRUNC('MONTH', source.dateTime) AS `Transaction Month`,
+      SUM(source.quantity) AS units_sold
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_TRUNC('MONTH', source.dateTime)
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Month
+- id: b-019
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Give me revenue by month in yyyy-MM format.
+  expected_sql: |-
+    SELECT
+      DATE_FORMAT(source.dateTime, 'yyyy-MM') AS `Transaction Month Label`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_FORMAT(source.dateTime, 'yyyy-MM')
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Month Label
+- id: b-020
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What was the average ticket per quarter?
+  expected_sql: |-
+    SELECT
+      DATE_TRUNC('QUARTER', source.dateTime) AS `Transaction Quarter`,
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)
+      ) AS average_transaction_value
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_TRUNC('QUARTER', source.dateTime)
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Transaction Value
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter
+- id: b-021
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Show revenue by quarter labelled like 2024-Q2.
+  expected_sql: |-
+    SELECT
+      CONCAT(
+        CAST(YEAR(source.dateTime) AS STRING),
+        '-Q',
+        CAST(QUARTER(source.dateTime) AS STRING)
+      ) AS `Transaction Quarter Label`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      CONCAT(
+        CAST(YEAR(source.dateTime) AS STRING),
+        '-Q',
+        CAST(QUARTER(source.dateTime) AS STRING)
+      )
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter Label
+- id: b-022
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What was total revenue for each calendar year?
+  expected_sql: |-
+    SELECT
+      YEAR(source.dateTime) AS `Transaction Year`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      YEAR(source.dateTime)
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Year
+- id: b-023
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which 10 stores had the highest sales? Show store id and name.
+  expected_sql: |-
+    SELECT
+      source.franchiseID AS `Franchise ID`,
+      franchise.name AS `Franchise Name`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    ORDER BY
+      gross_sales_revenue DESC
+    LIMIT 10
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise ID
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Name
+- id: b-024
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which cities generate the most sales revenue?
+  expected_sql: |-
+    SELECT
+      franchise.city AS `Franchise City`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    ORDER BY
+      gross_sales_revenue DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise City
+- id: b-025
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How do sales per store compare by store country?
+  expected_sql: |-
+    SELECT
+      franchise.country AS `Franchise Country`,
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)
+      ) AS sales_per_store,
+      COUNT(DISTINCT source.franchiseID) AS store_count
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    ORDER BY
+      sales_per_store DESC
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Sales per Store
+  - measure:mv_bakehouse_retail_sales_sales.Store Count
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
+- id: b-026
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Does basket size differ by store size category?
+  expected_sql: |-
+    SELECT
+      franchise.size AS `Franchise Size`,
+      (
+        SUM(source.quantity) / COUNT(DISTINCT source.transactionID)
+      ) AS units_per_transaction
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    ORDER BY
+      franchise.size
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units per Transaction
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Size
+- id: b-027
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How much revenue did we make from visa payments?
+  expected_sql: |-
+    SELECT
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    WHERE
+      source.paymentMethod = 'visa'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+- id: b-028
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many units of Golden Gate Ginger were sold?
+  expected_sql: |-
+    SELECT
+      SUM(source.quantity) AS units_sold
+    FROM samples.bakehouse.sales_transactions AS source
+    WHERE
+      source.product = 'Golden Gate Ginger'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-029
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What were sales in US stores?
+  expected_sql: |-
+    SELECT
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    WHERE
+      franchise.country = 'US'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
+- id: b-030
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many transactions did XL-size stores record?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.transactionID) AS transaction_count
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    WHERE
+      franchise.size = 'XL'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Size
+- id: b-031
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is the value of the receipt with the largest total? Give its receipt number.
+  expected_sql: |-
+    SELECT
+      source.transactionID AS `Transaction ID`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      gross_sales_revenue DESC,
+      source.transactionID
+    LIMIT 1
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction ID
+- id: b-032
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Some store names are used by more than one franchise. List those names with sales for each franchise ID.
+  expected_sql: |-
+    SELECT
+      franchise.name AS `Franchise Name`,
+      source.franchiseID AS `Franchise ID`,
+      SUM(source.totalPrice) AS gross_sales_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    WHERE
+      franchise.name IN (
+        SELECT
+          `Franchise Name`
+        FROM (
+          SELECT
+            franchise.name AS `Franchise Name`,
+            COUNT(DISTINCT source.franchiseID) AS n
+          FROM samples.bakehouse.sales_transactions AS source
+          LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+            ON source.franchiseID = franchise.franchiseID
+          GROUP BY ALL
+        )
+        WHERE
+          n > 1
+      )
+    GROUP BY ALL
+    ORDER BY
+      franchise.name,
+      source.franchiseID
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Store Count
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Name
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise ID
+- id: b-033
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Does the average selling price ever vary by product?
+  expected_sql: |-
+    SELECT
+      source.product AS `Product`,
+      (
+        SUM(source.totalPrice) / SUM(source.quantity)
+      ) AS average_unit_price
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      source.product
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Average Unit Price
+  - dimension:mv_bakehouse_retail_sales_sales.Product
+- id: b-034
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What was the payment mix by transactions in each country?
+  expected_sql: |-
+    SELECT
+      franchise.country AS `Franchise Country`,
+      source.paymentMethod AS `Payment Method`,
+      (
+        COUNT(DISTINCT source.transactionID) / SUM(COUNT(DISTINCT source.transactionID)) OVER (PARTITION BY (
+          franchise.country
+        ))
+      ) AS payment_method_mix_transactions
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    ORDER BY
+      franchise.country,
+      source.paymentMethod
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Transactions)
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+- id: b-035
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many franchises are in the network?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.franchiseID) AS franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - tile:kpi_bakehouse_retail_sales_supplier_coverage
+- id: b-036
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many distinct ingredient suppliers do we work with?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT supplier.supplierID) AS supplier_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+- id: b-037
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many franchises have a matching supplier on file?
+  expected_sql: |-
+    SELECT
+      (
+        COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+          NOT supplier.supplierID IS NULL)
+      ) AS supplied_franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - kpi:supplier_coverage
+- id: b-038
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: On average how many franchises does each supplier serve?
+  expected_sql: |-
+    SELECT
+      TRY_DIVIDE(
+        (
+          COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+            NOT supplier.supplierID IS NULL)
+        ),
+        (
+          COUNT(DISTINCT supplier.supplierID)
+        )
+      ) AS supplier_coverage
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - kpi:supplier_coverage
+- id: b-039
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many approved vendors do we have?
+  expected_sql: |-
+    SELECT
+      (
+        COUNT(DISTINCT supplier.supplierID) FILTER(WHERE
+          supplier.approved = 'Y')
+      ) AS approved_supplier_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Count
+  - kpi:approved_supplier_share
+- id: b-040
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is the supplier approval rate?
+  expected_sql: |-
+    SELECT
+      TRY_DIVIDE(
+        (
+          COUNT(DISTINCT supplier.supplierID) FILTER(WHERE
+            supplier.approved = 'Y')
+        ),
+        (
+          COUNT(DISTINCT supplier.supplierID)
+        )
+      ) AS approved_supplier_share
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
+  - kpi:approved_supplier_share
+- id: b-041
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What fraction of franchises reference a supplier that actually exists in our supplier list?
+  expected_sql: |-
+    SELECT
+      (
+        (
+          COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+            NOT supplier.supplierID IS NULL)
+        ) / COUNT(DISTINCT source.franchiseID)
+      ) AS supplier_record_match_rate
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate
+- id: b-042
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many franchises do we have per country?
+  expected_sql: |-
+    SELECT
+      source.country AS `Franchise Country`,
+      COUNT(DISTINCT source.franchiseID) AS franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    GROUP BY ALL
+    ORDER BY
+      franchise_count DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+- id: b-043
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Break down the franchise count by store size.
+  expected_sql: |-
+    SELECT
+      source.size AS `Franchise Size`,
+      COUNT(DISTINCT source.franchiseID) AS franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    GROUP BY ALL
+    ORDER BY
+      source.size
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Size
+- id: b-044
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many franchises does each vendor supply?
+  expected_sql: |-
+    SELECT
+      supplier.name AS `Supplier Name`,
+      (
+        COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+          NOT supplier.supplierID IS NULL)
+      ) AS supplied_franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      NOT supplier.name IS NULL
+    GROUP BY ALL
+    ORDER BY
+      supplied_franchise_count DESC
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name
+- id: b-045
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which ingredients are sourced, and from how many suppliers each?
+  expected_sql: |-
+    SELECT
+      supplier.ingredient AS `Supplier Ingredient`,
+      COUNT(DISTINCT supplier.supplierID) AS supplier_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      NOT supplier.ingredient IS NULL
+    GROUP BY ALL
+    ORDER BY
+      supplier_count DESC,
+      supplier.ingredient
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Ingredient
+- id: b-046
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many suppliers are on each continent?
+  expected_sql: |-
+    SELECT
+      supplier.continent AS `Supplier Continent`,
+      COUNT(DISTINCT supplier.supplierID) AS supplier_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      NOT supplier.continent IS NULL
+    GROUP BY ALL
+    ORDER BY
+      supplier_count DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent
+- id: b-047
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is supplier reach by supplier size category?
+  expected_sql: |-
+    SELECT
+      supplier.size AS `Supplier Size`,
+      TRY_DIVIDE(
+        (
+          COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+            NOT supplier.supplierID IS NULL)
+        ),
+        (
+          COUNT(DISTINCT supplier.supplierID)
+        )
+      ) AS supplier_coverage
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      NOT supplier.size IS NULL
+    GROUP BY ALL
+    ORDER BY
+      supplier.size
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size
+- id: b-048
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many franchises have no supplier record versus one?
+  expected_sql: |-
+    SELECT
+      CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS `Has Supplier Record`,
+      COUNT(DISTINCT source.franchiseID) AS franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    GROUP BY ALL
+    ORDER BY
+      CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record
+- id: b-049
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: List the franchises whose supplier id is missing from the supplier table.
+  expected_sql: |-
+    SELECT
+      source.franchiseID AS `Franchise ID`,
+      source.name AS `Franchise Name`
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'
+    GROUP BY ALL
+    ORDER BY
+      source.franchiseID
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Name
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record
+- id: b-050
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is the supplier record match rate by country?
+  expected_sql: |-
+    SELECT
+      source.country AS `Franchise Country`,
+      (
+        (
+          COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+            NOT supplier.supplierID IS NULL)
+        ) / COUNT(DISTINCT source.franchiseID)
+      ) AS supplier_record_match_rate
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    GROUP BY ALL
+    ORDER BY
+      supplier_record_match_rate
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+- id: b-051
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many US franchises have a supplier on file?
+  expected_sql: |-
+    SELECT
+      (
+        COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+          NOT supplier.supplierID IS NULL)
+      ) AS supplied_franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      source.country = 'US'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+- id: b-052
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many franchises are supplied from Europe?
+  expected_sql: |-
+    SELECT
+      (
+        COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+          NOT supplier.supplierID IS NULL)
+      ) AS supplied_franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      supplier.continent = 'Europe'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent
+- id: b-053
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What's the approved supplier share for large suppliers?
+  expected_sql: |-
+    SELECT
+      TRY_DIVIDE(
+        (
+          COUNT(DISTINCT supplier.supplierID) FILTER(WHERE
+            supplier.approved = 'Y')
+        ),
+        (
+          COUNT(DISTINCT supplier.supplierID)
+        )
+      ) AS approved_supplier_share
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      supplier.size = 'L'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size
+- id: b-054
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is franchises-per-supplier for franchises that have no supplier record, and how many such franchises are there?
+  expected_sql: |-
+    SELECT
+      TRY_DIVIDE(
+        (
+          COUNT(DISTINCT source.franchiseID) FILTER(WHERE
+            NOT supplier.supplierID IS NULL)
+        ),
+        (
+          COUNT(DISTINCT supplier.supplierID)
+        )
+      ) AS supplier_coverage,
+      COUNT(DISTINCT source.franchiseID) AS franchise_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON source.supplierID = supplier.supplierID
+    WHERE
+      CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record
+- id: b-055
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: On average, how many transactions per customer and units per customer were there across all sales?
+  expected_sql: |-
+    SELECT
+      (
+        COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)
+      ) AS txns_per_customer,
+      (
+        SUM(source.quantity) / COUNT(DISTINCT source.customerID)
+      ) AS units_per_customer
+    FROM samples.bakehouse.sales_transactions AS source
+  tags:
+  - type:simple
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transactions per Customer
+  - measure:mv_bakehouse_retail_sales_sales.Units per Customer
+- id: b-056
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which supplier ingredient drove the most revenue from stores that have a supplier on file?
+  expected_sql: |-
+    SELECT
+      supplier.ingredient AS `Supplier Ingredient`,
+      SUM(source.totalPrice) AS revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON franchise.supplierID = supplier.supplierID
+    WHERE
+      CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'Yes'
+    GROUP BY ALL
+    ORDER BY
+      revenue DESC
+    LIMIT 1
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Ingredient
+  - dimension:mv_bakehouse_retail_sales_sales.Has Supplier Record
+- id: b-057
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Break down revenue by supplier continent and size for stores that have a supplier on file.
+  expected_sql: |-
+    SELECT
+      supplier.continent AS `Supplier Continent`,
+      supplier.size AS `Supplier Size`,
+      SUM(source.totalPrice) AS revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier
+      ON franchise.supplierID = supplier.supplierID
+    WHERE
+      CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'Yes'
+    GROUP BY ALL
+    ORDER BY
+      supplier.continent,
+      supplier.size
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Continent
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Size

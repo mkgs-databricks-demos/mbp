@@ -1,0 +1,429 @@
+# Benchmark questions: view group A (session 10a, wave 6, build run 557758343291315)
+# Views: mv_bakehouse_retail_sales_customer_activity
+# (first half of ontology-metric-views/metric_views/manifest.json by name, names[:n//2] of 3 views,
+# aligned with group B = names[n//2:] = sales + supplier_coverage authored by session 10b).
+# Every expected_sql was rendered with docs/registration/resolved_target.json and ran read-only
+# on the target warehouse with state SUCCEEDED on 2026-12-19 (see group_a_notes.md).
+# Benchmark version 1. Splits are assigned by benchmark.assign_splits.
+questions:
+# ---------- mv_bakehouse_retail_sales_customer_activity ----------
+- id: a-001
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many distinct customers bought something from us overall?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+  tags: ['type:simple', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'tile:kpi_bakehouse_retail_sales_customer_activity', 'kpi:active_customers']
+- id: a-002
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is the total spend by our customers across all transactions?
+  expected_sql: |-
+    SELECT
+      SUM(source.totalPrice) AS customer_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+  tags: ['type:simple', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue']
+- id: a-003
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many transactions did customers make in total?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.transactionID) AS customer_transaction_count
+    FROM samples.bakehouse.sales_transactions AS source
+  tags: ['type:simple', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Transaction Count']
+- id: a-004
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is the average spend per customer?
+  expected_sql: |-
+    SELECT
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)
+      ) AS revenue_per_customer
+    FROM samples.bakehouse.sales_transactions AS source
+  tags: ['type:ratio', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'kpi:revenue_per_customer']
+- id: a-005
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: On average, how many times did each customer purchase?
+  expected_sql: |-
+    SELECT
+      (
+        COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)
+      ) AS purchase_frequency
+    FROM samples.bakehouse.sales_transactions AS source
+  tags: ['type:ratio', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'kpi:purchase_frequency']
+- id: a-006
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Break down the number of buying customers by customer country.
+  expected_sql: |-
+    SELECT
+      customer.country AS `Customer Country`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    GROUP BY ALL
+    ORDER BY
+      active_customers DESC
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer Country']
+- id: a-007
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Show customer revenue and revenue per customer by gender.
+  expected_sql: |-
+    SELECT
+      customer.gender AS `Customer Gender`,
+      SUM(source.totalPrice) AS customer_revenue,
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)
+      ) AS revenue_per_customer
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    GROUP BY ALL
+    ORDER BY
+      customer.gender
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'measure:Revenue per Customer', 'dimension:Customer Gender']
+- id: a-008
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which 9 customer states have the most active customers?
+  expected_sql: |-
+    SELECT
+      customer.country AS `Customer Country`,
+      customer.state AS `Customer State`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    GROUP BY ALL
+    ORDER BY
+      active_customers DESC,
+      customer.country,
+      customer.state
+    LIMIT 9
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer State', 'dimension:Customer Country']
+- id: a-009
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many unique customers did each franchise store serve? List the top 10 stores.
+  expected_sql: |-
+    SELECT
+      source.franchiseID AS `Franchise ID`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      active_customers DESC,
+      source.franchiseID
+    LIMIT 10
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Franchise ID']
+- id: a-010
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Show the daily trend of purchasing customers.
+  expected_sql: |-
+    SELECT
+      CAST(source.dateTime AS DATE) AS `Transaction Date`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      CAST(source.dateTime AS DATE)
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']
+- id: a-011
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How did customer spend change week over week?
+  expected_sql: |-
+    SELECT
+      DATE_TRUNC('WEEK', source.dateTime) AS `Transaction Week`,
+      SUM(source.totalPrice) AS customer_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_TRUNC('WEEK', source.dateTime)
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'dimension:Transaction Week']
+- id: a-012
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many active customers did we have each month?
+  expected_sql: |-
+    SELECT
+      DATE_TRUNC('MONTH', source.dateTime) AS `Transaction Month`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_TRUNC('MONTH', source.dateTime)
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Month']
+- id: a-013
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Give me purchase frequency by month, labelled as yyyy-MM.
+  expected_sql: |-
+    SELECT
+      DATE_FORMAT(source.dateTime, 'yyyy-MM') AS `Transaction Month Label`,
+      (
+        COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)
+      ) AS purchase_frequency
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_FORMAT(source.dateTime, 'yyyy-MM')
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Transaction Month Label']
+- id: a-014
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What was revenue per customer by quarter?
+  expected_sql: |-
+    SELECT
+      DATE_TRUNC('QUARTER', source.dateTime) AS `Transaction Quarter`,
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)
+      ) AS revenue_per_customer
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      DATE_TRUNC('QUARTER', source.dateTime)
+  tags: ['type:time', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'dimension:Transaction Quarter']
+- id: a-015
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many customers bought in 2024-Q2?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    WHERE
+      CONCAT(
+        CAST(YEAR(source.dateTime) AS STRING),
+        '-Q',
+        CAST(QUARTER(source.dateTime) AS STRING)
+      ) = '2024-Q2'
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Quarter Label']
+- id: a-016
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many Japanese customers made a purchase, and how much did they spend?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.customerID) AS active_customers,
+      SUM(source.totalPrice) AS customer_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    WHERE
+      customer.country = 'Japan'
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'measure:Customer Revenue', 'dimension:Customer Country']
+- id: a-017
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What was the purchase frequency of female customers in Australia?
+  expected_sql: |-
+    SELECT
+      (
+        COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)
+      ) AS purchase_frequency
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    WHERE
+      customer.country = 'Australia' AND customer.gender = 'female'
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'dimension:Customer Gender']
+- id: a-018
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many customer transactions happened in the first week of May 2024 (1 to 7 May)?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.transactionID) AS customer_transaction_count
+    FROM samples.bakehouse.sales_transactions AS source
+    WHERE
+      CAST(source.dateTime AS DATE) BETWEEN CAST('2024-05-01' AS DATE) AND CAST('2024-05-07' AS DATE)
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Transaction Count', 'dimension:Transaction Date']
+- id: a-019
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What is our ARPC by customer country?
+  expected_sql: |-
+    SELECT
+      customer.country AS `Customer Country`,
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)
+      ) AS revenue_per_customer
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    GROUP BY ALL
+    ORDER BY
+      revenue_per_customer DESC
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'dimension:Customer Country']
+- id: a-020
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many unique buyers did we have by customer market?
+  expected_sql: |-
+    SELECT
+      customer.country AS `Customer Country`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    GROUP BY ALL
+    ORDER BY
+      customer.country
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Customer Country']
+- id: a-021
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: What are the trips per buyer for each store id? Show the top 5.
+  expected_sql: |-
+    SELECT
+      source.franchiseID AS `Franchise ID`,
+      (
+        COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)
+      ) AS purchase_frequency
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      purchase_frequency DESC,
+      source.franchiseID
+    LIMIT 5
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Franchise ID']
+- id: a-022
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Show customer orders and customer spend by state for USA customers.
+  expected_sql: |-
+    SELECT
+      customer.state AS `Customer State`,
+      COUNT(DISTINCT source.transactionID) AS customer_transaction_count,
+      SUM(source.totalPrice) AS customer_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    WHERE
+      customer.country = 'USA'
+    GROUP BY ALL
+    ORDER BY
+      customer_revenue DESC
+  tags: ['type:synonym', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Transaction Count', 'measure:Customer Revenue', 'dimension:Customer State', 'dimension:Customer Country']
+- id: a-023
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How many customers bought on 31 May 2024? Return 0 if none.
+  expected_sql: |-
+    SELECT
+      COALESCE(COUNT(DISTINCT source.customerID), 0) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    WHERE
+      CAST(source.dateTime AS DATE) = CAST('2024-05-31' AS DATE)
+  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']
+- id: a-024
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which customer state has the lowest revenue per customer, among states with at least 5 active customers?
+  expected_sql: |-
+    SELECT
+      customer.country AS `Customer Country`,
+      customer.state AS `Customer State`,
+      (
+        SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)
+      ) AS revenue_per_customer,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    GROUP BY ALL
+    HAVING
+      COUNT(DISTINCT source.customerID) >= 5
+    ORDER BY
+      revenue_per_customer ASC
+    LIMIT 1
+  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Revenue per Customer', 'measure:Active Customers', 'dimension:Customer State', 'dimension:Customer Country']
+- id: a-025
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Compare purchase frequency for male versus female customers in each country.
+  expected_sql: |-
+    SELECT
+      customer.country AS `Customer Country`,
+      customer.gender AS `Customer Gender`,
+      (
+        COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)
+      ) AS purchase_frequency
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer
+      ON source.customerID = customer.customerID
+    GROUP BY ALL
+    ORDER BY
+      customer.country,
+      customer.gender
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'dimension:Customer Gender']
+- id: a-026
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: On which day did the most distinct customers shop, and how many?
+  expected_sql: |-
+    SELECT
+      CAST(source.dateTime AS DATE) AS `Transaction Date`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY
+      active_customers DESC,
+      CAST(source.dateTime AS DATE)
+    LIMIT 1
+  tags: ['type:edge', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Active Customers', 'dimension:Transaction Date']
+- id: a-027
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: How do active customers break down by franchise country and store size?
+  expected_sql: |-
+    SELECT
+      franchise.country AS `Franchise Country`,
+      franchise.size AS `Franchise Size`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    ORDER BY
+      franchise.country,
+      franchise.size
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Country
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Size
+- id: a-028
+  benchmark_version: 6
+  version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
+  question: Which franchise stores had more than 72 active customers? List the store name and city.
+  expected_sql: |-
+    SELECT
+      franchise.name AS `Franchise Name`,
+      franchise.city AS `Franchise City`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise
+      ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    HAVING
+      COUNT(DISTINCT source.customerID) > 72
+    ORDER BY
+      active_customers DESC,
+      franchise.name
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Name
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise City

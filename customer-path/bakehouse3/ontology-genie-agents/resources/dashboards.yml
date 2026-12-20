@@ -1,0 +1,23 @@
+# Companion AI/BI dashboard (B20, B21): exactly one entry per domain once dashboard curation (run kit
+# session 08b) has written dashboards/<domain>.lvdash.json. Until then the map is empty, so a freshly
+# scaffolded bundle validates (B34).
+#
+# Shape of the entry (dashboard.bundle_resource("<domain>") returns it):
+#
+#   resources:
+#     dashboards:
+#       <domain>:
+#         display_name: <Domain title>
+#         # Rendered copy (gitignored): gos-render-dashboards render dashboards --params
+#         # ../docs/registration/resolved_target.json resolves ${target_catalog}.${target_schema}.
+#         file_path: ../.rendered/<domain>.lvdash.json
+#         warehouse_id: ${var.warehouse_id}
+#         dataset_catalog: ${var.catalog}
+#         dataset_schema: ${var.schema}
+#         embed_credentials: ${var.dashboard_data_access.embed_credentials}
+#         permissions: ${var.dashboard_permissions}
+#
+# A bundle deploy always publishes the dashboard (D5): there is no publish setting. Data access
+# (viewer by default), run-as identity and grants are per-target variables in databricks.yml.
+resources:
+  dashboards: {}
