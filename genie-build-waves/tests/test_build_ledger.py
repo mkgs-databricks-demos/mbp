@@ -341,6 +341,36 @@ def test_refresh_ledger_reads_api_and_writes_file(tmp_path):
     assert not any(c[1].get("run_id") == "300" for c in api.calls)
 
 
+def test_refresh_ledger_copies_valid_journal_entries_in_order(tmp_path):
+    build_root, mpath = _build_root(tmp_path)
+    manifest = {**MANIFEST, "plans_dir": "custom/plans"}
+    plans = tmp_path / "proj" / "custom" / "plans"
+    plans.mkdir(parents=True)
+    journal = plans / "monitor.journal.json"
+    lesson = {"at": "2026-12-21T13:23:54Z", "monitor_session": "monitor-1",
+              "run_id": "200", "kind": "lesson", "text": "Status can arrive after cancellation."}
+    action = {**lesson, "at": "2026-12-21T13:24:00Z", "kind": "action", "text": "Reported stale status."}
+    journal.write_text(json.dumps([lesson, {**lesson, "kind": "approval"}, action]), encoding="utf-8")
+    led = bl.refresh_ledger(None, manifest, build_root, run_id="200", task="build_verdict", manifest_path=mpath)
+    with open(bl.ledger_path(build_root, MANIFEST["status_dir"])) as f:
+        persisted = json.load(f)
+    assert persisted["monitor_journal"] == [lesson, action]
+    assert "monitor.journal.json: invalid entry 2" in persisted["problems"]
+    assert persisted["verdict"] == led["verdict"]
+
+
+def test_monitor_journal_default_missing_invalid_and_outside_root(tmp_path):
+    assert bl.read_monitor_journal(str(tmp_path), {}) == ([], [])
+    plans = tmp_path / "docs" / "plans"
+    plans.mkdir(parents=True)
+    journal = plans / "monitor.journal.json"
+    journal.write_text("not JSON", encoding="utf-8")
+    assert bl.read_monitor_journal(str(tmp_path), {}) == (
+        [], ["monitor.journal.json: unreadable (JSONDecodeError)"])
+    assert bl.read_monitor_journal(str(tmp_path), {"plans_dir": "../other"}) == (
+        [], ["monitor.journal.json: plans_dir must be relative to build_root"])
+
+
 def test_refresh_ledger_without_api_still_writes_and_says_so(tmp_path):
     build_root, mpath = _build_root(tmp_path)
     for api in (None, FakeJobsApi([], fail=True)):

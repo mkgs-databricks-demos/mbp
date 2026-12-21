@@ -6,7 +6,7 @@ manifest change cannot leave it wrong: the next computation picks everything up 
 
 This module has two parts:
 
-* ``read_status_root``: the only function that touches the file system (reads, never writes).
+* ``read_status_root`` and ``read_monitor_journal``: read build artifacts from the file system.
 * ``compute_ledger`` and helpers: pure functions (data in, dict out), unit-tested in
   ``tests/test_build_ledger.py``.
 
@@ -134,6 +134,37 @@ def _load(path: str):
             return json.load(f), None
     except (OSError, ValueError) as e:
         return None, f"{path}: unreadable ({type(e).__name__})"
+
+
+def read_monitor_journal(build_root: str, manifest: dict) -> tuple[list[dict], list[str]]:
+    """Read the checkout's optional append-only journal as data, never as approvals."""
+    name = "monitor.journal.json"
+    plans = manifest.get("plans_dir") or "docs/plans"
+    if not isinstance(plans, str) or os.path.isabs(plans) or ".." in plans.split("/"):
+        return [], [f"{name}: plans_dir must be relative to build_root"]
+    root = os.path.realpath(build_root)
+    path = os.path.realpath(os.path.join(root, plans, name))
+    if os.path.commonpath([root, path]) != root:
+        return [], [f"{name}: path outside build_root"]
+    try:
+        with open(path, encoding="utf-8") as f:
+            payload = json.load(f)
+    except FileNotFoundError:
+        return [], []
+    except (OSError, ValueError) as e:
+        return [], [f"{name}: unreadable ({type(e).__name__})"]
+    if not isinstance(payload, list):
+        return [], [f"{name}: expected a JSON array"]
+    fields = ("at", "monitor_session", "run_id", "kind", "text")
+    entries, problems = [], []
+    for index, entry in enumerate(payload, start=1):
+        if (not isinstance(entry, dict)
+                or not all(isinstance(entry.get(key), str) and entry[key].strip() for key in fields)
+                or entry["kind"] not in ("lesson", "action")):
+            problems.append(f"{name}: invalid entry {index}")
+            continue
+        entries.append({key: entry[key] for key in fields})
+    return entries, problems
 
 
 def read_status_root(status_root: str, manifest: dict) -> dict:
@@ -443,9 +474,10 @@ def refresh_ledger(api, manifest: dict, build_root: str, *, run_id, task: str,
                 sha = hashlib.sha256(f.read()).hexdigest()
         except OSError as e:
             extra.append(f"manifest not hashed ({type(e).__name__})")
+    journal, journal_problems = read_monitor_journal(build_root, manifest)
     ledger = compute_ledger(manifest, run_files, runs, generated_by_run=run_id, generated_by_task=task,
-                            repair_id=repair_id, manifest_sha256=sha, now=now)
-    ledger["problems"].extend(extra)
+                            repair_id=repair_id, monitor_journal=journal, manifest_sha256=sha, now=now)
+    ledger["problems"].extend(extra + journal_problems)
     os.makedirs(status_root, exist_ok=True)
     write_ledger(ledger_path(build_root, manifest["status_dir"]), ledger)
     return ledger

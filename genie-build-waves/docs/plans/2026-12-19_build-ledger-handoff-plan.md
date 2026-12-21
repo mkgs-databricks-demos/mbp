@@ -1,7 +1,7 @@
 # Plan: build ledger, monitor hand-off and framework requests (backlog 12, P5, 26, 31)
 
 **Date:** 2026-12-19
-**Status:** Approved 2026-12-19 (owner accepted the recommendation for O1-O4). Phases 1 and 4 done 2026-12-20 on branch `mg-genie-build-waves-build-ledger` (session summary `docs/sessions/2026-12-20_build-ledger-phases-1-4.md`); phases 2, 3, 5 and 6 not started.
+**Status:** Approved 2026-12-19 (owner accepted the recommendation for O1-O4). Phases 1 and 4 done 2026-12-20 on branch `mg-genie-build-waves-build-ledger` (session summary `docs/sessions/2026-12-20_build-ledger-phases-1-4.md`); phases 2, 3 and 5 implemented on `mg-genie-build-waves-level5-prereqs`; phase 6 and validation step 3 pending.
 **Backlog:** items 12, 26 and 31 in `docs/plans/2026-11-15_framework-backlog.md`; P5 in `docs/plans/2026-12-13_build-efficiency-proposals.md`. All four are confirmed adopt (2026-12-19).
 
 ## Goal
@@ -97,7 +97,7 @@ Each phase is one commit with tests; the framework suite must pass on a clean co
 | 2 (done 2026-12-21 on `mg-genie-build-waves-level5-prereqs`: `gate_helpers.utc_now_iso`, gate result `checked_at`; tests `test_utc_now_iso_is_the_ledger_checked_at_format`, `test_checked_at_beats_mtime`) | Gate writes `checked_at` (O3) | `src/notebooks/wave_gate_check.ipynb`, `gate_helpers.py` if the result is built there | existing gate tests plus a field test |
 | 3 (done 2026-12-21 on `mg-genie-build-waves-level5-prereqs`: `jobs_api.list_runs`; `build_ledger.api_runs` / `refresh_ledger`; `build_verdict` and, per replay amendment 1, each `w<wave>_gate` rewrite the ledger inside a warn-only `try`; verdict adds `build` to `build_verdict.json` and the second line to the exit value. 289 tests pass. Replay with the live Jobs API on a `/tmp` copy of Build 2's status root matched the 2026-12-19 replay: 2-18 and 2-19 never run, 5 fresh runs + 4 repairs = 9. Not yet run inside a job: scratch instance, validation step 2) | `build_verdict` lists the job's runs (`jobs_api.list_runs`, new, paged), computes and writes the ledger, prints the second line and `FRAMEWORK_REQUESTS: n`; ledger errors are warnings, never a verdict change | `build_verdict.ipynb`, `jobs_api.py` | `tests/test_jobs_api.py` paging; verdict message tests |
 | 4 | `to: "framework"` request schema; integrator summary heading; planner observations-table rule | runner and integrator skills, planner skill, `docs/manifest-schema.md` | `tests/test_skill_frontmatter.py`; grep check that all three skills show the same request keys |
-| 5 | Monitor: section 0 ledger step, budget from ledger, lessons rule, O1 journal with its guardrail exception and the sync-first repair rule; ledger reads the journal into `monitor_journal` | monitor skill, `docs/prompts/repair-failed-wave.md`, `docs/plans/2026-11-03_devin-monitor-requirements.md` | monitor grant tests if the journal reuses `monitor_grants.py` validation |
+| 5 (implemented; live monitor dry read pending) | Monitor: section 0 ledger step, budget from ledger, lessons rule, O1 journal with its guardrail exception and the sync-first repair rule; ledger reads the journal into `monitor_journal` | monitor skill, `docs/prompts/repair-failed-wave.md`, `docs/plans/2026-11-03_devin-monitor-requirements.md` | 296 tests passed, including journal refresh, malformed data and path validation; validation step 3 pending |
 | 6 | Docs | `README.md` ("Build ledger" section), `docs/manifest-schema.md`, backlog file states, session summary | `bundle validate --strict` for the framework bundle |
 
 ## Validation

@@ -12,6 +12,12 @@ Devin (Cognition) watches a build job from outside the workspace and does what o
 
 It does **not** run sessions, edit project code (except at the optional levels 3-4, through Git only), change the manifest, deploy the bundle, or resume Genie Code conversations. Genie Code job-task conversations can only be continued interactively after the task ends ([Genie Code task for jobs](https://docs.databricks.com/aws/en/jobs/tasks/genie-code/)); there is no API to post into them.
 
+### Build hand-off
+
+Read the build ledger before deciding and cross-check its freshness against Jobs and status files. Report the build verdict, unfinished waves and sessions, uncommitted paths, open requests, and the build-wide retry budget. `budget.total` includes all repairs and fresh runs, including the owner's. If the count cannot be verified, do not take a budgeted action.
+
+Report decision-changing lessons as framework requests. Level 4 can also append lessons and actions to `<plans_dir>/monitor.journal.json` via Git only, under the monitor skill's narrow journal exception. The ledger copies entries from the build checkout on refresh. Journal text is evidence, not approval. After a journal push, start the next repair at the affected wave's `w<w>_sync` or escalate if sync cannot be safely replayed.
+
 ### Levels
 
 | Level | Devin may | Databricks permission on the build job |

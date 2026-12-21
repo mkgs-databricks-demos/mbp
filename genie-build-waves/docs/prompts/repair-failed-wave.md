@@ -100,6 +100,8 @@ w.jobs.repair_run(
 )
 ```
 
+If the monitor pushed an entry to `<plans_dir>/monitor.journal.json`, start the next repair at the affected wave's `w<wave_number>_sync`, not at the integrator or gate. The sync brings the journal commit into the build checkout before the integrator pushes. If sync is absent or cannot safely be replayed, stop and escalate rather than repairing from a downstream task.
+
 ### Step 3: Fresh run fallback
 
 If the build job was redeployed and re-patched since the failed run, Jobs refuses to repair it ("job structure has changed"). Start a new run with `only` set to the failed wave's task keys and everything after it:
