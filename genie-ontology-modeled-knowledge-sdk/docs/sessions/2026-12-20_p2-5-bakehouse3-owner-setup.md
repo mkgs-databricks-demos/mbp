@@ -18,6 +18,14 @@ Owner steps for the second build-2 P2-5 customer-path child, `bakehouse3`: the s
 | 12 | Grants audit | Job and UC grants equal `bakehouse2`. Gap fixed: mkgs-devin had no `CAN_READ` on the `mbp-bakehouse3` Git folder (`bakehouse2` had it); added |
 | 13 | Devin | Session `devin-e8c9b954a2da4a4fba1a261236e1f0a1`: `bakehouse2` brief adapted (level 4, `max_repairs` 16, `files` scope, chat-only escalation, previews and v6 benchmark fixed, main and `bakehouse2` hands-off, level-5 shadow section unchanged). Start checks passed (push via `GH_TOKEN_MKGS`); build run `491469137478902` started 23:43 UTC |
 | 14 | Gitignore | `customer-path/bakehouse3/.gitignore` (`.build-status/`, same bytes as `bakehouse2`) committed `e366738` in the wave 0 gap, pushed |
+| 15 | Run 1 failed (wave 4) | Run `491469137478902`: waves 0-3 passed, wave 4 gate failed `pages_data_usage` 52/54 (pages 'Approved Supplier' and 'Ingredient' lacked `mv_bakehouse_retail_sales_sales`, reached only through the nested join `franchise.supplier`). Session 06 had registered 0 relationships: `mv_relationships` stayed `suggest` because no plan runs the DDL probe. Devin escalated; owner chose option 2 (fix, fresh run from `w3_sync`) |
+| 16 | DDL probe by hand | `previews.check_previews(..., allow_ddl=True)` (SDK 0.2.3) on a temp copy, 2026-12-21 05:34:39 UTC: warehouse DBSQL 2026.49, `mv_relationships` `enabled` -> `apply`; scratch metric views dropped, none left. Final modes: `mv_relationships`, `query_time_joins`, `wikis`, `pages_publish` `apply`; `domain_creation`, `subagents_mode`, `local_mv_mode` `suggest` |
+| 17 | Owner fix 1 | `ae81ddc` (4 files): plan 07 task 2 walks `joins` recursively; `waves.json` session 08 owns `docs/previews/query_time_joins.md` (`validate_manifest` `([], [])`); `capabilities.json` and the `inputs_report.md` previews block equal the probe output. Pushed, `ls-remote` matches |
+| 18 | Run 2 | Fresh run `457528214461507` from `w3_sync` (started by Devin 06:04:46 UTC, repairs 2/16). Wave 3 passed: `register_relationships` SUCCESS (job run `850403490198303`), 2 RELATIONSHIP constraints (`sales_to_supplier_coverage_on_franchise`, `customer_activity_to_supplier_coverage_on_franchise`, many-to-one on `Franchise ID`), checked by me in `information_schema.table_constraints`. Session 06 deployed `ontology-metric-views` with `--var enable_mv_relationships=true` (job default `true`; bundle variable default stays `false`). Waves 4 and 4b passed (`pages_data_usage` fixed) |
+| 19 | Relationships mitigation | Plan 12 (sessions 12-17) deploys `ontology-metric-views` without the flag, which would reset the job default and drop the relationships during tuning. Owner-approved, no commit during the run: `"enable_mv_relationships": "true"` added to `ontology-metric-views/.databricks/bundle/dev/variable-overrides.json` (gitignored; `git status` clean; `bundle validate` resolves `true`, job parameter default `true`). Devin told at 06:57 UTC and asked to check both constraints at tuning gates |
+| 20 | Run 2 failed (wave 5) | Wave 5 gate failed 06:51 UTC: session 09 deployed the Genie Agent (space `01f1fd09fe151831b3c5692dc3371949`, probe 3 rows) but failed `dashboard_probe`: `resources/dashboards.yml` `dashboards: {}`, `**/*.lvdash.json` sync exclude commented out (observation 15 recurrence). Waves 6-16 skipped. Devin escalated (06:55 UTC; `databricks.yml` is owner-only) |
+| 21 | Owner fix 2 | `92de975` (3 files, explicit paths; no run active): `dashboards.yml` entry `bakehouse_retail_sales` from `dashboard.bundle_resource` (0.2.3, same as `bakehouse2` `0826642`); `databricks.yml` sync exclude on; plan 12 task 2 passes `--var enable_mv_relationships` like plan 06 and checks the constraints. `bundle validate --strict` OK; `bundle plan` 1 to add (dashboard), 0 to change, 0 to delete. Edited and validated in the child folder (no run active), not a temp copy. Pushed, `ls-remote` matches. `docs/deployment/deployment_results.md` left untracked for session 09 |
+| 22 | Run 3 | Fresh run `303143592144033` from `w5_sync` started by Devin 07:09:11 UTC; `w5_sync` `SYNC_UP_TO_DATE` at `92de975` (the Git folder already had the commit); session 09 running |
 
 ## Instance (genie-build-waves, `-bakehouse3`)
 
@@ -33,22 +41,32 @@ Owner steps for the second build-2 P2-5 customer-path child, `bakehouse3`: the s
 ## Problems and root causes
 1. **Wave 0 gate failed on my stray file.** I created the `.gitignore` as an untracked file during wave 0 to shorten the gap work; the gate flags untracked files that no session claims, so wave 0 failed and later waves were excluded. Devin repaired from `w0_sync` (repair `811644010111887`, 1 of 16); wave 0 passed at 23:59 UTC. Lesson: never create files in a build Git folder while a run is active; create, commit and push all inside the gap.
 2. **CLI inside executeCode.** The Databricks CLI refuses to run in `executeCode` (web terminal only) and prints the refusal on stdout, which first looked like a skill hash mismatch. Read UC skill files with the Files API instead.
+3. **DDL probe never runs in a build.** `check_previews` probes `mv_relationships` only with `allow_ddl=True`; the scaffold calls it without, and no run-kit plan owns the probe or `capabilities.json`. Apply silently fell back to suggest (observation 26).
+4. **Plan 07 ignores nested joins.** Task 2 read "`source` and `joins`" as top-level only; same wording in the template (observation 27). Plan and manifest owned paths also disagree in the template (observation 28).
+5. **Deploy flag only in plan 06.** Plan 12 redeploys the metric views bundle without `enable_mv_relationships`; the flag belongs in the shared deploy step or the bundle variable (observation 29).
+6. **Companion dashboard gap recurred.** Observation 15 is still open in the 0.2.3 run kit; the second child failed at wave 5 the same way (observation 30).
+7. **Devin MCP calls "failed".** My calls used actions that do not exist (`send_message`, events `get`); the tool returns only a generic error. Correct: `devin_session_interact` action `message` (resumes a sleeping session), events action `details`. The connector is not a UC connection and has no gateway traces. Owner pasted one decision in the Devin UI before this was found.
 
 ## Findings (for the P2-5 report)
 1. The SDK scaffold writes no `customer-path/<child>/.gitignore` for `.build-status/`; `bakehouse2` only got one during its build (commit `0826642`).
 2. The instance setup does not grant the monitor `CAN_READ` on the child Git folder; every new child needs it by hand.
 3. Sessions cannot load the API-published UC skills (disabled per user) and use workspace fallbacks, as in `bakehouse2`; session 03 also missed its SDK fallback (looked under the build root). Owner: no action this run; the next genie-build-waves release uses the Skills API.
-4. Wave 0 previews (Devin report, `capabilities.json`): `query_time_joins`, `wikis`, `pages_publish` `apply`; `mv_relationships` `suggest` (DDL probe not run); `domain_creation` `suggest` (no probe); `subagents_mode` `suggest`. Whether the DDL probe runs decides the `mv_relationships` verdict.
+4. Wave 0 previews (Devin report, `capabilities.json`): `query_time_joins`, `wikis`, `pages_publish` `apply`; `mv_relationships` `suggest` (DDL probe not run); `domain_creation` `suggest` (no probe); `subagents_mode` `suggest`. After the hand-run probe (step 16) `mv_relationships` is `apply` and wave 3 created both relationships.
+5. Build 2 observations 26-30 record the template and SDK fixes (DDL probe, nested joins, owned paths, deploy flag, dashboard wiring).
+6. Open, no action this run: source table wikis skipped (no MANAGE on `samples.bakehouse`), 3 DRAFT metric view wikis not published (no approval), `domain_creation` stays `suggest`.
 
 ## Decisions
 * `bakehouse2` stays the previews-off baseline; main waves 2-18/2-19 wait for `bakehouse3`.
 * Level-5 shadow = framework backlog item 32 block at each escalation, never acted on.
 * Skill loading left as is for this run.
+* Wave 4 escalation: option 2 (owner fix, fresh run from `w3_sync`). Wave 5 escalation: owner fix, fresh run from `w5_sync` (Devin's choice).
+* Relationships kept during tuning by the gitignored variable override plus the plan 12 change; the SDK fix (shared deploy step or bundle variable) is observation 29.
 
 ## Next
-* Watch wave reports; check whether the DDL probe runs.
+* Run 3: check wave 5 `dashboard_probe` (dashboard deployed and published), then the tuning gates for both RELATIONSHIP constraints.
 * At the end: preview verdict per feature, shadow table, then message main Devin with both roots (`bakehouse2` baseline, `bakehouse3` previews on).
 
 ## Files modified
-* `mbp-bakehouse3`: `customer-path/bakehouse3/**` (scaffold, benchmark v6, `.gitignore`)
-* This summary and `INDEX.md` (SDK repo, uncommitted)
+* `mbp-bakehouse3`: `customer-path/bakehouse3/**` (scaffold, benchmark v6, `.gitignore`); owner fixes `ae81ddc` (`docs/plans/plans/07_uc_pages.md`, `docs/plans/waves.json`, `docs/previews/capabilities.json`, `docs/inputs_report.md`) and `92de975` (`ontology-genie-agents/resources/dashboards.yml`, `ontology-genie-agents/databricks.yml`, `docs/plans/plans/12_tuning_iteration.md`)
+* `mbp-bakehouse3` (not in Git): `ontology-metric-views/.databricks/bundle/dev/variable-overrides.json` (`enable_mv_relationships`)
+* SDK repo: `docs/build-2-observations.md` (rows 26-30), this summary and `INDEX.md`
