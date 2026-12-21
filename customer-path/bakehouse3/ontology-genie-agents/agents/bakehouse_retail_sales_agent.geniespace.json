@@ -1,0 +1,112 @@
+{
+  "config": {
+    "sample_questions": [
+      {
+        "id": "0faef772812657ac9b5daedb4171028d",
+        "question": [
+          "What is the average transaction value by payment method?"
+        ]
+      },
+      {
+        "id": "286e961f66b15904a90636213bf7e361",
+        "question": [
+          "What was month over month revenue growth for each month this year?"
+        ]
+      },
+      {
+        "id": "3750871e39055aaea23271dd9869243d",
+        "question": [
+          "What is the product mix share of revenue for each product?"
+        ]
+      },
+      {
+        "id": "521f14eb83b15a68804f1791fb1d6b43",
+        "question": [
+          "Which 5 franchises had the highest revenue per location?"
+        ]
+      },
+      {
+        "id": "535d1ca5be2a5983a42a1c09a1dd0e7b",
+        "question": [
+          "How many units were sold by franchise country each month?"
+        ]
+      },
+      {
+        "id": "96bf4bb235945a6bb65b56a59efb7aa0",
+        "question": [
+          "What is the repeat customer rate by customer continent?"
+        ]
+      },
+      {
+        "id": "ef2cde85662b5b60bf833c474efe4507",
+        "question": [
+          "What was total revenue by product last quarter?"
+        ]
+      },
+      {
+        "id": "fd45220cf32858f884c4c3fbb84d271d",
+        "question": [
+          "What share of franchises have a supplier record, by supplier approval status?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "identifier": "${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_customer_activity"
+      },
+      {
+        "identifier": "${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "identifier": "${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage"
+      }
+    ]
+  },
+  "instructions": {
+    "example_question_sqls": [
+      {
+        "id": "9fbeda3e76a55b32bd5ea2ab6ea90af5",
+        "question": [
+          "What are Average Transaction Value and Franchise Count by Franchise ID?"
+        ],
+        "sql": [
+          "SELECT f.`Franchise ID`, f.`Average Transaction Value` AS `Average Transaction Value`, t.`Franchise Count` AS `Franchise Count`",
+          "FROM (",
+          "  SELECT `Franchise ID`, MEASURE(`Average Transaction Value`) AS `Average Transaction Value`",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_sales`",
+          "  GROUP BY ALL",
+          ") AS f",
+          "JOIN (",
+          "  SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS `Franchise Count`",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_supplier_coverage`",
+          "  GROUP BY ALL",
+          ") AS t ON f.`Franchise ID` = t.`Franchise ID`",
+          "ORDER BY ALL"
+        ]
+      },
+      {
+        "id": "bf33d838ab3b57d0afea2203fb93ecd1",
+        "question": [
+          "What are Active Customers and Franchise Count by Franchise ID?"
+        ],
+        "sql": [
+          "SELECT f.`Franchise ID`, f.`Active Customers` AS `Active Customers`, t.`Franchise Count` AS `Franchise Count`",
+          "FROM (",
+          "  SELECT `Franchise ID`, MEASURE(`Active Customers`) AS `Active Customers`",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_customer_activity`",
+          "  GROUP BY ALL",
+          ") AS f",
+          "JOIN (",
+          "  SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS `Franchise Count`",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_supplier_coverage`",
+          "  GROUP BY ALL",
+          ") AS t ON f.`Franchise ID` = t.`Franchise ID`",
+          "ORDER BY ALL"
+        ]
+      }
+    ]
+  },
+  "version": 2
+}
