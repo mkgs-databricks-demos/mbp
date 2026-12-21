@@ -1137,6 +1137,7 @@
   - note:supplier_size_not_a_sales_view_dimension
 - id: b-058
   benchmark_version: 7
+  benchmark_defect: "Owner review 2026-12-21: the source data covers 17 days of one month (2024-05-01 to 2024-05-17), so there is no prior month; the expected result is one row with null prior-month revenue and growth."
   version_reason: "Session 10b 2026-12-21: added to cover measures/dimensions never asked in version 6; new question, no existing question edited."
   question: "How did revenue trend month over month, with last month's figure and the growth rate?"
   expected_sql: |-
@@ -1157,6 +1158,7 @@
   - dimension:mv_bakehouse_retail_sales_sales.Transaction Month
 - id: b-059
   benchmark_version: 7
+  benchmark_defect: "Owner review 2026-12-21: the source data covers one quarter, so there is no prior quarter; the expected result is one row with null prior-quarter revenue and growth."
   version_reason: "Session 10b 2026-12-21: added for coverage."
   question: "What is our quarter-on-quarter sales growth, alongside this quarter's and last quarter's takings?"
   expected_sql: |-
@@ -1327,6 +1329,7 @@
   - dimension:mv_bakehouse_retail_sales_sales.Supplier Approved
 - id: b-069
   benchmark_version: 7
+  benchmark_defect: "Owner review 2026-12-21: below the top city every city has Franchise Count 1, so the rest of the top ten is an arbitrary pick among ties."
   version_reason: "Session 10b 2026-12-21: added for coverage."
   question: "Which cities have the most franchise locations? Show the top ten."
   expected_sql: |-
@@ -1344,6 +1347,7 @@
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise City
 - id: b-070
   benchmark_version: 7
+  benchmark_defect: "Owner review 2026-12-21: every supplier id serves exactly one franchise, so the top ten is an arbitrary pick among ties."
   version_reason: "Session 10b 2026-12-21: added for coverage."
   question: "How many franchises does each supplier id serve? Show the top ten."
   expected_sql: |-
@@ -1361,6 +1365,7 @@
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier ID
 - id: b-071
   benchmark_version: 7
+  benchmark_defect: "Owner review 2026-12-21: every supplier city has exactly one supplier, so the top ten is an arbitrary pick among ties."
   version_reason: "Session 10b 2026-12-21: added for coverage."
   question: "Which cities are our suppliers based in, and how many suppliers are in each? Show the top ten."
   expected_sql: |-
@@ -1379,6 +1384,7 @@
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier City
 - id: b-072
   benchmark_version: 7
+  benchmark_defect: "Owner review 2026-12-21: the question asks for a split by Supplier Approved, but the expected result has only the approved value (Y), so there is no split to compare."
   version_reason: "Session 10b 2026-12-21: added for coverage."
   question: "How many franchises have a supplier on file, split by whether that supplier is approved?"
   expected_sql: |-

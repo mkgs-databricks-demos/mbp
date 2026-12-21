@@ -1,0 +1,24 @@
+# Benchmark Review (owner decision, B39)
+
+**Date:** 2026-12-21
+**Decided by:** the owner (Matt Giglia)
+**Accepted benchmark version:** 7
+
+## Decision
+
+1. **Version 6 is unchanged.** The 147 version 6 questions (copied from the `bakehouse2` child) keep their question text, expected SQL, expected answers, splits and turns. Session 10b retagged 31 of them to this child's metric view fields; tags are not edits (`benchmark.frozen_changes` over the version 6 set and the session 10b result is `[]`).
+2. **Version 7 adds 16 questions** (`b-058` to `b-073`, session 10b, `group_b.yml`) for fields this child's metric views have and version 6 never asked. Version 7 is accepted.
+3. **Six version 7 questions are tagged `benchmark_defect`** and are not tuned against: `b-058`, `b-059` (no prior month or quarter in the 17-day source window), `b-069`, `b-070`, `b-071` (top-ten answers are arbitrary picks among ties), `b-072` (asks for a split, but only one value exists). Each question's `benchmark_defect` holds the reason.
+4. **Coverage is a tuning target, not a wave 6 blocker.** This child's metric views differ from `bakehouse2`'s (previews-on synthesis renamed, added and dropped fields), so a frozen benchmark from another child cannot cover them at wave 6. Remaining gaps are listed in `docs/tuning/coverage_gaps.md` and closed during tuning:
+   * A tuning plan may add questions only for gaps listed in `coverage_gaps.md`, each under the next `benchmark_version` with a `version_reason` naming the gap. No existing question is edited or removed.
+   * Each accepted addition is recorded below (version, ids, gaps closed). This file is the owner decision the frozen-benchmark gate checks; a version change not covered by this rule still needs a new owner entry.
+   * The final tuning iteration must leave `coverage_gaps.md` empty (`benchmark.coverage` returns no problems).
+5. **Accuracy and the asymptote are per version.** Every `accuracy_history.json` entry records its `benchmark_version`; `benchmark.asymptote` only windows entries of the latest version, so a version bump restarts the window and may need more iterations.
+6. **Like-for-like comparison with `bakehouse2`.** The tuning summary reports accuracy twice: on the full current set, and on the version 6 questions whose tags all resolve to this child's fields (the like-for-like number for P2-5).
+
+## Version log
+
+| Version | Added by | Questions | Gaps closed | Defects |
+|---|---|---|---|---|
+| 6 | copied from `bakehouse2` (frozen) | 147 | n/a | none |
+| 7 | session 10b (wave 6) | `b-058` to `b-073` (16) | sales time comparison, hour, weekday, district, customer country and continent, supplier name and approval; supplier_coverage franchise city, supplier city, supplier id | `b-058`, `b-059`, `b-069`, `b-070`, `b-071`, `b-072` |
