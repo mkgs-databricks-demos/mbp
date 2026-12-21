@@ -20,9 +20,9 @@ Render and deploy the `ontology-genie-agents` bundle to the `dev` target in one 
 6. Routers (B32; only when sessions 08c or 20 wrote a `*_router_agent` entry): for each router, run `previews.preflight_subagents(w, router_id, {key: agent_id}, principals=[<person who attaches>], capabilities=<docs/previews/capabilities.json>)` with the ids from task 2 (cross-domain ids from `.rendered/cross_domain_agents.dev.json`). Add a router section to `deployment_results.md` with each check's status and detail. A `disabled` or `unknown` check is an owner request, not a failure: sub-agents are attached by hand in the Genie UI after this session (B17 C21).
 
 ## Acceptance Criteria
-- [ ] Every agent is deployed after this build run started, and its space id is recorded (also under `resolved_targets` in the status file).
+- [ ] Every agent is deployed after this build run started, and its space id is recorded (also under `resolved_targets` in the status file). A no-op deploy also counts as fresh when this run's `bundle plan` (accepted by `deploy_guard`) lists the agent's resource as unchanged: the deployed space already matches what this commit renders. Record `fresh: unchanged in this run's bundle plan` with the earlier deploy time, still run the probe in this run, and do not block or force a redeploy for it.
 - [ ] Every probe returned a `SUCCEEDED` query attachment. A text-only answer is a failure: record it for session 10.
-- [ ] `dashboard_probe`: the dashboard is deployed (published) after this build run started, its id is recorded in `docs/deployment/` (also under `resolved_targets`), and every dataset query executes (`SUCCEEDED`).
+- [ ] `dashboard_probe`: the dashboard is deployed (published) after this build run started, or the deploy was a no-op and this run's `bundle plan` lists the dashboard as unchanged (record `fresh: unchanged in this run's bundle plan` with the earlier publish time), its id is recorded in `docs/deployment/` (also under `resolved_targets`), and every dataset query executes (`SUCCEEDED`) in this run.
 
 ## Owned Paths
 - `docs/deployment/**`
