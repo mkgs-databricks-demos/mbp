@@ -1,7 +1,7 @@
 # Plan: a Databricks-native build monitor to replace Devin (backlog item 37)
 
 **Date:** 2026-12-20
-**Status:** Proposed 2026-12-20, awaiting the owner's answers to Q1-Q6. Nothing built yet.
+**Status:** Proposed 2026-12-20; owner answered Q1-Q6 the same day (see "Owner decisions"). Nothing built yet; spikes S1-S7 next.
 **Backlog:** item 37 in `docs/plans/2026-11-15_framework-backlog.md`. Builds on item 36 (Genie One front door, `docs/plans/2026-12-20_genie-one-front-door-plan.md`; its Q4 "repairs from Genie One" points here) and item 32 (level 5 monitor, deferred: shadow mode first).
 
 ## Goal
@@ -46,9 +46,9 @@ Each tick is a fresh conversation, so all state lives in one file: `<build_root>
 
 `tick_check` and the agent both read it; only the agent writes it, through one helper (`scripts/monitor_journal.py`, schema-checked, append-only actions). When the build ends, the monitor commits a short summary under `docs/sessions/` in a gap between runs (one writer at a time). The journal file itself stays in the status folder. Relation to the build ledger (`mg-genie-build-waves-build-ledger`): the ledger's monitor journal entry is replaced by this file. The ledger links to it.
 
-### M3. Monitor skill: tick mode
+### M3. New skill `genie-build-genie-monitor` (tick mode)
 
-`genie-build-monitor` stays the single monitor skill (Devin can still use it). A new section **"Tick mode (Databricks monitor job)"** says:
+Owner decision Q6: Devin keeps `genie-build-monitor` exactly as it is. The Genie monitor gets its own skill, `src/skills/genie-build-genie-monitor/SKILL.md`. It follows `genie-build-monitor` sections 1-4 and its guardrails by reference, so the decision table has one source, and it adds only what differs. Setup publishes it like the other skills. It says:
 
 * One tick: read the journal, read the run (section 1), report (section 3), decide (section 4), take **at most one** acting step (repair, fresh run, commit and push, spike step, second-build step, escalation), write the journal, end. Waiting is never done inside a tick.
 * Tools: Genie Code's own Jobs and workspace APIs instead of the CLI, `runGit` in the build Git folder for commits, and sandbox REST calls from code execution for spikes. All section 1-4 rules are unchanged. Guardrail 1's monitor principal is the tick's run-as identity.
@@ -57,8 +57,14 @@ Each tick is a fresh conversation, so all state lives in one file: `<build_root>
 
 ### M4. Escalation and owner answers inside Databricks
 
-* **Notify:** the monitor task posts to `escalation_channel` through the Slack connector if Genie Code job tasks can use connectors (S3). Otherwise the `monitor` task ends with a deliberate failure whose message starts `ESCALATION:`, and the job's failure email (to the owner) delivers it. This is the fallback that works today.
-* **Answer:** the owner answers in Genie One with the front door's new `answer` step, or in Genie Code. The answer writes `{escalation_id, option, note, answered_by, time}` into the journal through the builder sandbox (Genie One) or directly (Genie Code). `answered_by` must be the owner (the identity of the writing call). The next tick sees it, re-reads the run and branch head, and acts (guardrail 10 rules, incl. goal over mechanism).
+Owner decision Q5: every escalation is written to the repo at a minimum, then Slack, then a job failure message like `build_verdict`'s; Genie One gets it too (M9). In order:
+
+1. **Repo:** `docs/monitor/escalations/<run_id>-<n>.md`, with the guardrail 10 report and numbered options, committed with trailers. The commit is made only while no build run is active (guardrail 4). If a run is active, the file is written to the status folder and committed in the next gap; the other channels are not delayed. Answers and the action taken are appended to the same file in a later commit.
+2. **Slack:** `escalation_channel` through the Slack connector if Genie Code job tasks can use it (S3); else skipped and noted in the journal.
+3. **Job failure message:** a final `tick_escalate` notebook task fails with a message that starts `ESCALATION: <run_id> wave <w>: <stop condition>; options: ...; answer in Genie One thread <title> or the repo file`. The job's failure email reaches the owner, as `build_verdict`'s does today.
+4. **Genie One thread** (M9).
+
+* **Answer:** the owner answers in the build's Genie One thread (M9), with the front door's `answer` step, or in Genie Code. The answer writes `{escalation_id, option, note, answered_by, time}` into the journal through the builder sandbox (Genie One) or directly (Genie Code). `answered_by` must be the owner (the identity of the writing call). The next tick sees it, re-reads the run and branch head, and acts (guardrail 10 rules, incl. goal over mechanism).
 * While an escalation is open and unanswered, `tick_check` skips the agent, so waiting costs nothing. A reminder goes out after half of `max_wait_hours`, as today.
 
 ### M5. Sandboxes: spikes and second builds
@@ -70,18 +76,33 @@ Each tick is a fresh conversation, so all state lives in one file: `<build_root>
 ### M6. Levels
 
 * **Levels 1-4:** as in the skill today, applied per tick.
-* **Level 5 (item 32):** at a stop condition, instead of escalating, decide within a written policy `monitor_policy` in the manifest's `authorization_policy`. Proposed allowed kinds, each with limits:
+* **Level 5 (item 32), owner decision Q4:** at a stop condition, the monitor works out the course of action it would recommend.
+  * **One real option:** take it, report it like an escalation (all M4 channels, no wait), and record the policy line it used.
+  * **More than one option:** settle it with a **parallel spike**, then take the winner. The spike is generated, not hand-written: one spike session per option in one wave of a small spike manifest. Each session gets the same question, the option to try, and a pass check. The manifest is deployed as a scratch spike instance through the owner's builder sandbox (item 36 catalog: `check`, `deploy`, `setup`, `start`), so the options run side by side as Genie Code tasks using the genie-build-waves runner skill itself. Code-only probes can instead run in one throwaway sandbox per option, at the same time. The monitor compares the evidence files against the pass checks and picks the best (pass first, then smallest change, then fewest repairs). It records the comparison in the journal and the escalation file, then acts. A tie or no pass is an escalation.
+  * Limits: `spike_budget` (spike instances and sandboxes per build), `max_parallel_spikes` (default 3), a spike timeout, and the spike instance deleted after use (jobs by the owner, as today).
+  * Policy `monitor_policy` in the manifest's `authorization_policy` lists the kinds level 5 may act on and their limits. Proposed kinds:
   * a fix outside the bundle source in listed paths;
   * a spike to settle a design question;
   * a second build of a listed scratch instance to compare;
   * accepting a listed kind of gate warning.
   * Never: grants or permissions, job settings (other than M1's own pause), production, destroy or recreate, `main`, secrets, manifest or plan edits outside the listed paths.
   * Every level 5 decision is a journal entry with the policy line it used and is reported like an escalation (notify, no wait).
-* **Shadow first** (item 32, confirmed 2026-12-19): with `level = 5` and `level5_mode = shadow`, the monitor acts at level 4 and records what level 5 would have decided; the owner reviews these entries before `level5_mode = live` (Q3).
+* **Shadow now, live when built** (owner decision Q3): today's Devin builds collect level 5 shadow data only. Once the Genie monitor's level 5 exists it may be live from its first build. `level5_mode = shadow` stays available: act at level 4, record what level 5 would have decided, and which spikes it would have run.
 
 ### M7. Genie One front door additions (item 36)
 
 New catalog steps: `monitor start` (set the monitor job's parameters and unpause it), `monitor status` (journal summary: level, repairs used, open escalations), `answer <escalation_id> <option>`, and `monitor stop` (pause). Genie One is the owner's console; the job does the watching.
+
+### M9. Genie One as the build's thread (tested 2026-12-20)
+
+Goal: as much of the monitor as possible is visible and answerable in Genie One. The Genie One API (`POST /api/2.0/genie/one/responses`, `GET /api/2.0/genie/one/conversations[/<id>[/items]]`) gives a two-way channel:
+
+* Probe 2026-12-20, as the owner from a serverless notebook token: a create returned 200 in about 10 s and a `conversation_id`. A second create with that `conversation_id` continued it. The conversation was listed first in the owner's Genie One conversations, with a generated title ("Automated Build Monitor Status"). `items` returned every message in order with role, text and time. The docs say API conversations appear in the caller's Genie One chat history.
+* **Design:** on its first tick the monitor creates one thread per build, "genie-build-waves monitor: <instance> run <run_id>", and stores its `conversation_id` in the journal. Every wave report, escalation, level 5 decision and the final verdict is posted there. Each post starts with a marker line `[gbw-monitor tick <tick_run_id>]` and ends with an instruction to Genie One: reply only `ACK`, take no action, run no code.
+* **Owner answers in the thread:** `tick_check` reads `items` each tick. A user message without the marker, newer than the last monitor post, is an owner message; it sets `needs_agent`, and the next tick treats it as the owner's answer (guardrail 10 rules). Authority comes from the marker rule plus the run-as identity: every message in the thread is written as the owner, because the monitor runs as the owner. An unmarked message is therefore always the owner's, provided the conversation id is the one in the journal.
+* **Genie One answers each post too** (it is a chat turn). Risks: cost per post (billed as Genie One chat), and Genie One acting on the post text, since it has skills and the sandbox. Mitigations: the do-nothing instruction, short posts, at most one post per tick, and S6 checks that Genie One does not call tools on monitor posts.
+* With the front-door skill installed, the owner's reply in the thread can be acted on by Genie One at once: an `answer` step writes the decision to the journal through the builder sandbox. Otherwise the next tick reads it; both paths are allowed, and the journal records which one was used.
+* Not available: no documented API posts an assistant-side message, edits a thread, or pushes a notification inside Genie One; MCP apps cannot send messages to a conversation (Genie One MCP docs). The Genie One MCP server (`genie_ask`, `genie_poll_response`) is a client for data questions, not a channel to the owner's thread.
 
 ### M8. Setup and packaging
 
@@ -94,7 +115,7 @@ Setup creates the monitor's Genie Code automation, owned by `monitor_run_as`, li
 | Wakes | Long-lived session, polls | Job every 10 min; agent only on change |
 | Identity | Dedicated service principal and GitHub token | Owner (default) or service principal |
 | State | Session memory | Journal file (survives every tick) |
-| Escalation | Session chat or Slack, waits | Slack connector or failure email; answer via Genie One |
+| Escalation | Session chat or Slack, waits | Repo file, Slack, job failure message, Genie One thread; answer in the thread |
 | Spikes | In its VM | Throwaway sandbox |
 | Second builds | No | Through the owner's builder sandbox (level 5) |
 | Cost | ACUs | Serverless ticks and Genie usage on changes only |
@@ -107,10 +128,12 @@ Setup creates the monitor's Genie Code automation, owned by `monitor_run_as`, li
 * **S3 connectors in job tasks:** can a Genie Code job task post to Slack and read GitHub through the owner's connectors? Does the failure email carry the `ESCALATION:` text?
 * **S4 answer round trip:** Genie One writes an answer into the journal through the builder sandbox, and the next tick acts on it.
 * **S5 overlap and pause:** a tick that runs past 10 minutes skips the next one, and `tick_pause` pauses the schedule after the final report.
+* **S6 Genie One thread from a job task:** the Genie One API from a notebook task and from a Genie Code task running as the owner; whether Genie One calls tools on a marked post; reading an owner reply typed in the Genie One UI; cost per post.
+* **S7 parallel spike:** a generated two-option spike manifest deployed through the builder sandbox, both sessions running at once; the monitor compares the evidence files and picks the winner.
 
 ## Phases
 
-1. S1-S5 on a scratch instance (each spike records its evidence in `scratch/spike-genie-monitor/out/`).
+1. S1-S7 on a scratch instance (each spike records its evidence in `scratch/spike-genie-monitor/out/`).
 2. M2 journal helper and tests; M1 `tick_check` logic and tests (pure functions over recorded run JSON).
 3. M3 skill tick mode; M6 policy schema in `validate_manifest` and tests.
 4. M1 job and M8 setup in the bundle; M7 front-door steps (with item 36 D4 helpers).
@@ -124,11 +147,13 @@ Setup creates the monitor's Genie Code automation, owned by `monitor_run_as`, li
 * **Genie usage limits** stop ticks like interactive sessions; a failed tick emails the owner.
 * **A forgotten monitor job** keeps ticking. `tick_pause` and the M7 `monitor stop` handle it; `tick_check` also pauses after 24 h with no build run.
 
-## Questions for the owner
+## Owner decisions (2026-12-20)
 
-* **Q1 Cadence:** a monitor job every 10 minutes instead of a scheduled task, since scheduled tasks cannot run that often. Recommended: yes.
-* **Q2 Identity:** run as the owner (needed for second builds through the builder sandbox) or as a service principal (narrower, no builder sandbox)? Recommended: owner, as you described.
-* **Q3 Level 5:** shadow first for one build (item 32), or live from the start? Recommended: shadow first.
-* **Q4 Level 5 policy:** which kinds in M6 to allow, and which instances count as scratch for second builds.
-* **Q5 Escalation:** Slack (if S3 passes) or failure email plus Genie One answers?
-* **Q6 Devin:** keep the skill usable by Devin (tool-agnostic sections plus a tick mode section)? Recommended: yes.
+* **Q1 Cadence:** every 10 minutes (the monitor job, M1).
+* **Q2 Identity:** run as the owner, not a service principal.
+* **Q3 Level 5:** current builds collect shadow data only; once the Genie monitor's level 5 exists it may be on from the first build.
+* **Q4 Level 5 policy:** the monitor determines the action it recommends; with only one real option it takes it; with more than one it spikes the options, in parallel, possibly with genie-build-waves itself in sandboxes, and takes the best (M6).
+* **Q5 Escalation:** written to the repo at a minimum, then Slack, then a job failure message like `build_verdict`'s (M4); Genie One thread added (M9).
+* **Q6 Devin:** Devin continues as now with `genie-build-monitor`; the Genie monitor is its own skill (M3).
+
+Still open: the list of policy kinds and scratch instances in `monitor_policy` (drafted with S7), and Slack channel and owner Slack id for the first build.
