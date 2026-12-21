@@ -2,4 +2,7 @@
 
 Reverse-chronological index of build session summaries (written by the wave integrator).
 
+* 2026-12-21 | wave 1 | session 04 | [Deep EDA & Join Cardinality](2026-12-21_w1-04-deep-eda.md) | edit | pass
+* 2026-12-21 | wave 1 | session 03 | [Supplemental Context Extraction](2026-12-21_w1-03-supplemental-context.md) | edit | pass
+* 2026-12-21 | wave 1 | session 02 | [Domain Research & Glossary](2026-12-21_w1-02-domain-research.md) | edit | pass
 * 2026-12-20 | wave 0 | session 01 | [Inputs Check & Report](2026-12-20_w0-01-inputs-check.md) | edit | pass
