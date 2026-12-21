@@ -136,6 +136,16 @@ Earlier waves show as SKIPPED. Files left in the working tree by the earlier run
 
 A convergence wave can commit (its session passed) and still fail on `runtime_gate` (e.g. the app crashed during the soak). The commit is kept as progress. If the cause was external and is gone, repair from `w[wave_number]_gate`. If the code must change, the converge session's iteration ended SUCCESS, so a repair from `w[wave_number]_sessions` does not re-run it: start a fresh run from `w[wave_number]_sync` (Step 3), and the session starts from the committed code.
 
+### Cancelled runs
+
+Cancelling a build run does **not** stop a Genie Code session that is already running. The job marks the task CANCELED, but the conversation carries on and can still edit files in its `owned_paths` and write its status file into `.build-status/[run_id]/` minutes later (on a scratch instance, a session wrote `pass` about 80 s after the cancel).
+
+Before you repair the cancelled run or start a fresh one:
+
+1. Wait until the cancelled run's sessions have stopped: their conversations show no activity, and their status files in `.build-status/[run_id]/` stop changing. A new run started earlier races the old session in the same Git folder.
+2. Read those status files again. A session that finished after the cancel may already be `pass`, and its uncommitted code shows up in the next run as carryover (Step 3).
+3. Treat a build ledger (`.build-status/build_ledger.json`) written soon after the cancel as stale: it was right for the files it read, but it can show such a session as `in_progress` and the cancelled run with no end time. The next `w<wave>_gate` or `build_verdict` rewrites it. To refresh it without building anything, start a run with `only=["build_verdict"]`: it ends `BUILD_WARNING: no wave gate was checked in this run`, writes no session files, and is not counted as a build run.
+
 ### External monitor
 
 An external monitor following `src/skills/genie-build-monitor/SKILL.md` applies these same steps. Up to level 3 it repairs only the cases its decision table allows and escalates the rest to you. At level 4 (act for the owner) it does Steps 1-3 itself: it may push a small fix and repair from `w[wave_number]_sync`, or, when the fix is in the failed session's own `owned_paths` (allowed when it can quote the cause), start a fresh run from that wave, because a repair keeps the session's SUCCESS iteration. It also starts one fresh run after a refused repair, within `max_repairs` (default 3) and 2 attempts at the same failure. It escalates on its stop conditions: fixes outside bundle source, the manifest or plans, permissions, grants, IP lists or job settings, a repeated failure, infrastructure failures, anything that destroys or recreates a resource or touches prod, and sessions that need a person. It never runs setup or deploys. See `docs/plans/2026-11-03_devin-monitor-requirements.md`.

@@ -155,7 +155,7 @@ Open findings (not fixed):
 
 * `build_verdict` has no `max_retries`, so serverless retried each deliberate `BUILD_FAILED` once (4 attempts over Run A and its repair). Proposed: `max_retries: 0` on the verdict task.
 * Wave `history` is per run, not per repair attempt: Run A's wave 1 shows one `fail` after the original attempt and the repair.
-* **A cancelled Genie Code task keeps working.** Session 02 in Run D wrote `02.json` (`pass`) at 13:23:54, about 80 s after the run was cancelled and 12 s after the last ledger write. The ledger still shows D's session 02 `in_progress` until the next refresh. The ledger is right for the files it read; the monitor and repair guide should say that a cancelled run's sessions can still write, and that a ledger written soon after a cancel can be stale.
+* **A cancelled Genie Code task keeps working.** Session 02 in Run D wrote `02.json` (`pass`) at 13:23:54, about 80 s after the run was cancelled and 12 s after the last ledger write. The ledger still shows D's session 02 `in_progress` until the next refresh. The ledger is right for the files it read. `docs/prompts/repair-failed-wave.md` now has a "Cancelled runs" section (wait for the sessions to stop, re-read their status files, refresh the ledger with an `only=["build_verdict"]` run); the monitor skill still needs the same rule (phase 5).
 * Validation step 3 (monitor dry read) not yet run.
 
 ## Out of scope
