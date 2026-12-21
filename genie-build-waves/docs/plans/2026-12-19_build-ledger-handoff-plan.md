@@ -128,6 +128,36 @@ Amendments found by the replay (fold into the phases):
 3. **A pass without a commit.** One wave passed with `commit_sha: ""` (nothing to commit). The ledger stores `null` and does not treat it as a failure (phase 1 test).
 4. **mtime ordering was right here** because repairs rewrite gate files in place; `checked_at` (O3) is still needed for copied or restored folders.
 
+## Scratch instance results (2026-12-21, validation step 2)
+
+Instance `-ledger-test` (build job `1052851126757513`, setup run `612771506768937`), project `scratch/spike-ledger-test`: waves 0-2, one session each. Session 01 raises one fixed `to: "framework"` request; session 02 ends `blocked` while `out/force_fail.txt` exists. The jobs run the notebooks live from the framework Git folder, so the fixes below reached the instance without a redeploy.
+
+| Step | Run | Result |
+|---|---|---|
+| Forced gate failure | A `776978311859800` (switch on) | w0 pass, w1 gate fail (02 blocked), w2 excluded, `BUILD_FAILED`. Ledger `BUILD_INCOMPLETE`, not_passed w1 fail + w2 not run, budget 0/0/0, 02's owner request open |
+| (c) repair | Repair `338856072316018` of A (switch removed; `w1_sessions` + dependents) | Ledger `repairs: 1`. The wave still failed: the repair kept 02's SUCCESS iteration and re-ran nothing (item 7), and the gate said so |
+| (b) fresh run from the failed wave | B `1117216939049401` (`only` = w1, w2, `build_verdict`) | `BUILD_PASSED` (w0 disabled). Ledger `BUILD_COMPLETE: 3 wave(s) passed across 2 run(s)`, w0 from A, w1/w2 from B, `fresh_runs: 1`, `repairs: 1` |
+| (a) / (d) clean pass, request dedupe | C `405611707415644` (full run) | `BUILD_PASSED`. One framework entry, `count: 2` (runs A and C; B did not run 01) |
+| (e) cancel before the verdict | D `97620527512467`, cancelled after `w0_gate_check`; then verdict-only run `614902003753498` (`only` = `build_verdict`) | `w0_gate` already added D to the ledger (amendment 1), with no end time yet. The verdict-only run (`BUILD_WARNING`, nothing checked) rewrote it: D `CANCELED`, end time equal to the Jobs API's, budget 3 fresh + 1 repair = 4, `BUILD_COMPLETE` across 4 runs, framework `count: 3`. The verdict-only run wrote no status files, so it is not counted as a build run |
+
+(a) as written (one clean run, one-run ledger) is covered by Run C on a build that already had runs; a one-run `BUILD_COMPLETE` was not tested separately.
+
+**Hand check.** Recomputed without `build_ledger.py`, from the run folders and `runs/get` (`include_history`): member runs, kind, start and end time, result, waves per run, per-wave history, budget, verdict and framework count all match the final ledger.
+
+Defects found and fixed (branch `mg-genie-build-waves-level5-prereqs`, 294 tests):
+
+1. Framework request counted twice in one run: the wave gate file repeats its sessions' requests. Now counted once per run.
+2. A running run's `end_time` of 0 became `1970-01-01T00:00:00Z`. `iso_utc(0)` now returns `None`.
+3. `build_verdict.json` had no `checked_at`. Added.
+4. The verdict advised "repair from wN_integrate (or wN_sessions / wN_gate)" for a blocked session, which re-runs nothing. It now reads the session status files and advises a fresh run with `only` for `blocked` / `fail` sessions (`gate_helpers.FRESH_RUN_STATUSES`; empty it when item 7 ships).
+
+Open findings (not fixed):
+
+* `build_verdict` has no `max_retries`, so serverless retried each deliberate `BUILD_FAILED` once (4 attempts over Run A and its repair). Proposed: `max_retries: 0` on the verdict task.
+* Wave `history` is per run, not per repair attempt: Run A's wave 1 shows one `fail` after the original attempt and the repair.
+* **A cancelled Genie Code task keeps working.** Session 02 in Run D wrote `02.json` (`pass`) at 13:23:54, about 80 s after the run was cancelled and 12 s after the last ledger write. The ledger still shows D's session 02 `in_progress` until the next refresh. The ledger is right for the files it read; the monitor and repair guide should say that a cancelled run's sessions can still write, and that a ledger written soon after a cancel can be stale.
+* Validation step 3 (monitor dry read) not yet run.
+
 ## Out of scope
 
 * Item 7 / P1 (repairs re-run blocked sessions): separate plan; the ledger simply reflects whatever runs happen.
