@@ -2,6 +2,10 @@
 
 Reverse-chronological index of build session summaries (written by the wave integrator).
 
+* 2026-12-21 | wave 4 | session 08b | [Companion Dashboard Curation (revalidate)](2026-12-21_w4-08b-companion-dashboard-revalidate.md) | edit | pass
+* 2026-12-21 | wave 4 | session 08 | [Genie Agent Curation (rerun)](2026-12-21_w4-08-agent-curation-rerun.md) | edit | pass
+* 2026-12-21 | wave 4 | session 07b | [UC Wikis (reapply)](2026-12-21_w4-07b-uc-wikis-reapply.md) | edit | pass
+* 2026-12-21 | wave 4 | session 07 | [UC Pages Registration (rerun)](2026-12-21_w4-07-uc-pages-rerun.md) | edit | pass
 * 2026-12-21 | wave 3 | session 06 | [Metric View Registration & Smoke Tests (relationships apply)](2026-12-21_w3-06-metric-view-registration-apply.md) | edit | pass
 * 2026-12-21 | wave 4 | session 08b | [Companion Dashboard Curation](2026-12-21_w4-08b-companion-dashboard.md) | edit | pass
 * 2026-12-21 | wave 4 | session 08 | [Genie Agent Curation](2026-12-21_w4-08-agent-curation.md) | edit | pass

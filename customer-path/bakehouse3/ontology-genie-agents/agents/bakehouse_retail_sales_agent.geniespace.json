@@ -72,17 +72,17 @@
           "What are Average Transaction Value and Franchise Count by Franchise ID?"
         ],
         "sql": [
-          "SELECT f.`Franchise ID`, f.`Average Transaction Value` AS `Average Transaction Value`, t.`Franchise Count` AS `Franchise Count`",
-          "FROM (",
-          "  SELECT `Franchise ID`, MEASURE(`Average Transaction Value`) AS `Average Transaction Value`",
-          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_sales`",
-          "  GROUP BY ALL",
-          ") AS f",
-          "JOIN (",
-          "  SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS `Franchise Count`",
-          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_supplier_coverage`",
-          "  GROUP BY ALL",
-          ") AS t ON f.`Franchise ID` = t.`Franchise ID`",
+          "SELECT f.`Franchise ID`, f.`Average Transaction Value` AS `Average Transaction Value`, t.`Franchise Count` AS `Franchise Count`\n",
+          "FROM (\n",
+          "  SELECT `Franchise ID`, MEASURE(`Average Transaction Value`) AS `Average Transaction Value`\n",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_sales`\n",
+          "  GROUP BY ALL\n",
+          ") AS f\n",
+          "JOIN (\n",
+          "  SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS `Franchise Count`\n",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_supplier_coverage`\n",
+          "  GROUP BY ALL\n",
+          ") AS t ON f.`Franchise ID` = t.`Franchise ID`\n",
           "ORDER BY ALL"
         ]
       },
@@ -92,17 +92,17 @@
           "What are Active Customers and Franchise Count by Franchise ID?"
         ],
         "sql": [
-          "SELECT f.`Franchise ID`, f.`Active Customers` AS `Active Customers`, t.`Franchise Count` AS `Franchise Count`",
-          "FROM (",
-          "  SELECT `Franchise ID`, MEASURE(`Active Customers`) AS `Active Customers`",
-          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_customer_activity`",
-          "  GROUP BY ALL",
-          ") AS f",
-          "JOIN (",
-          "  SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS `Franchise Count`",
-          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_supplier_coverage`",
-          "  GROUP BY ALL",
-          ") AS t ON f.`Franchise ID` = t.`Franchise ID`",
+          "SELECT f.`Franchise ID`, f.`Active Customers` AS `Active Customers`, t.`Franchise Count` AS `Franchise Count`\n",
+          "FROM (\n",
+          "  SELECT `Franchise ID`, MEASURE(`Active Customers`) AS `Active Customers`\n",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_customer_activity`\n",
+          "  GROUP BY ALL\n",
+          ") AS f\n",
+          "JOIN (\n",
+          "  SELECT `Franchise ID`, MEASURE(`Franchise Count`) AS `Franchise Count`\n",
+          "  FROM ${target_catalog}.${target_schema}.`mv_bakehouse_retail_sales_supplier_coverage`\n",
+          "  GROUP BY ALL\n",
+          ") AS t ON f.`Franchise ID` = t.`Franchise ID`\n",
           "ORDER BY ALL"
         ]
       }

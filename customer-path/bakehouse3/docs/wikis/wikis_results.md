@@ -1,6 +1,6 @@
 # UC Wikis Results — bakehouse_retail_sales
 
-Session 07b (wave 4), build run 491469137478902, 2026-12-21. SDK `genie_ontology_modeled_knowledge_sdk` 0.2.3 (installed wheel).
+Session 07b (wave 4), build run 457528214461507, 2026-12-21 (re-apply after session 06 re-registered the metric views in this run; first applied in build run 491469137478902). SDK `genie_ontology_modeled_knowledge_sdk` 0.2.3 (installed wheel).
 
 ## Effective mode
 
@@ -11,7 +11,7 @@ Session 07b (wave 4), build run 491469137478902, 2026-12-21. SDK `genie_ontology
 
 ## Lint
 
-`lint_drafts` over all 7 drafts: **0 findings**. A second `lint_sensitive` over the written files in `docs/previews/wikis/` also found 0. No object was blocked for sensitive data.
+`lint_drafts` over all 7 drafts: **0 findings**. No object was blocked for sensitive data. The regenerated drafts are byte-identical to the committed files in `docs/previews/wikis/`, so no draft file changed in this run.
 
 ## Objects
 
@@ -25,7 +25,7 @@ Session 07b (wave 4), build run 491469137478902, 2026-12-21. SDK `genie_ontology
 | `samples.bakehouse.sales_suppliers` | source table | skipped | | no MANAGE or ownership on the table, schema or catalog |
 | `samples.bakehouse.sales_transactions` | source table | skipped | | no MANAGE or ownership on the table, schema or catalog |
 
-Runs: dry run (`would_create` x3, 0 changes), live run (3 changes: 3 created), second live run (**0 changes**, 3 unchanged). Verified independently with `GET /api/2.0/knowledge/tables/<full_name>/page`: all 3 metric view wikis exist with state `DRAFT`.
+Runs (build run 457528214461507): dry run (`would_create` x3, 0 changes; this confirms session 06's `CREATE OR REPLACE VIEW` dropped the earlier wikis), live run (3 changes: 3 created), second live run (**0 changes**, 3 unchanged). Verified independently with `GET /api/2.0/knowledge/tables/<full_name>/page`: all 3 metric view wikis exist with state `DRAFT`.
 
 ## Warnings
 
