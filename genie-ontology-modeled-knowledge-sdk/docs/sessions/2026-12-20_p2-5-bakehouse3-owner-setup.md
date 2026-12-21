@@ -28,6 +28,8 @@ Owner steps for the second build-2 P2-5 customer-path child, `bakehouse3`: the s
 | 22 | Run 3 | Fresh run `303143592144033` from `w5_sync` started by Devin 07:09:11 UTC; `w5_sync` `SYNC_UP_TO_DATE` at `92de975` (the Git folder already had the commit) |
 | 23 | Run 3 failed (wave 5) | Session 09 passed and the integrator (commit `52e4881`) reported every substantive check pass: `dashboard_probe` (dashboard `01f1fd0deb251ffa99619cd986bcca00` published 07:12:44 UTC in the same deploy as the agent, 6/6 datasets SUCCEEDED), `agent_probe` (3 rows), `deploy_guard` `[]`, both bundles strict-valid. Gate failed 07:19 UTC: required check `subagent_grants` result `skipped` (no router), and `gate_helpers.required_check_problems` accepts only `pass` (code unchanged since October). `bakehouse2` run `557758343291315` had the same manifest but its integrator wrote `pass` with a not-triggered note. Waves 6-16 skipped |
 | 24 | Owner fix 3 | Option 2 (owner edits the gate lines). Devin asked to hold at 07:28 UTC. `deca687` (`docs/plans/waves.json` only, 7 lines): not-triggered required checks report `pass` with `not triggered: <reason>`, never `skipped`, for wave 5 `dashboard_probe`, `subagent_grants`; wave 6 `routing_benchmark` (would have failed next: no router), `kpi_agreement`; wave 14 `kpi_agreement`; wave 16 `router_plan`, `subagent_grants`. Waves 0-4b unchanged (not re-run). JSON parses, `validate_manifest` `([], [])`, no skip-worded required check left in waves 5-16. One stale-file retry (content unchanged, only mtime). Pushed, `ls-remote` matches; Devin told 07:34 UTC to start a fresh run from `w5_sync` |
+| 25 | Run 4 failed (wave 5) | Fresh run `840835739704265` from `w5_sync` (07:34:27 UTC, at `deca687`). `subagent_grants` now `pass` ("not triggered: no router"). The bundle deploy was a no-op (2 unchanged, run 3 had deployed both), so space (06:45:02Z) and dashboard (07:12:44.983Z) times were before the run start; session 09 failed `deployed_after_run_start`, blocked with an owner request, and `dashboard_probe` failed although the agent probe and 6/6 dataset queries passed. Gate failed 07:45 UTC. Integrator commit `16d0f09` was left local (push blocked, cause not found); `deployment_results.md` left modified |
+| 26 | Owner fix 4 | Option 2. Devin asked to hold at 12:46 UTC. `f37b4c4` (2 files, 2 lines each): wave 5 agent and `dashboard_probe` gate lines and plan 09 acceptance criteria count a no-op deploy as fresh when this run's `bundle plan` (accepted by `deploy_guard`) lists the resource as unchanged, with the earlier time recorded; probes and dataset queries still run in the run. JSON parses, `validate_manifest` `([], [])`. Two stale-file rejections with no content change (mtime only). Push also published `16d0f09`; `ls-remote` matches `f37b4c4`. Devin started run 5 `392865100863850` from `w5_sync` at 12:51 UTC |
 
 ## Instance (genie-build-waves, `-bakehouse3`)
 
@@ -49,27 +51,28 @@ Owner steps for the second build-2 P2-5 customer-path child, `bakehouse3`: the s
 6. **Companion dashboard gap recurred.** Observation 15 is still open in the 0.2.3 run kit; the second child failed at wave 5 the same way (observation 30).
 7. **Devin MCP calls "failed".** My calls used actions that do not exist (`send_message`, events `get`); the tool returns only a generic error. Correct: `devin_session_interact` action `message` (resumes a sleeping session), events action `details`. The connector is not a UC connection and has no gateway traces. Owner pasted one decision in the Devin UI before this was found.
 8. **Skipped required check fails the gate.** Gate lines in the run kit say "skip" for not-triggered required checks; the gate accepts only `pass`, so the integrator's wording decides the build (observation 31; 8 such clauses in `templates/run/waves.json`).
+9. **Fresh run after a deploy fails freshness.** "Deployed after this build run started" cannot hold when a fresh run restarts a wave whose deploy already succeeded: the redeploy is a no-op (observation 32; same wording in the template wave 5 gate and plan 09, and 10 more run-start lines in the template).
 
 ## Findings (for the P2-5 report)
 1. The SDK scaffold writes no `customer-path/<child>/.gitignore` for `.build-status/`; `bakehouse2` only got one during its build (commit `0826642`).
 2. The instance setup does not grant the monitor `CAN_READ` on the child Git folder; every new child needs it by hand.
 3. Sessions cannot load the API-published UC skills (disabled per user) and use workspace fallbacks, as in `bakehouse2`; session 03 also missed its SDK fallback (looked under the build root). Owner: no action this run; the next genie-build-waves release uses the Skills API.
 4. Wave 0 previews (Devin report, `capabilities.json`): `query_time_joins`, `wikis`, `pages_publish` `apply`; `mv_relationships` `suggest` (DDL probe not run); `domain_creation` `suggest` (no probe); `subagents_mode` `suggest`. After the hand-run probe (step 16) `mv_relationships` is `apply` and wave 3 created both relationships.
-5. Build 2 observations 26-31 record the template and SDK fixes (DDL probe, nested joins, owned paths, deploy flag, dashboard wiring, skipped required checks).
+5. Build 2 observations 26-32 record the template and SDK fixes (DDL probe, nested joins, owned paths, deploy flag, dashboard wiring, skipped required checks, no-op deploy freshness).
 6. Open, no action this run: source table wikis skipped (no MANAGE on `samples.bakehouse`), 3 DRAFT metric view wikis not published (no approval), `domain_creation` stays `suggest`.
 
 ## Decisions
 * `bakehouse2` stays the previews-off baseline; main waves 2-18/2-19 wait for `bakehouse3`.
 * Level-5 shadow = framework backlog item 32 block at each escalation, never acted on.
 * Skill loading left as is for this run.
-* Wave 4 escalation: option 2 (owner fix, fresh run from `w3_sync`). Wave 5 escalation: owner fix, fresh run from `w5_sync` (Devin's choice). Run 3 wave 5 skipped-check failure: option 2 (owner gate-line edit, also covering waves 6, 14, 16), fresh run from `w5_sync`.
+* Wave 4 escalation: option 2 (owner fix, fresh run from `w3_sync`). Wave 5 escalation: owner fix, fresh run from `w5_sync` (Devin's choice). Run 3 wave 5 skipped-check failure: option 2 (owner gate-line edit, also covering waves 6, 14, 16), fresh run from `w5_sync`. Run 4 freshness failure: option 2 (owner gate-line and plan 09 edit for no-op deploys), fresh run from `w5_sync`.
 * Relationships kept during tuning by the gitignored variable override plus the plan 12 change; the SDK fix (shared deploy step or bundle variable) is observation 29.
 
 ## Next
-* Run 4: check the wave 5 gate (all required checks `pass`, `subagent_grants` not triggered), wave 6 `routing_benchmark`, then the tuning gates for both RELATIONSHIP constraints.
+* Run 5: check the wave 5 gate (all required checks `pass`, freshness recorded as unchanged in this run's bundle plan, `subagent_grants` not triggered), wave 6 `routing_benchmark`, then the tuning gates for both RELATIONSHIP constraints.
 * At the end: preview verdict per feature, shadow table, then message main Devin with both roots (`bakehouse2` baseline, `bakehouse3` previews on).
 
 ## Files modified
-* `mbp-bakehouse3`: `customer-path/bakehouse3/**` (scaffold, benchmark v6, `.gitignore`); owner fixes `ae81ddc` (`docs/plans/plans/07_uc_pages.md`, `docs/plans/waves.json`, `docs/previews/capabilities.json`, `docs/inputs_report.md`) and `92de975` (`ontology-genie-agents/resources/dashboards.yml`, `ontology-genie-agents/databricks.yml`, `docs/plans/plans/12_tuning_iteration.md`) and `deca687` (`docs/plans/waves.json` gate lines)
+* `mbp-bakehouse3`: `customer-path/bakehouse3/**` (scaffold, benchmark v6, `.gitignore`); owner fixes `ae81ddc` (`docs/plans/plans/07_uc_pages.md`, `docs/plans/waves.json`, `docs/previews/capabilities.json`, `docs/inputs_report.md`) and `92de975` (`ontology-genie-agents/resources/dashboards.yml`, `ontology-genie-agents/databricks.yml`, `docs/plans/plans/12_tuning_iteration.md`) and `deca687` (`docs/plans/waves.json` gate lines) and `f37b4c4` (`docs/plans/waves.json` wave 5 freshness, `docs/plans/plans/09_agent_deployment.md`)
 * `mbp-bakehouse3` (not in Git): `ontology-metric-views/.databricks/bundle/dev/variable-overrides.json` (`enable_mv_relationships`)
-* SDK repo: `docs/build-2-observations.md` (rows 26-31), this summary and `INDEX.md`
+* SDK repo: `docs/build-2-observations.md` (rows 26-32), this summary and `INDEX.md`
