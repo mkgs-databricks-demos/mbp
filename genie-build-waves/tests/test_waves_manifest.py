@@ -249,7 +249,9 @@ def test_verdict_task_depends_on_every_gate_all_done():
     assert v["notebook_task"]["base_parameters"] == {
         "run_id": "{{job.run_id}}", "build_root": "{{job.parameters.build_root}}",
         "manifest_path": "{{job.parameters.manifest_path}}"}
-    assert "max_retries" not in v
+    # A failed verdict is deliberate: no retry policy and no serverless auto-optimization retries.
+    assert v["max_retries"] == 0
+    assert v["disable_auto_optimization"] is True
     # The gate tasks themselves keep run_if ALL_DONE and the gate_check still reads gate_passed.
     assert next(t for t in tasks if t["task_key"] == "w2-1_gate")["run_if"] == "ALL_DONE"
 

@@ -674,8 +674,12 @@ def make_verdict_task(gate_keys: list[str], notebook_path: str) -> dict:
     sync is on, with run_if ALL_DONE; Excluded tasks count as done, so it runs after the
     cascade stops. A failed sync excludes its own wave's gate, so without the sync dependency
     a sync failure in the first wave would leave this task Excluded too.
+
+    No retries: a failed verdict is deliberate (BUILD_FAILED), and a retry only repeats it.
+    Serverless auto-optimization retries failed tasks even without a retry policy, so it is
+    switched off here too.
     """
-    return make_notebook_task(
+    task = make_notebook_task(
         task_key=VERDICT_TASK_KEY,
         notebook_path=notebook_path,
         params={
@@ -687,6 +691,9 @@ def make_verdict_task(gate_keys: list[str], notebook_path: str) -> dict:
         run_if="ALL_DONE",
         timeout_minutes=15,
     )
+    task["max_retries"] = 0
+    task["disable_auto_optimization"] = True
+    return task
 
 
 def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: str,
