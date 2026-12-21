@@ -260,3 +260,82 @@ def test_read_status_root_ignores_ledger_and_verdict_files(tmp_path):
         f.write("{}")
     rec = bl.read_status_root(root, MANIFEST)
     assert list(rec) == ["100"] and rec["100"]["sessions"] == {}
+
+
+# --- phase 2 and 3: checked_at ordering, refresh_ledger (Jobs API + write) --------------------------
+
+def test_checked_at_beats_mtime(tmp_path):
+    """A copied folder gives the older result the newer mtime; checked_at still orders them."""
+    root = str(tmp_path)
+    _write(root, "100", "wave_2-0_gate_result.json",
+           _gate("2-0", "fail", ["10", "11"], checked_at="2026-12-01T10:00:00Z"), 5000)
+    _write(root, "200", "wave_2-0_gate_result.json",
+           _gate("2-0", "pass", ["10", "11"], checked_at="2026-12-02T10:00:00Z"), 1000)
+    w = bl.compute_ledger(MANIFEST, bl.read_status_root(root, MANIFEST), {})["waves"][0]
+    assert w["status"] == "pass" and w["run_id"] == "200" and w["checked_at"] == "2026-12-02T10:00:00Z"
+    assert w["history"] == ["fail", "pass"]
+
+
+class FakeJobsApi:
+    """runs/get (with repair history) and runs/list for one job."""
+
+    def __init__(self, runs, job_id=42, fail=False):
+        self.runs = {str(r["run_id"]): dict(r, job_id=job_id) for r in runs}
+        self.job_id = job_id
+        self.fail = fail
+        self.calls = []
+
+    def do(self, method, path, query=None, body=None):
+        self.calls.append((path, dict(query or {})))
+        if self.fail:
+            raise RuntimeError("PERMISSION_DENIED")
+        if path.endswith("/jobs/runs/get"):
+            assert query["include_history"] == "true"
+            return dict(self.runs[str(query["run_id"])])
+        if path.endswith("/jobs/runs/list"):
+            assert query["job_id"] == str(self.job_id)
+            return {"runs": [{"run_id": int(k)} for k in sorted(self.runs, reverse=True)]}
+        raise AssertionError(path)
+
+
+def _build_root(tmp_path):
+    build_root = str(tmp_path / "proj")
+    _two_run_build(os.path.join(build_root, MANIFEST["status_dir"]))
+    mpath = os.path.join(build_root, "waves.json")
+    with open(mpath, "w") as f:
+        json.dump(MANIFEST, f)
+    return build_root, mpath
+
+
+def test_refresh_ledger_reads_api_and_writes_file(tmp_path):
+    build_root, mpath = _build_root(tmp_path)
+    api = FakeJobsApi([_api_run("100", 1_000_000, repairs=[("r1", 1_100_000)]),
+                       _api_run("200", 2_000_000, repairs=[("r2", 2_100_000), ("r3", 2_200_000)]),
+                       _api_run("300", 3_000_000)])
+    led = bl.refresh_ledger(api, MANIFEST, build_root, run_id="200", task="build_verdict", manifest_path=mpath)
+    assert [r["run_id"] for r in led["runs"]] == ["100", "200"]
+    assert led["budget"] == {"fresh_runs": 1, "repairs": 3, "total": 4}
+    assert led["generated_by_run"] == "200" and led["generated_by_task"] == "build_verdict"
+    assert led["repair_id"] == "r3" and len(led["manifest"]["sha256"]) == 64
+    assert not any("Jobs API" in p or "not from job" in p for p in led["problems"])
+    with open(bl.ledger_path(build_root, MANIFEST["status_dir"])) as f:
+        assert json.load(f) == json.loads(json.dumps(led, default=str))
+    # Run 300 is the job's but has no status folder: not read.
+    assert not any(c[1].get("run_id") == "300" for c in api.calls)
+
+
+def test_refresh_ledger_without_api_still_writes_and_says_so(tmp_path):
+    build_root, mpath = _build_root(tmp_path)
+    for api in (None, FakeJobsApi([], fail=True)):
+        led = bl.refresh_ledger(api, MANIFEST, build_root, run_id="200", task="w2-1_gate", manifest_path=mpath)
+        assert led["budget"]["repairs"] == 0 and len(led["runs"]) == 2
+        assert any("repairs not counted" in p for p in led["problems"])
+        assert os.path.isfile(bl.ledger_path(build_root, MANIFEST["status_dir"]))
+
+
+def test_refresh_ledger_reports_foreign_status_folders(tmp_path):
+    build_root, mpath = _build_root(tmp_path)
+    api = FakeJobsApi([_api_run("200", 2_000_000)])  # run 100's folder is not from this job
+    led = bl.refresh_ledger(api, MANIFEST, build_root, run_id="200", task="build_verdict", manifest_path=mpath)
+    assert any(p.startswith("status folders not from job 42: 100") for p in led["problems"])
+    assert [r["run_id"] for r in led["runs"]] == ["100", "200"]  # still counted from its files

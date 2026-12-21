@@ -27,6 +27,18 @@ def gate_result_path(status_dir: str, wave) -> str:
     return os.path.join(status_dir, f"wave_{wave}_gate_result.json")
 
 
+def utc_now_iso(now=None) -> str:
+    """``YYYY-MM-DDTHH:MM:SSZ`` for ``now`` (epoch seconds; default: the current time).
+
+    The gate writes it as ``checked_at`` in ``wave_<wave>_gate_result.json``. The build ledger orders a
+    wave's gate results by it (latest wins), because a file's mtime changes when a status folder is
+    copied or restored.
+    """
+    from datetime import datetime, timezone
+    ts = datetime.now(timezone.utc).timestamp() if now is None else float(now)
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def gate_failure_message(wave, problems, limit: int = 20) -> str:
     """Printed by the gate when it fails; the fixed GATE_FAILED tag tells a rejected wave apart
     from a gate notebook that crashed."""

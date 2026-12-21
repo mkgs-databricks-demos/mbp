@@ -377,3 +377,65 @@ def write_ledger(path: str, ledger: dict) -> None:
     with open(tmp, "w") as f:
         json.dump(ledger, f, indent=2, sort_keys=False, default=str)
     os.replace(tmp, path)
+
+
+def api_runs(api, run_id, run_ids) -> tuple[dict, list[str], str | None]:
+    """Run data for the ledger from the Jobs API: ``(runs, problems, repair_id)``.
+
+    Reads the current run (``runs/get`` with ``include_history``) for its ``job_id``, lists that job's
+    runs (``jobs_api.list_runs``, paged), and reads each listed run in ``run_ids`` with its repair
+    history. Status folders of runs that are not the job's are reported as a problem (they still count
+    when they hold wave results). ``repair_id`` is the current run's latest repair, if any.
+    """
+    from jobs_api import get_run, list_runs
+
+    run_id = str(run_id)
+    current = get_run(api, run_id, include_history=True)
+    listed = {str(r.get("run_id")) for r in list_runs(api, current.get("job_id"))}
+    listed.add(run_id)
+    payloads = [current] + [get_run(api, rid, include_history=True)
+                            for rid in sorted(run_ids) if rid != run_id and rid in listed]
+    runs = runs_from_api(payloads)
+    problems = []
+    foreign = sorted(rid for rid in run_ids if rid not in listed)
+    if foreign:
+        problems.append(f"status folders not from job {current.get('job_id')}: {', '.join(foreign)} "
+                        f"(no run data; ordered by file time, repairs not counted)")
+    repairs = (runs.get(run_id) or {}).get("repairs") or []
+    return runs, problems, (repairs[-1]["repair_id"] if repairs else None)
+
+
+def refresh_ledger(api, manifest: dict, build_root: str, *, run_id, task: str,
+                   manifest_path: str | None = None, now=None) -> dict:
+    """Recompute ``build_ledger.json`` from every run folder and the Jobs API, write it, return it.
+
+    Called by ``build_verdict`` and each ``w<wave>_gate_check`` (phase 3). When the Jobs API cannot be
+    read (``api`` None or an error), the ledger is still written from the files alone and says so in
+    ``problems``. Callers treat any exception as a warning: the ledger never changes a gate or verdict.
+    """
+    import hashlib
+
+    status_root = os.path.join(build_root, manifest["status_dir"])
+    run_files = read_status_root(status_root, manifest)
+    runs, extra, repair_id = {}, [], None
+    if api is None:
+        extra.append("Jobs API not used: runs ordered by file time, repairs not counted")
+    else:
+        try:
+            runs, extra, repair_id = api_runs(api, run_id, list(run_files))
+        except Exception as e:
+            extra = [f"Jobs API not readable ({type(e).__name__}: {str(e)[:200]}): "
+                     f"runs ordered by file time, repairs not counted"]
+    sha = None
+    if manifest_path:
+        try:
+            with open(manifest_path, "rb") as f:
+                sha = hashlib.sha256(f.read()).hexdigest()
+        except OSError as e:
+            extra.append(f"manifest not hashed ({type(e).__name__})")
+    ledger = compute_ledger(manifest, run_files, runs, generated_by_run=run_id, generated_by_task=task,
+                            repair_id=repair_id, manifest_sha256=sha, now=now)
+    ledger["problems"].extend(extra)
+    os.makedirs(status_root, exist_ok=True)
+    write_ledger(ledger_path(build_root, manifest["status_dir"]), ledger)
+    return ledger

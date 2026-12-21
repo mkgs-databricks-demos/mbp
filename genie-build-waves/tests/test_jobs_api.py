@@ -150,3 +150,52 @@ def test_iter_genie_configuration_ids_includes_for_each_and_late_tasks():
     ]
     ids = set(jobs_api.iter_genie_configuration_ids(jobs_api.get_job_tasks(fake, 42)))
     assert ids == {"cfg/integrator", "cfg/runner"}
+
+
+class FakeRunsList:
+    """runs/list like 2.2: at most `limit` runs per page, newest first, a root next_page_token."""
+
+    def __init__(self, n_runs, token_loop=False):
+        self.runs = [{"run_id": 1000 - i, "job_id": 42} for i in range(n_runs)]
+        self.token_loop = token_loop
+        self.calls = []
+
+    def do(self, method, path, query=None, body=None):
+        self.calls.append((method, path, dict(query or {})))
+        assert method == "GET" and path == "/api/2.2/jobs/runs/list", path
+        assert query["job_id"] == "42"
+        limit = int(query["limit"])
+        assert limit <= 25
+        page = int(str(query.get("page_token", "p0")).removeprefix("p"))
+        out = {"runs": self.runs[page * limit:(page + 1) * limit]}
+        if self.token_loop:
+            out["next_page_token"] = "p0"
+        elif (page + 1) * limit < len(self.runs):
+            out["next_page_token"] = f"p{page + 1}"
+        return out
+
+
+def test_list_runs_follows_every_page():
+    fake = FakeRunsList(60)
+    runs = jobs_api.list_runs(fake, 42)
+    assert [r["run_id"] for r in runs] == [1000 - i for i in range(60)]
+    assert [c[2].get("page_token") for c in fake.calls] == [None, "p1", "p2"]
+    assert all(c[2]["limit"] == 25 for c in fake.calls)
+
+
+def test_list_runs_empty_job_and_single_page():
+    assert jobs_api.list_runs(FakeRunsList(0), 42) == []
+    fake = FakeRunsList(25)
+    assert len(jobs_api.list_runs(fake, 42)) == 25 and len(fake.calls) == 1
+
+
+def test_list_runs_max_runs_stops_early_and_passes_query():
+    fake = FakeRunsList(100)
+    runs = jobs_api.list_runs(fake, 42, max_runs=30, active_only=False, start_time_from=5)
+    assert len(runs) == 30 and len(fake.calls) == 2
+    assert fake.calls[0][2]["active_only"] == "false" and fake.calls[0][2]["start_time_from"] == 5
+
+
+def test_list_runs_repeated_token_raises():
+    with pytest.raises(RuntimeError, match="repeated"):
+        jobs_api.list_runs(FakeRunsList(10, token_loop=True), 42)

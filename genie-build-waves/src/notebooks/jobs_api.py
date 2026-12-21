@@ -71,6 +71,35 @@ def get_run(api, run_id, **query) -> dict:
     )
 
 
+RUNS_LIST_LIMIT = 25  # runs/list maximum page size
+
+
+def list_runs(api, job_id, *, max_runs: int | None = None, **query) -> list[dict]:
+    """jobs/runs/list for one job, newest first, following next_page_token over every page.
+
+    ``max_runs`` stops after that many runs (None: all). Extra ``query`` keys are passed through
+    (e.g. ``start_time_from``); booleans become ``"true"`` / ``"false"``.
+    """
+    q = {"job_id": str(job_id), "limit": RUNS_LIST_LIMIT,
+         **{k: str(v).lower() if isinstance(v, bool) else v for k, v in query.items()}}
+    path = f"{JOBS_API}/runs/list"
+    runs: list[dict] = []
+    seen = set()
+    token = None
+    for _ in range(MAX_PAGES):
+        page = api.do("GET", path, query={**q, **({"page_token": token} if token else {})})
+        runs.extend(page.get("runs") or [])
+        if max_runs is not None and len(runs) >= max_runs:
+            return runs[:max_runs]
+        token = page.get("next_page_token")
+        if not token:
+            return runs
+        if token in seen:
+            raise RuntimeError(f"{path}: next_page_token repeated after {len(seen) + 1} pages; refusing to loop")
+        seen.add(token)
+    raise RuntimeError(f"{path}: more than {MAX_PAGES} pages; refusing to continue")
+
+
 def get_run_output(api, run_id) -> dict:
     return api.do("GET", f"{JOBS_API}/runs/get-output", query={"run_id": str(run_id)})
 

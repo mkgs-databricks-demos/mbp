@@ -17,6 +17,15 @@ def test_gate_failure_message_is_tagged_and_bounded():
     assert gh.gate_result_path("/s/123", "4-1") == "/s/123/wave_4-1_gate_result.json"
 
 
+def test_utc_now_iso_is_the_ledger_checked_at_format():
+    """The gate writes checked_at with this; the ledger compares it as a string (latest wins)."""
+    assert gh.utc_now_iso(0) == "1970-01-01T00:00:00Z"
+    assert gh.utc_now_iso(1797831000.9) == "2026-12-21T05:30:00Z"
+    import re
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", gh.utc_now_iso())
+    assert gh.utc_now_iso(100) < gh.utc_now_iso(200)
+
+
 # --- run verdict -------------------------------------------------------------------------
 
 def test_latest_task_states_keeps_latest_attempt():
