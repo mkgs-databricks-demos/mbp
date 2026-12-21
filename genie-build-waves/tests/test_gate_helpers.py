@@ -57,6 +57,36 @@ def test_verdict_fails_on_failed_gate_and_ignores_excluded_waves():
     assert "repair from w2_integrate" in msg
 
 
+def test_verdict_advises_fresh_run_for_blocked_or_failed_session():
+    # Scratch ledger test repair 338856072316018: a repair kept blocked session 02's SUCCESS
+    # iteration and re-ran nothing, so the advice must be a fresh run, not a repair.
+    states = {"w1_gate": "SUCCESS", "w2_gate": "EXCLUDED"}
+    results = {"1": {"status": "fail", "problems": ["session 02: status='blocked'"]}}
+    statuses = {"1": {"02": "blocked", "03": "pass", "04": "fail", "05": "error", "06": None}, "2": {"07": None}}
+    v = gh.build_verdict(["1", "2"], states, results, None, statuses)
+    assert v["waves"][0]["rerun_sessions"] == [["02", "blocked"], ["04", "fail"]]
+    assert "rerun_sessions" not in v["waves"][1]
+    msg = gh.verdict_message(v)
+    assert "Session(s) 02 (blocked), 04 (fail) must run again" in msg
+    assert "start a fresh run with `only` = wave 1's tasks" in msg
+    assert "repair from" not in msg
+
+
+def test_verdict_keeps_repair_advice_for_error_sessions_or_passing_waves():
+    states = {"w1_gate": "SUCCESS", "w2_gate": "SUCCESS"}
+    results = {"1": {"status": "pass"}, "2": {"status": "fail", "problems": ["session 09 crashed"]}}
+    # A blocked session in a passing wave (owner override elsewhere) does not change the advice.
+    v = gh.build_verdict(["1", "2"], states, results, None, {"1": {"01": "blocked"}, "2": {"09": "error"}})
+    assert all("rerun_sessions" not in e for e in v["waves"])
+    assert "repair from w2_integrate" in gh.verdict_message(v)
+
+
+def test_verdict_sync_failure_advice_wins_over_fresh_run():
+    states = {"w1_sync": "FAILED", "w1_gate": "EXCLUDED"}
+    v = gh.build_verdict(["1"], states, {}, {"1": {"ok": False, "error": "conflict"}}, {"1": {"02": "blocked"}})
+    assert "repair from w1_sync" in gh.verdict_message(v)
+
+
 def test_verdict_fails_on_crashed_gate_or_missing_result():
     v = gh.build_verdict(["1", "2"], {"w1_gate": "FAILED", "w2_gate": "SUCCESS"}, {})
     assert v["failed"] == ["1", "2"]

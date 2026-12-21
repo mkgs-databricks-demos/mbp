@@ -99,7 +99,13 @@ def _sync_problem(wid: str, task_states, sync) -> str | None:
     return None
 
 
-def build_verdict(wave_ids, task_states, results, sync_results=None) -> dict:
+# A session that wrote one of these still ends its for_each iteration SUCCESS, and a repair keeps
+# SUCCESS iterations, so a repair does not run the session again (backlog item 7). The verdict then
+# advises a fresh run instead of a repair. Empty this set when the item 7 session driver ships.
+FRESH_RUN_STATUSES = ("blocked", "fail")
+
+
+def build_verdict(wave_ids, task_states, results, sync_results=None, session_statuses=None) -> dict:
     """Run verdict from every runnable wave's gate.
 
     wave_ids: runnable wave ids in manifest order.
@@ -108,6 +114,9 @@ def build_verdict(wave_ids, task_states, results, sync_results=None) -> dict:
     results: {wave_id: gate result dict (wave_<w>_gate_result.json) or None}.
     sync_results: {wave_id: branch sync result (wave_<w>_sync.json) or None}; a failed sync
         fails its wave even though the wave's gate was Excluded (see _sync_problem).
+    session_statuses: {wave_id: {session_id: status value or None}} from this run's status files.
+        A failed wave lists its blocked / fail sessions as rerun_sessions [[session_id, status]],
+        which verdict_message turns into fresh-run advice (a repair would not re-run them).
 
     Per wave: gate task not in this run (`only` subset) -> not_in_run; EXCLUDED (an earlier wave
     failed) -> excluded; DISABLED (task disabled in the job) -> disabled; SUCCESS -> the result
@@ -148,6 +157,10 @@ def build_verdict(wave_ids, task_states, results, sync_results=None) -> dict:
             entry.update(result="pass" if res.get("status") == "pass" else "fail",
                          problems=list(res.get("problems") or []))
         if entry["result"] == "fail":
+            rerun = [[str(sid), st] for sid, st in ((session_statuses or {}).get(wid) or {}).items()
+                     if st in FRESH_RUN_STATUSES]
+            if rerun:
+                entry["rerun_sessions"] = rerun
             failed.append(entry)
         waves.append(entry)
     checked = [e for e in waves if e["result"] in ("pass", "fail")]
@@ -189,6 +202,12 @@ def verdict_message(verdict: dict, per_wave: int = 5) -> str:
     if first_entry.get("sync_failed"):
         lines.append(f"Fix the cause (see wave_{first}_sync.json), then repair from w{first}_sync "
                      f"with rerun_dependent_tasks; see docs/prompts/repair-failed-wave.md")
+    elif first_entry.get("rerun_sessions"):
+        names = ", ".join(f"{sid} ({st})" for sid, st in first_entry["rerun_sessions"])
+        lines.append(f"Session(s) {names} must run again, and a repair would not re-run them (their "
+                     f"iterations ended SUCCESS). Fix the cause, then start a fresh run with `only` = "
+                     f"wave {first}'s tasks, every later wave's tasks and build_verdict, or keep this run "
+                     f"if it holds fresh evidence; see docs/prompts/repair-failed-wave.md")
     elif "sync_task_state" in first_entry:
         lines.append(f"Fix the cause, then repair from w{first}_integrate (or w{first}_sessions / w{first}_gate; "
                      f"w{first}_sync if a fix was pushed to the branch) with rerun_dependent_tasks; "
