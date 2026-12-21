@@ -3,6 +3,8 @@
 # Tags qualify measures and dimensions as <view>.<column> because both views share Franchise ID/Name/Country/Size.
 # KPI tiles owned here: kpi_bakehouse_retail_sales_sales (b-001), kpi_bakehouse_retail_sales_supplier_coverage (b-035).
 # expected_sql checked SUCCEEDED on 2026-12-19 (rendered tokens -> hls_fde_dev.dev_matthew_giglia_bakehouse2_ontology, read-only, warehouse 24087b85239cacac from docs/registration/resolved_target.json)
+# Session 10b (bakehouse3, 2026-12-21): tags retargeted to this project's metric view names (tags are not frozen edits per benchmark.frozen_changes; questions and expected_sql of b-001..b-057 unchanged);
+# b-058..b-073 added for measures and dimensions the inherited set never tagged, with tokenized MEASURE() SQL; all 73 statements re-checked SUCCEEDED read-only on 2026-12-21.
 - id: b-001
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -14,7 +16,7 @@
   tags:
   - type:simple
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - tile:kpi_bakehouse_retail_sales_sales
   - kpi:gross_sales_revenue
 - id: b-002
@@ -54,7 +56,7 @@
   tags:
   - type:simple
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Store Count
+  - measure:mv_bakehouse_retail_sales_sales.Selling Franchise Count
 - id: b-005
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -113,7 +115,7 @@
   tags:
   - type:synonym
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Sales per Store
+  - measure:mv_bakehouse_retail_sales_sales.Franchise Sales per Location
   - kpi:sales_per_store
 - id: b-009
   benchmark_version: 6
@@ -130,7 +132,7 @@
   tags:
   - type:breakdown
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Product
 - id: b-010
   benchmark_version: 6
@@ -185,9 +187,9 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Transactions)
+  - measure:mv_bakehouse_retail_sales_sales.Payment Mix Share (Transactions)
   - measure:mv_bakehouse_retail_sales_sales.Transaction Count
-  - measure:mv_bakehouse_retail_sales_sales.Transaction Count All Payment Methods
+  - measure:mv_bakehouse_retail_sales_sales.Transactions All Payment Methods
   - dimension:mv_bakehouse_retail_sales_sales.Payment Method
   - kpi:payment_method_mix
 - id: b-013
@@ -209,9 +211,9 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Value)
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Payment Methods
+  - measure:mv_bakehouse_retail_sales_sales.Payment Mix Share (Revenue)
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue All Payment Methods
   - dimension:mv_bakehouse_retail_sales_sales.Payment Method
   - kpi:payment_method_mix
 - id: b-014
@@ -233,9 +235,9 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Revenue)
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Products
+  - measure:mv_bakehouse_retail_sales_sales.Product Mix Share (Revenue)
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue All Products
   - dimension:mv_bakehouse_retail_sales_sales.Product
   - kpi:product_sales_mix
 - id: b-015
@@ -257,9 +259,9 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Units)
+  - measure:mv_bakehouse_retail_sales_sales.Product Mix Share (Units)
   - measure:mv_bakehouse_retail_sales_sales.Units Sold
-  - measure:mv_bakehouse_retail_sales_sales.Units Sold All Products
+  - measure:mv_bakehouse_retail_sales_sales.Units All Products
   - dimension:mv_bakehouse_retail_sales_sales.Product
   - kpi:product_sales_mix
 - id: b-016
@@ -277,7 +279,7 @@
   tags:
   - type:time
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Transaction Date
 - id: b-017
   benchmark_version: 6
@@ -328,7 +330,7 @@
   tags:
   - type:time
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Transaction Month Label
 - id: b-020
   benchmark_version: 6
@@ -372,7 +374,7 @@
   tags:
   - type:time
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter Label
 - id: b-022
   benchmark_version: 6
@@ -389,7 +391,7 @@
   tags:
   - type:time
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Transaction Year
 - id: b-023
   benchmark_version: 6
@@ -410,7 +412,7 @@
   tags:
   - type:breakdown
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Franchise ID
   - dimension:mv_bakehouse_retail_sales_sales.Franchise Name
 - id: b-024
@@ -430,7 +432,7 @@
   tags:
   - type:breakdown
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Franchise City
 - id: b-025
   benchmark_version: 6
@@ -452,8 +454,8 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Sales per Store
-  - measure:mv_bakehouse_retail_sales_sales.Store Count
+  - measure:mv_bakehouse_retail_sales_sales.Franchise Sales per Location
+  - measure:mv_bakehouse_retail_sales_sales.Selling Franchise Count
   - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
 - id: b-026
   benchmark_version: 6
@@ -489,7 +491,7 @@
   tags:
   - type:filter
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Payment Method
 - id: b-028
   benchmark_version: 6
@@ -521,7 +523,7 @@
   tags:
   - type:filter
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
 - id: b-030
   benchmark_version: 6
@@ -557,7 +559,7 @@
   tags:
   - type:edge
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Transaction ID
 - id: b-032
   benchmark_version: 6
@@ -594,8 +596,8 @@
   tags:
   - type:edge
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
-  - measure:mv_bakehouse_retail_sales_sales.Store Count
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Selling Franchise Count
   - dimension:mv_bakehouse_retail_sales_sales.Franchise Name
   - dimension:mv_bakehouse_retail_sales_sales.Franchise ID
 - id: b-033
@@ -640,7 +642,7 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Transactions)
+  - measure:mv_bakehouse_retail_sales_sales.Payment Mix Share (Transactions)
   - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
   - dimension:mv_bakehouse_retail_sales_sales.Payment Method
 - id: b-035
@@ -709,7 +711,8 @@
   tags:
   - type:synonym
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
   - kpi:supplier_coverage
 - id: b-039
   benchmark_version: 6
@@ -727,7 +730,8 @@
   tags:
   - type:synonym
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Count
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Approved
   - kpi:approved_supplier_share
 - id: b-040
   benchmark_version: 6
@@ -750,7 +754,8 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Approved
   - kpi:approved_supplier_share
 - id: b-041
   benchmark_version: 6
@@ -770,7 +775,7 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Coverage Rate
 - id: b-042
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -899,7 +904,8 @@
   tags:
   - type:synonym
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size
 - id: b-048
   benchmark_version: 6
@@ -964,7 +970,7 @@
   tags:
   - type:ratio
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Coverage Rate
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
 - id: b-051
   benchmark_version: 6
@@ -1029,7 +1035,8 @@
   tags:
   - type:filter
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Approved
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size
 - id: b-054
   benchmark_version: 6
@@ -1055,7 +1062,8 @@
   tags:
   - type:edge
   - view:mv_bakehouse_retail_sales_supplier_coverage
-  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
   - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
   - dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record
 - id: b-055
@@ -1074,8 +1082,8 @@
   tags:
   - type:simple
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Transactions per Customer
-  - measure:mv_bakehouse_retail_sales_sales.Units per Customer
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
 - id: b-056
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1098,9 +1106,9 @@
   tags:
   - type:breakdown
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Supplier Ingredient
-  - dimension:mv_bakehouse_retail_sales_sales.Has Supplier Record
+  - note:has_supplier_record_not_a_sales_view_dimension
 - id: b-057
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1124,6 +1132,284 @@
   tags:
   - type:breakdown
   - view:mv_bakehouse_retail_sales_sales
-  - measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
   - dimension:mv_bakehouse_retail_sales_sales.Supplier Continent
-  - dimension:mv_bakehouse_retail_sales_sales.Supplier Size
+  - note:supplier_size_not_a_sales_view_dimension
+- id: b-058
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added to cover measures/dimensions never asked in version 6; new question, no existing question edited."
+  question: "How did revenue trend month over month, with last month's figure and the growth rate?"
+  expected_sql: |-
+    SELECT
+      `Transaction Month`,
+      MEASURE(`Monthly Revenue`) AS monthly_revenue,
+      MEASURE(`Prior Month Revenue`) AS prior_month_revenue,
+      MEASURE(`Revenue Growth (Month over Month)`) AS revenue_growth_mom
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY `Transaction Month`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Monthly Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Prior Month Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue Growth (Month over Month)
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Month
+- id: b-059
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "What is our quarter-on-quarter sales growth, alongside this quarter's and last quarter's takings?"
+  expected_sql: |-
+    SELECT
+      `Transaction Quarter`,
+      MEASURE(`Quarterly Revenue`) AS quarterly_revenue,
+      MEASURE(`Prior Quarter Revenue`) AS prior_quarter_revenue,
+      MEASURE(`Revenue Growth (Quarter over Quarter)`) AS revenue_growth_qoq
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY `Transaction Quarter`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Quarterly Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Prior Quarter Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue Growth (Quarter over Quarter)
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter
+- id: b-060
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "For each day, show sales, the previous day's sales and the daily percentage change."
+  expected_sql: |-
+    SELECT
+      `Transaction Date`,
+      MEASURE(`Daily Revenue`) AS daily_revenue,
+      MEASURE(`Prior Day Revenue`) AS prior_day_revenue,
+      MEASURE(`Revenue Growth (Day over Day)`) AS revenue_growth_dod
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY `Transaction Date`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Daily Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Prior Day Revenue
+  - measure:mv_bakehouse_retail_sales_sales.Revenue Growth (Day over Day)
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Date
+- id: b-061
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "Which day saw the biggest jump in sales versus the day before?"
+  expected_sql: |-
+    SELECT
+      `Transaction Date`,
+      MEASURE(`Revenue Growth (Day over Day)`) AS revenue_growth_dod
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY revenue_growth_dod DESC NULLS LAST
+    LIMIT 1
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue Growth (Day over Day)
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Date
+- id: b-062
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "How does revenue spread across the hours of the day?"
+  expected_sql: |-
+    SELECT
+      `Transaction Hour`,
+      MEASURE(`Revenue`) AS revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY `Transaction Hour`
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Hour
+- id: b-063
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "Which weekdays are busiest by number of orders?"
+  expected_sql: |-
+    SELECT
+      `Day of Week`,
+      MEASURE(`Transaction Count`) AS transaction_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY transaction_count DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Day of Week
+- id: b-064
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "Which five neighborhoods our stores sit in bring in the most sales?"
+  expected_sql: |-
+    SELECT
+      `Franchise District`,
+      MEASURE(`Revenue`) AS revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY revenue DESC
+    LIMIT 5
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise District
+- id: b-065
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "Where do our shoppers come from? Show revenue by the customer's home country."
+  expected_sql: |-
+    SELECT
+      `Customer Country`,
+      MEASURE(`Revenue`) AS revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY revenue DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Customer Country
+- id: b-066
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "How many items did customers from each continent buy?"
+  expected_sql: |-
+    SELECT
+      `Customer Continent`,
+      MEASURE(`Units Sold`) AS units_sold
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    GROUP BY ALL
+    ORDER BY units_sold DESC
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Units Sold
+  - dimension:mv_bakehouse_retail_sales_sales.Customer Continent
+- id: b-067
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "Which five ingredient vendors are behind the stores with the highest sales?"
+  expected_sql: |-
+    SELECT
+      `Supplier Name`,
+      MEASURE(`Revenue`) AS revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Supplier Name` IS NOT NULL
+    GROUP BY ALL
+    ORDER BY revenue DESC
+    LIMIT 5
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Name
+- id: b-068
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "How much revenue came from stores whose supplier is approved?"
+  expected_sql: |-
+    SELECT
+      MEASURE(`Revenue`) AS revenue
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Supplier Approved` = 'Y'
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Approved
+- id: b-069
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "Which cities have the most franchise locations? Show the top ten."
+  expected_sql: |-
+    SELECT
+      `Franchise City`,
+      MEASURE(`Franchise Count`) AS franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    GROUP BY ALL
+    ORDER BY franchise_count DESC, `Franchise City`
+    LIMIT 10
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise City
+- id: b-070
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "How many franchises does each supplier id serve? Show the top ten."
+  expected_sql: |-
+    SELECT
+      `Supplier ID`,
+      MEASURE(`Franchise Count`) AS franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    GROUP BY ALL
+    ORDER BY franchise_count DESC, `Supplier ID`
+    LIMIT 10
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier ID
+- id: b-071
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "Which cities are our suppliers based in, and how many suppliers are in each? Show the top ten."
+  expected_sql: |-
+    SELECT
+      `Supplier City`,
+      MEASURE(`Supplier Count`) AS supplier_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier City` IS NOT NULL
+    GROUP BY ALL
+    ORDER BY supplier_count DESC, `Supplier City`
+    LIMIT 10
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier City
+- id: b-072
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "How many franchises have a supplier on file, split by whether that supplier is approved?"
+  expected_sql: |-
+    SELECT
+      `Supplier Approved`,
+      MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage
+    WHERE `Supplier Approved` IS NOT NULL
+    GROUP BY ALL
+    ORDER BY `Supplier Approved`
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Approved
+- id: b-073
+  benchmark_version: 7
+  version_reason: "Session 10b 2026-12-21: added for coverage."
+  question: "What are the three busiest hours on Saturdays by number of transactions?"
+  expected_sql: |-
+    SELECT
+      `Transaction Hour`,
+      MEASURE(`Transaction Count`) AS transaction_count
+    FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales
+    WHERE `Day of Week` = 'Saturday'
+    GROUP BY ALL
+    ORDER BY transaction_count DESC
+    LIMIT 3
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Transaction Count
+  - dimension:mv_bakehouse_retail_sales_sales.Transaction Hour
+  - dimension:mv_bakehouse_retail_sales_sales.Day of Week

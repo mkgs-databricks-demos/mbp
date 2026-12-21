@@ -2,6 +2,9 @@
 
 Reverse-chronological index of build session summaries (written by the wave integrator).
 
+* 2026-12-21 | wave 6 | session 10c | [Benchmark Questions: Cross-View](2026-12-21_w6-10c-benchmark-cross-view.md) | edit | blocked
+* 2026-12-21 | wave 6 | session 10b | [Benchmark Questions: View Group B](2026-12-21_w6-10b-benchmark-group-b.md) | edit | pass
+* 2026-12-21 | wave 6 | session 10a | [Benchmark Questions: View Group A](2026-12-21_w6-10a-benchmark-group-a.md) | edit | blocked
 * 2026-12-21 | wave 5 | session 09 | [Genie Agent Deployment & Probe (fresh: unchanged)](2026-12-21_w5-09-agent-deployment-fresh-unchanged.md) | edit | pass
 * 2026-12-21 | wave 5 | session 09 | [Genie Agent Deployment & Probe (no-op redeploy)](2026-12-21_w5-09-agent-deployment-noop-redeploy.md) | edit | blocked
 * 2026-12-21 | wave 5 | session 09 | [Genie Agent Deployment & Probe (rerun)](2026-12-21_w5-09-agent-deployment-rerun.md) | edit | pass
