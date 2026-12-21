@@ -1,7 +1,7 @@
 # Plan: the open prerequisites of level 5 (backlog item 32)
 
 **Date:** 2026-12-20
-**Status:** Proposed 2026-12-20, awaiting the owner's answers to R1-R6. Nothing built yet.
+**Status:** Approved 2026-12-20 (owner accepted the recommendation for R1-R6; see "Decisions"). Nothing built yet; steps 1, 4, 6 (non-graph parts) and 7 can start.
 **Backlog:** item 32 (level 5 monitor, deferred until its prerequisites ship). Level 5 itself is designed in item 37 (`2026-12-20_genie-code-monitor-plan.md`, M6). This plan only schedules and fills in the prerequisites; it does not change item 32's limits.
 
 ## Goal
@@ -106,7 +106,18 @@ Item 32 asks for at least one build of shadow decisions before level 5 goes live
 
 Item 7's spikes are already done (its plan).
 
-## Questions for the owner
+## Decisions (owner, 2026-12-20: recommendation accepted for each)
+
+| # | Decision |
+|---|---|
+| R1 | New branch `mg-genie-build-waves-level5-prereqs`, cut from `mg-genie-build-waves-failing-iterations`; W1-W4 built there. No merge to `main` first |
+| R2 | One decision log: level 5's decisions go in `owner_decisions.json` with `decided_by: monitor_level5` |
+| R3 | Tick state in the status folder (item 37 M2), lessons and actions in the Git journal (ledger O1), decisions in `owner_decisions.json` |
+| R4 | `blackout_windows` built now, with `protected_resources` |
+| R5 | First precondition set as listed; `discover_domain_exists` only if P-S2 passes |
+| R6 | Steps 1, 4, 6 (non-graph parts) and 7 now; steps 2, 3 and 5 (job graph) after the running consumer builds finish |
+
+## Questions for the owner (answered above)
 
 * **R1 Branches:** cut `mg-genie-build-waves-level5-prereqs` from the failing-iterations branch and build W1-W4 there (recommended), or merge setup-checks, ledger and failing-iterations to `main` first?
 * **R2 One decision log:** level 5's decisions in the same `owner_decisions.json` as the owner's, with `decided_by` (recommended), or a separate file?
