@@ -1,0 +1,107 @@
+# subdomain: supply
+# Franchise-grain supplier coverage. One row of source = one franchise store; each store sources from one supplier.
+version: 1.1
+comment: "Supplier coverage of bakehouse franchise stores, one row per franchise store (snapshot, no time dimension): how many stores each supplier and ingredient serves, by supplier and store geography. 21 of 48 stores reference a supplier id with no supplier record; their supplier fields are null and they count as stores without a supplier record."
+
+source: ${source_catalog}.${source_schema}.sales_franchises
+
+joins:
+  # verified: sales_franchises -> sales_suppliers on supplierID = supplierID, orphan_rate 0.4375 (one_to_one; supplier fields are null for unmatched stores)
+  - name: supplier
+    source: ${source_catalog}.${source_schema}.sales_suppliers
+    on: source.supplierID = supplier.supplierID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+
+dimensions:
+  - name: Franchise ID
+    expr: source.franchiseID
+    comment: "Id of the franchise store (grain key)"
+    synonyms:
+      - store id
+  - name: Franchise Name
+    expr: source.name
+    comment: "Franchise store name (not unique across stores)"
+    synonyms:
+      - store
+      - franchise
+  - name: Franchise City
+    expr: source.city
+    comment: "City of the franchise store"
+    synonyms:
+      - store city
+  - name: Franchise Country
+    expr: source.country
+    comment: "Country of the franchise store (the US is coded 'US')"
+    synonyms:
+      - store country
+  - name: Franchise Size
+    expr: source.size
+    comment: "Franchise store size band: S, M, L, XL or XXL"
+    synonyms:
+      - store size
+  - name: Supplier ID
+    expr: source.supplierID
+    comment: "Supplier id recorded on the franchise store (may have no supplier record)"
+  - name: Supplier Name
+    expr: supplier.name
+    comment: "Supplier serving the store; null when the store's supplier id has no supplier record"
+    synonyms:
+      - supplier
+      - vendor
+  - name: Supplier Ingredient
+    expr: supplier.ingredient
+    comment: "Ingredient the supplier provides (one per supplier, e.g. almonds, ginger, oats); null without a supplier record"
+    synonyms:
+      - ingredient
+      - raw material
+  - name: Supplier Continent
+    expr: supplier.continent
+    comment: "Continent of the supplier; null without a supplier record"
+  - name: Supplier City
+    expr: supplier.city
+    comment: "City of the supplier; null without a supplier record"
+  - name: Supplier Size
+    expr: supplier.size
+    comment: "Supplier size band: S, M, L, XL or XXL; null without a supplier record"
+  - name: Supplier Approved
+    expr: supplier.approved
+    comment: "Supplier approval flag ('Y' for every supplier in the data); null without a supplier record"
+    synonyms:
+      - approved supplier
+  - name: Has Supplier Record
+    expr: CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
+    comment: "'Yes' when the store's supplier id matches a supplier record, else 'No'"
+
+measures:
+  - name: Franchise Count
+    expr: COUNT(1)
+    comment: "Number of franchise stores in the slice"
+    synonyms:
+      - store count
+      - locations
+    format:
+      type: number
+  - name: Supplied Franchise Count
+    expr: COUNT(1) FILTER (WHERE `Has Supplier Record` = 'Yes')
+    comment: "Number of franchise stores whose supplier has a supplier record (Supplier Coverage: stores served per supplier when grouped by supplier)"
+    synonyms:
+      - supplier coverage
+      - franchises served
+      - stores served
+    format:
+      type: number
+  - name: Supplier Count
+    expr: COUNT(DISTINCT supplier.supplierID)
+    comment: "Number of distinct suppliers with a supplier record serving the stores in the slice"
+    synonyms:
+      - suppliers
+      - vendor count
+    format:
+      type: number
+  - name: Supplier Record Coverage Rate
+    expr: MEASURE(`Supplied Franchise Count`) / MEASURE(`Franchise Count`)
+    comment: "Fraction 0-1 of franchise stores whose supplier id matches a supplier record"
+    format:
+      type: percentage

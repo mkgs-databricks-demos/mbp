@@ -2,6 +2,7 @@
 
 Reverse-chronological index of build session summaries (written by the wave integrator).
 
+* 2026-12-21 | wave 2 | session 05 | [Metric View YAML Synthesis](2026-12-21_w2-05-metric-view-synthesis.md) | edit | pass
 * 2026-12-21 | wave 1 | session 04 | [Deep EDA & Join Cardinality](2026-12-21_w1-04-deep-eda.md) | edit | pass
 * 2026-12-21 | wave 1 | session 03 | [Supplemental Context Extraction](2026-12-21_w1-03-supplemental-context.md) | edit | pass
 * 2026-12-21 | wave 1 | session 02 | [Domain Research & Glossary](2026-12-21_w1-02-domain-research.md) | edit | pass

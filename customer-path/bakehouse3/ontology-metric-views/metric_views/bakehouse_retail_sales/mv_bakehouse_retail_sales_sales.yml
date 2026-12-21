@@ -1,0 +1,426 @@
+# subdomain: sales
+# Transaction-grain sales metrics. One row of source = one point-of-sale transaction (one product line).
+# Owner decision pending: Product Mix Share and Payment Mix Share are exposed on both bases (see session 05 summary).
+version: 1.1
+comment: "Point-of-sale sales of baked goods at bakehouse franchise stores, one row per sales transaction. Revenue, units, ticket, basket, price, product mix, payment mix, location productivity and period growth by product, franchise, franchise geography, supplier and time. The observed data covers 2024-05-01 to 2024-05-17 only, so month, quarter and year growth have no prior period. Card numbers are excluded."
+
+source: ${source_catalog}.${source_schema}.sales_transactions
+
+joins:
+  # verified: sales_transactions -> sales_customers on customerID = customerID, orphan_rate 0.0
+  - name: customer
+    source: ${source_catalog}.${source_schema}.sales_customers
+    on: source.customerID = customer.customerID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+  # verified: sales_transactions -> sales_franchises on franchiseID = franchiseID, orphan_rate 0.0
+  - name: franchise
+    source: ${source_catalog}.${source_schema}.sales_franchises
+    on: source.franchiseID = franchise.franchiseID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+    joins:
+      # verified: sales_franchises -> sales_suppliers on supplierID = supplierID, orphan_rate 0.4375 (one_to_one; 21 of 48 franchises have no supplier row, supplier fields are null for them)
+      - name: supplier
+        source: ${source_catalog}.${source_schema}.sales_suppliers
+        on: franchise.supplierID = supplier.supplierID
+        cardinality: many_to_one
+        rely:
+          at_most_one_match: true
+
+dimensions:
+  - name: Transaction ID
+    expr: source.transactionID
+    comment: "Unique id of the sales transaction (fact grain key)"
+    synonyms:
+      - transaction number
+      - receipt id
+  - name: Transaction Date
+    expr: CAST(source.dateTime AS DATE)
+    comment: "Calendar date of the sale (from the transaction timestamp)"
+    synonyms:
+      - sale date
+      - day
+      - date
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Hour
+    expr: HOUR(source.dateTime)
+    comment: "Hour of day of the sale, 0-23"
+    synonyms:
+      - hour of day
+  - name: Day of Week
+    expr: DATE_FORMAT(source.dateTime, 'EEEE')
+    comment: "Weekday name of the sale (Monday ... Sunday)"
+    synonyms:
+      - weekday
+  - name: Transaction Week
+    expr: CAST(DATE_TRUNC('WEEK', source.dateTime) AS DATE)
+    comment: "Monday that starts the ISO week of the sale"
+    synonyms:
+      - week
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Month
+    expr: CAST(DATE_TRUNC('MONTH', source.dateTime) AS DATE)
+    comment: "First day of the calendar month of the sale"
+    synonyms:
+      - month
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Month Label
+    expr: DATE_FORMAT(source.dateTime, 'yyyy-MM')
+    comment: "Calendar month of the sale as a yyyy-MM label"
+    synonyms:
+      - month label
+  - name: Transaction Quarter
+    expr: CAST(DATE_TRUNC('QUARTER', source.dateTime) AS DATE)
+    comment: "First day of the calendar quarter of the sale"
+    synonyms:
+      - quarter
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Quarter Label
+    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
+    comment: "Calendar quarter of the sale as a yyyy-Qn label"
+    synonyms:
+      - quarter label
+  - name: Transaction Year
+    expr: YEAR(source.dateTime)
+    comment: "Calendar year of the sale"
+    synonyms:
+      - year
+  - name: Product
+    expr: source.product
+    comment: "Baked good sold (6 products, e.g. Golden Gate Ginger, Tokyo Tidbits)"
+    synonyms:
+      - product name
+      - item
+      - baked good
+  - name: Payment Method
+    expr: source.paymentMethod
+    comment: "Card network used to pay: mastercard, amex or visa"
+    synonyms:
+      - card type
+      - payment type
+      - tender
+  - name: Franchise ID
+    expr: source.franchiseID
+    comment: "Id of the franchise store where the sale happened; use it to group stores because franchise names are not unique"
+    synonyms:
+      - store id
+      - location id
+  - name: Franchise Name
+    expr: franchise.name
+    comment: "Franchise store name (46 names across 48 stores, so names are not unique)"
+    synonyms:
+      - store
+      - store name
+      - location
+      - franchise
+  - name: Franchise City
+    expr: franchise.city
+    comment: "City of the franchise store"
+    synonyms:
+      - store city
+      - city
+  - name: Franchise District
+    expr: franchise.district
+    comment: "District of the franchise store (one per store)"
+    synonyms:
+      - store district
+      - district
+  - name: Franchise Country
+    expr: franchise.country
+    comment: "Country of the franchise store (9 countries; the US is coded 'US', not 'USA' as in customer country)"
+    synonyms:
+      - store country
+      - country
+      - market
+  - name: Franchise Size
+    expr: franchise.size
+    comment: "Franchise store size band: S, M, L, XL or XXL"
+    synonyms:
+      - store size
+      - size band
+  - name: Customer Country
+    expr: customer.country
+    comment: "Home country of the buying customer (Australia, USA, Japan)"
+    synonyms:
+      - customer market
+  - name: Customer Continent
+    expr: customer.continent
+    comment: "Home continent of the buying customer"
+  - name: Supplier Name
+    expr: franchise.supplier.name
+    comment: "Supplier that serves the franchise store; null for the 21 of 48 stores whose supplier id has no supplier record"
+    synonyms:
+      - supplier
+      - vendor
+  - name: Supplier Ingredient
+    expr: franchise.supplier.ingredient
+    comment: "Ingredient supplied by the franchise store's supplier (one per supplier); null when the supplier record is missing"
+    synonyms:
+      - ingredient
+  - name: Supplier Continent
+    expr: franchise.supplier.continent
+    comment: "Continent of the franchise store's supplier; null when the supplier record is missing"
+  - name: Supplier Approved
+    expr: franchise.supplier.approved
+    comment: "Supplier approval flag ('Y' for every supplier in the data); null when the supplier record is missing"
+    synonyms:
+      - approved supplier
+      - approved flag
+
+measures:
+  - name: Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD"
+    synonyms:
+      - sales
+      - gross sales
+      - total sales
+      - turnover
+    format:
+      type: currency
+      currency_code: USD
+  - name: Units Sold
+    expr: SUM(source.quantity)
+    comment: "Number of product units sold (sum of quantity)"
+    synonyms:
+      - units
+      - quantity sold
+      - volume
+    format:
+      type: number
+  - name: Transaction Count
+    expr: COUNT(DISTINCT source.transactionID)
+    comment: "Number of distinct sales transactions (tickets)"
+    synonyms:
+      - transactions
+      - tickets
+      - number of sales
+      - orders
+    format:
+      type: number
+  - name: Average Transaction Value
+    expr: MEASURE(`Revenue`) / MEASURE(`Transaction Count`)
+    comment: "Revenue per transaction (average ticket), USD per transaction"
+    synonyms:
+      - ATV
+      - average ticket
+      - average sale
+      - average order value
+    format:
+      type: currency
+      currency_code: USD
+  - name: Units per Transaction
+    expr: MEASURE(`Units Sold`) / MEASURE(`Transaction Count`)
+    comment: "Units sold per transaction (basket size), units per transaction"
+    synonyms:
+      - UPT
+      - basket size
+      - items per basket
+    format:
+      type: number
+  - name: Average Unit Price
+    expr: MEASURE(`Revenue`) / MEASURE(`Units Sold`)
+    comment: "Revenue per unit sold, USD per unit (constant 3 in the observed data)"
+    synonyms:
+      - AUR
+      - average selling price
+      - price per unit
+    format:
+      type: currency
+      currency_code: USD
+  - name: Revenue All Products
+    expr: SUM(source.totalPrice)
+    comment: "Revenue across all products within the other grouped dimensions, USD (denominator of Product Mix Share (Revenue))"
+    window:
+      - order: Product
+        range: all
+    format:
+      type: currency
+      currency_code: USD
+  - name: Product Mix Share (Revenue)
+    expr: MEASURE(`Revenue`) / MEASURE(`Revenue All Products`)
+    comment: "Fraction 0-1 of revenue from the product, within the other grouped dimensions (revenue basis, the research default)"
+    synonyms:
+      - product mix
+      - product share
+      - sales mix
+    format:
+      type: percentage
+  - name: Units All Products
+    expr: SUM(source.quantity)
+    comment: "Units sold across all products within the other grouped dimensions (denominator of Product Mix Share (Units))"
+    window:
+      - order: Product
+        range: all
+    format:
+      type: number
+  - name: Product Mix Share (Units)
+    expr: MEASURE(`Units Sold`) / MEASURE(`Units All Products`)
+    comment: "Fraction 0-1 of units sold from the product, within the other grouped dimensions (unit basis)"
+    synonyms:
+      - unit mix
+    format:
+      type: percentage
+  - name: Transactions All Payment Methods
+    expr: COUNT(DISTINCT source.transactionID)
+    comment: "Transactions across all payment methods within the other grouped dimensions (denominator of Payment Mix Share (Transactions))"
+    window:
+      - order: Payment Method
+        range: all
+    format:
+      type: number
+  - name: Payment Mix Share (Transactions)
+    expr: MEASURE(`Transaction Count`) / MEASURE(`Transactions All Payment Methods`)
+    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis, the research default)"
+    synonyms:
+      - payment mix
+      - tender mix
+      - card mix
+    format:
+      type: percentage
+  - name: Revenue All Payment Methods
+    expr: SUM(source.totalPrice)
+    comment: "Revenue across all payment methods within the other grouped dimensions, USD (denominator of Payment Mix Share (Revenue))"
+    window:
+      - order: Payment Method
+        range: all
+    format:
+      type: currency
+      currency_code: USD
+  - name: Payment Mix Share (Revenue)
+    expr: MEASURE(`Revenue`) / MEASURE(`Revenue All Payment Methods`)
+    comment: "Fraction 0-1 of revenue paid with the payment method, within the other grouped dimensions (value basis)"
+    format:
+      type: percentage
+  - name: Selling Franchise Count
+    expr: COUNT(DISTINCT source.franchiseID)
+    comment: "Number of distinct franchise stores with at least one sale in the slice"
+    synonyms:
+      - locations
+      - store count
+      - number of franchises
+    format:
+      type: number
+  - name: Franchise Sales per Location
+    expr: MEASURE(`Revenue`) / MEASURE(`Selling Franchise Count`)
+    comment: "Revenue per selling franchise store over the queried period, USD per store. Proxy for average unit volume: not annualized, and stores without sales are not counted"
+    synonyms:
+      - sales per store
+      - average unit volume
+      - AUV
+      - revenue per location
+    format:
+      type: currency
+      currency_code: USD
+  - name: Monthly Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Revenue of the calendar month, USD (current-period side of Revenue Growth (Month over Month))"
+    window:
+      - order: Transaction Month
+        range: current
+    format:
+      type: currency
+      currency_code: USD
+  - name: Prior Month Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Revenue of the previous calendar month, USD; null when the prior month has no data (the observed data covers May 2024 only)"
+    window:
+      - order: Transaction Month
+        range: current
+        offset: -1 month
+    format:
+      type: currency
+      currency_code: USD
+  - name: Revenue Growth (Month over Month)
+    expr: (MEASURE(`Monthly Revenue`) - MEASURE(`Prior Month Revenue`)) / MEASURE(`Prior Month Revenue`)
+    comment: "Fraction of revenue change versus the previous calendar month (0.05 = 5 percent growth); query grouped by Transaction Month; null without a prior month"
+    synonyms:
+      - revenue growth
+      - MoM growth
+      - month over month growth
+    format:
+      type: percentage
+  - name: Quarterly Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Revenue of the calendar quarter, USD (current-period side of Revenue Growth (Quarter over Quarter))"
+    window:
+      - order: Transaction Quarter
+        range: current
+    format:
+      type: currency
+      currency_code: USD
+  - name: Prior Quarter Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Revenue of the previous calendar quarter, USD; null when the prior quarter has no data (the observed data covers 2024-Q2 only)"
+    window:
+      - order: Transaction Quarter
+        range: current
+        offset: -3 month
+    format:
+      type: currency
+      currency_code: USD
+  - name: Revenue Growth (Quarter over Quarter)
+    expr: (MEASURE(`Quarterly Revenue`) - MEASURE(`Prior Quarter Revenue`)) / MEASURE(`Prior Quarter Revenue`)
+    comment: "Fraction of revenue change versus the previous calendar quarter (0.05 = 5 percent growth); query grouped by Transaction Quarter; null without a prior quarter"
+    synonyms:
+      - QoQ growth
+      - quarter over quarter growth
+    format:
+      type: percentage
+  - name: Daily Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Revenue of the calendar day, USD (current-period side of Revenue Growth (Day over Day))"
+    window:
+      - order: Transaction Date
+        range: current
+    format:
+      type: currency
+      currency_code: USD
+  - name: Prior Day Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Revenue of the previous calendar day, USD; null when the previous day has no data"
+    window:
+      - order: Transaction Date
+        range: current
+        offset: -1 day
+    format:
+      type: currency
+      currency_code: USD
+  - name: Revenue Growth (Day over Day)
+    expr: (MEASURE(`Daily Revenue`) - MEASURE(`Prior Day Revenue`)) / MEASURE(`Prior Day Revenue`)
+    comment: "Fraction of revenue change versus the previous calendar day (0.05 = 5 percent growth); query grouped by Transaction Date; the only growth grain with a prior period in the observed 17 days"
+    synonyms:
+      - DoD growth
+      - daily growth
+    format:
+      type: percentage
+
+materialization:
+  mode: relaxed
+  schedule: every 6 hours
+  materialized_views:
+    - name: revenue_by_month_product_country
+      type: aggregated
+      dimensions:
+        - Transaction Month Label
+        - Product
+        - Franchise Country
+        - Payment Method
+      measures:
+        - Revenue
+        - Units Sold
+        - Transaction Count
+      refresh_policy: auto
+      cluster_by:
+        auto: true

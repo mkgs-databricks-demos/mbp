@@ -1,0 +1,28 @@
+# Relationships between bakehouse_retail_sales metric views (session 05, from EDA join evidence in docs/discovery/data_model_summary.md).
+version: 1
+domain: bakehouse_retail_sales
+relationships:
+  - name: sales_to_supplier_coverage_on_franchise
+    from: mv_bakehouse_retail_sales_sales
+    to: mv_bakehouse_retail_sales_supplier_coverage
+    from_subdomain: sales
+    to_subdomain: supply
+    cardinality: many_to_one
+    on: mv_bakehouse_retail_sales_sales.`Franchise ID` = mv_bakehouse_retail_sales_supplier_coverage.`Franchise ID`
+    source: eda
+    evidence: "sales_transactions.franchiseID -> sales_franchises.franchiseID many_to_one, orphan_rate 0.0 (data_model_summary.md)"
+    orphan_rate: 0.0
+    query_time_join: true
+    comment: "Each sale happens at one franchise store; the supplier coverage view has one row per store."
+  - name: customer_activity_to_supplier_coverage_on_franchise
+    from: mv_bakehouse_retail_sales_customer_activity
+    to: mv_bakehouse_retail_sales_supplier_coverage
+    from_subdomain: customer
+    to_subdomain: supply
+    cardinality: many_to_one
+    on: mv_bakehouse_retail_sales_customer_activity.`Franchise ID` = mv_bakehouse_retail_sales_supplier_coverage.`Franchise ID`
+    source: eda
+    evidence: "sales_transactions.franchiseID -> sales_franchises.franchiseID many_to_one, orphan_rate 0.0 (data_model_summary.md)"
+    orphan_rate: 0.0
+    query_time_join: true
+    comment: "Each customer purchase happens at one franchise store; the supplier coverage view has one row per store."

@@ -1,0 +1,170 @@
+# subdomain: customer
+# Customer purchase activity at transaction grain. One row of source = one sales transaction; customer KPIs count distinct customerID.
+# Customer gender is not exposed: owner decision pending (docs/research/05_domain_subdomain_proposal.md). Customer name, contact, address, city and postal code are sensitive and excluded.
+version: 1.1
+comment: "Customer purchase activity of bakehouse franchise stores, one row per sales transaction: active (buying) customers, purchase frequency and repeat customer rate by customer geography, franchise and time. A customer is active in a slice when they have at least one transaction in it. The observed data covers 2024-05-01 to 2024-05-17 only."
+
+source: ${source_catalog}.${source_schema}.sales_transactions
+
+joins:
+  # verified: sales_transactions -> sales_customers on customerID = customerID, orphan_rate 0.0
+  - name: customer
+    source: ${source_catalog}.${source_schema}.sales_customers
+    on: source.customerID = customer.customerID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+  # verified: sales_transactions -> sales_franchises on franchiseID = franchiseID, orphan_rate 0.0
+  - name: franchise
+    source: ${source_catalog}.${source_schema}.sales_franchises
+    on: source.franchiseID = franchise.franchiseID
+    cardinality: many_to_one
+    rely:
+      at_most_one_match: true
+
+dimensions:
+  - name: Transaction ID
+    expr: source.transactionID
+    comment: "Unique id of the sales transaction (fact grain key)"
+  - name: Customer ID
+    expr: source.customerID
+    comment: "Id of the buying customer"
+    synonyms:
+      - customer number
+      - shopper id
+  - name: Customer Country
+    expr: customer.country
+    comment: "Home country of the customer: Australia, USA or Japan (coded 'USA', not 'US' as in franchise country)"
+    synonyms:
+      - customer market
+      - country
+  - name: Customer Continent
+    expr: customer.continent
+    comment: "Home continent of the customer"
+  - name: Customer State
+    expr: customer.state
+    comment: "Home state or region of the customer as recorded; mixes full names and abbreviations (e.g. 'MS' and 'Mississippi'), so one state can appear under two labels"
+    synonyms:
+      - state
+      - region
+  - name: Franchise ID
+    expr: source.franchiseID
+    comment: "Id of the franchise store where the customer bought; use it to group stores because franchise names are not unique"
+    synonyms:
+      - store id
+  - name: Franchise Name
+    expr: franchise.name
+    comment: "Franchise store name (not unique across stores)"
+    synonyms:
+      - store
+      - franchise
+  - name: Franchise City
+    expr: franchise.city
+    comment: "City of the franchise store"
+    synonyms:
+      - store city
+  - name: Franchise Country
+    expr: franchise.country
+    comment: "Country of the franchise store (the US is coded 'US')"
+    synonyms:
+      - store country
+  - name: Transaction Date
+    expr: CAST(source.dateTime AS DATE)
+    comment: "Calendar date of the purchase"
+    synonyms:
+      - date
+      - day
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Month
+    expr: CAST(DATE_TRUNC('MONTH', source.dateTime) AS DATE)
+    comment: "First day of the calendar month of the purchase"
+    synonyms:
+      - month
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Month Label
+    expr: DATE_FORMAT(source.dateTime, 'yyyy-MM')
+    comment: "Calendar month of the purchase as a yyyy-MM label"
+  - name: Transaction Quarter
+    expr: CAST(DATE_TRUNC('QUARTER', source.dateTime) AS DATE)
+    comment: "First day of the calendar quarter of the purchase"
+    synonyms:
+      - quarter
+    format:
+      type: date
+      date_format: year_month_day
+  - name: Transaction Quarter Label
+    expr: CONCAT(CAST(YEAR(source.dateTime) AS STRING), '-Q', CAST(QUARTER(source.dateTime) AS STRING))
+    comment: "Calendar quarter of the purchase as a yyyy-Qn label"
+  - name: Transaction Year
+    expr: YEAR(source.dateTime)
+    comment: "Calendar year of the purchase"
+    synonyms:
+      - year
+
+measures:
+  - name: Active Customers
+    expr: COUNT(DISTINCT source.customerID)
+    comment: "Number of distinct customers with at least one transaction in the slice"
+    synonyms:
+      - unique customers
+      - buying customers
+      - customer count
+      - shoppers
+    format:
+      type: number
+  - name: Customer Transactions
+    expr: COUNT(DISTINCT source.transactionID)
+    comment: "Number of distinct sales transactions made by customers in the slice"
+    synonyms:
+      - transactions
+      - purchases
+    format:
+      type: number
+  - name: Customer Revenue
+    expr: SUM(source.totalPrice)
+    comment: "Gross sales value bought by the customers in the slice (sum of totalPrice), USD"
+    synonyms:
+      - customer spend
+    format:
+      type: currency
+      currency_code: USD
+  - name: Purchase Frequency
+    expr: MEASURE(`Customer Transactions`) / MEASURE(`Active Customers`)
+    comment: "Transactions per active customer in the slice, transactions per customer"
+    synonyms:
+      - transactions per customer
+      - visit frequency
+    format:
+      type: number
+  - name: Revenue per Customer
+    expr: MEASURE(`Customer Revenue`) / MEASURE(`Active Customers`)
+    comment: "Revenue per active customer in the slice, USD per customer"
+    synonyms:
+      - spend per customer
+    format:
+      type: currency
+      currency_code: USD
+  - name: Repeat Customers
+    expr: IF(COUNT(DISTINCT source.transactionID) > 1, 1, 0)
+    comment: "Number of customers with more than one transaction within the slice (counted per customer, then summed)"
+    partition:
+      include:
+        - Customer ID
+      outer_aggregate: SUM
+    synonyms:
+      - returning customers
+    format:
+      type: number
+  - name: Repeat Customer Rate
+    expr: MEASURE(`Repeat Customers`) / MEASURE(`Active Customers`)
+    comment: "Fraction 0-1 of active customers with more than one transaction within the slice"
+    synonyms:
+      - repeat rate
+      - returning customer rate
+      - retention rate
+    format:
+      type: percentage
