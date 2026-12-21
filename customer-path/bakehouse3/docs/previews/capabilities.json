@@ -22,12 +22,12 @@
       "warning": ""
     },
     "mv_relationships": {
-      "detail": "DDL probe not run (allow_ddl=False): re-run check_previews(allow_ddl=True) in wave 0",
-      "mode": "suggest",
-      "probe": "unknown",
+      "detail": "added and dropped a relationship on scratch metric views",
+      "mode": "apply",
+      "probe": "enabled",
       "requested": "apply",
       "source": "override",
-      "warning": "mv_relationships: apply requested but the capability probe is unknown: DDL probe not run (allow_ddl=False): re-run check_previews(allow_ddl=True) in wave 0; using suggest"
+      "warning": ""
     },
     "pages_publish": {
       "detail": "MANAGE PAGES held: Pages domain listable (Domain Admin / curator)",
@@ -62,11 +62,11 @@
       "warning": ""
     }
   },
-  "generated_at": "2026-12-20T23:08:39+00:00",
+  "generated_at": "2026-12-21T05:34:39+00:00",
   "modes": {
     "domain_creation": "suggest",
     "local_mv_mode": "suggest",
-    "mv_relationships": "suggest",
+    "mv_relationships": "apply",
     "pages_publish": "apply",
     "query_time_joins": "apply",
     "subagents_mode": "suggest",
@@ -79,9 +79,9 @@
       "status": "unknown"
     },
     "mv_relationships": {
-      "detail": "DDL probe not run (allow_ddl=False): re-run check_previews(allow_ddl=True) in wave 0",
-      "evidence": "",
-      "status": "unknown"
+      "detail": "added and dropped a relationship on scratch metric views",
+      "evidence": "ALTER VIEW ... RELATIONSHIP",
+      "status": "enabled"
     },
     "pages_publish": {
       "detail": "MANAGE PAGES held: Pages domain listable (Domain Admin / curator)",
@@ -111,13 +111,6 @@
   },
   "requests": [
     {
-      "change": "enable the mv_relationships preview (or grant the rights its probe needs), then re-run previews.check_previews; until then the feature runs in suggest",
-      "feature": "mv_relationships",
-      "priority": "normal",
-      "to": "owner",
-      "why": "mv_relationships: apply requested but the capability probe is unknown: DDL probe not run (allow_ddl=False): re-run check_previews(allow_ddl=True) in wave 0; using suggest"
-    },
-    {
       "change": "enable the domain_creation preview (or grant the rights its probe needs), then re-run previews.check_previews; until then the feature runs in suggest",
       "feature": "domain_creation",
       "priority": "normal",
@@ -126,7 +119,6 @@
     }
   ],
   "warnings": [
-    "mv_relationships: apply requested but the capability probe is unknown: DDL probe not run (allow_ddl=False): re-run check_previews(allow_ddl=True) in wave 0; using suggest",
     "domain_creation: apply requested but the capability probe is unknown: no probe: B17 did not check domain creation; using suggest"
   ]
 }

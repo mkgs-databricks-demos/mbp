@@ -238,7 +238,8 @@
           "owned_paths": [
             "ontology-genie-agents/agents/**",
             "ontology-genie-agents/resources/**",
-            "docs/domain_manifest.yml"
+            "docs/domain_manifest.yml",
+            "docs/previews/query_time_joins.md"
           ],
           "depends_on": ["05", "06"]
         },
