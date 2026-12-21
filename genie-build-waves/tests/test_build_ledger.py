@@ -191,6 +191,23 @@ def test_framework_requests_deduplicated_across_runs(tmp_path):
     assert led["requests"]["open"] == []  # framework requests never count as open project requests
 
 
+def test_framework_request_repeated_by_gate_counts_once_per_run(tmp_path):
+    # Scratch Run A: the wave gate copies its session's requests, so one run has the request twice.
+    root = str(tmp_path)
+    req = {"from": "10", "to": "framework", "component": "docs", "change": "fix README", "why": "y"}
+    _write(root, "100", "wave_2-0_gate_result.json", _gate("2-0", "pass", ["10", "11"]), 1200)
+    _write(root, "100", "wave_2-0_gate.json", {"requests": [req]}, 1200)
+    _write(root, "100", "10.json", {"status": "pass", "requests": [req]}, 1100)
+    fw = _ledger(tmp_path)["requests"]["framework"]
+    assert len(fw) == 1 and fw[0]["count"] == 1 and fw[0]["first_run"] == "100"
+
+
+def test_iso_utc_zero_end_time_is_none():
+    # The Jobs API reports end_time 0 while a run is still going; that is not 1970-01-01.
+    assert bl.iso_utc(0) is None and bl.iso_utc(0.0) is None
+    assert bl.iso_utc(1_000_000_000_000) == "2001-09-09T01:46:40Z"
+
+
 def test_string_requests_are_owner_requests_and_problems(tmp_path):
     root = str(tmp_path)
     _write(root, "100", "wave_2-1_gate_result.json", _gate("2-1", "fail", ["12"]), 1200)

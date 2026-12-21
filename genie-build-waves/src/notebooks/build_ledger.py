@@ -50,12 +50,17 @@ def ledger_path(build_root: str, status_dir: str) -> str:
 
 
 def iso_utc(value) -> str | None:
-    """Epoch seconds, epoch milliseconds or an ISO string -> ``YYYY-MM-DDTHH:MM:SSZ`` (None stays None)."""
+    """Epoch seconds, epoch milliseconds or an ISO string -> ``YYYY-MM-DDTHH:MM:SSZ`` (None stays None).
+
+    0 also becomes None: the Jobs API reports ``end_time: 0`` while a run is still going.
+    """
     if value is None or value == "":
         return None
     if isinstance(value, str):
         return value
     ts = float(value)
+    if ts <= 0:
+        return None
     if ts > 1e11:  # milliseconds
         ts /= 1000.0
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -302,9 +307,11 @@ def compute_ledger(manifest: dict, run_files: dict, runs: dict | None = None, *,
                                         "kind": kind, "run_id": rid})
 
     # Framework requests: every run, every session and gate file, deduplicated by (component, change).
+    # count = number of runs that raised it (a gate file repeats its sessions' requests in the same run).
     # Malformed requests (plain strings, framework without a component) are reported for every run,
     # also in waves that passed, so the skills can be corrected.
     framework: dict = {}
+    seen_in_runs: dict = {}
     for rid in members:
         sources = [(f"run {rid} session {sid}", e["data"]) for sid, e in sorted(run_files[rid]["sessions"].items())]
         sources += [(f"run {rid} wave {w} gate", e["data"]) for w, e in sorted(run_files[rid]["gates"].items())]
@@ -318,7 +325,10 @@ def compute_ledger(manifest: dict, run_files: dict, runs: dict | None = None, *,
                 key = (norm.get("component"), str(norm.get("change") or "").strip())
                 if key not in framework:
                     framework[key] = dict(norm, first_run=rid, count=0)
-                framework[key]["count"] += 1
+                    seen_in_runs[key] = set()
+                if rid not in seen_in_runs[key]:
+                    seen_in_runs[key].add(rid)
+                    framework[key]["count"] += 1
 
     # Branch: newest sync result and newest wave commit.
     syncs = [(e["mtime"], (e["data"] or {}).get("after")) for rid in members for e in run_files[rid]["syncs"].values()]
