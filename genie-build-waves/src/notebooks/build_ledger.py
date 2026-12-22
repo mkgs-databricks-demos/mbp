@@ -10,7 +10,8 @@ This module has two parts:
 * ``compute_ledger`` and helpers: pure functions (data in, dict out), unit-tested in
   ``tests/test_build_ledger.py``.
 
-``write_ledger`` writes ``build_ledger.json``; ``build_verdict`` and each ``w<wave>_gate_check`` call it
+``write_ledger`` writes ``build_ledger.json``; ``build_verdict`` and each ``w<wave>_gate`` (notebook
+``wave_gate_check``) call it
 (phase 3 of ``docs/plans/2026-12-19_build-ledger-handoff-plan.md``).
 
 Rules (plan section D3):
@@ -450,7 +451,7 @@ def refresh_ledger(api, manifest: dict, build_root: str, *, run_id, task: str,
                    manifest_path: str | None = None, now=None) -> dict:
     """Recompute ``build_ledger.json`` from every run folder and the Jobs API, write it, return it.
 
-    Called by ``build_verdict`` and each ``w<wave>_gate_check`` (phase 3). When the Jobs API cannot be
+    Called by ``build_verdict`` and each ``w<wave>_gate`` (notebook ``wave_gate_check``, phase 3). When the Jobs API cannot be
     read (``api`` None or an error), the ledger is still written from the files alone and says so in
     ``problems``. Callers treat any exception as a warning: the ledger never changes a gate or verdict.
     """

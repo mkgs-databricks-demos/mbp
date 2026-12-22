@@ -253,7 +253,7 @@ Or choose **Run now** on the build job in the Jobs UI. `branch` defaults to `bui
 2. Read the failing session's status file and summary in `docs/sessions/`. A session that hit the Genie Code step limit, is still `in_progress`, or wrote no status file is named in the gate problems with its conversation id and its `progress.next`: resume that conversation, then repair from `wN_integrate`. Such a session has usually already been re-run by the continuation passes; the problem then says `after continuation pass k` and names the latest conversation. A repair does not re-run continuation iterations that ended SUCCESS, so resume by hand.
 3. Passing sessions are already committed. Failing sessions' code is left uncommitted.
 4. Fix the cause (plan, manifest, or code), then repair the run (below).
-5. `requests` in the gate file list changes a session needed outside its owned paths. Apply them before repairing. Requests with `to: "framework"` (and a `component`) are for the framework, not this build: they never fail a gate, and the build ledger (`build_ledger.py`, written by the verdict from phase 3 of `docs/plans/2026-12-19_build-ledger-handoff-plan.md`) collects them across runs.
+5. `requests` in the gate file list changes a session needed outside its owned paths. Apply them before repairing. Requests with `to: "framework"` (and a `component`) are for the framework, not this build: they never fail a gate, and the build ledger collects them across runs (see [Build ledger](#build-ledger)).
 
 Note: downstream waves show as **Excluded** (not failed). This is the correct cascade behavior — they never ran and consumed no compute. `build_verdict` still runs (Excluded dependencies count as done) and fails the run. Waves whose tasks are disabled in the job (for example waves finished in an earlier run) end **Disabled**; `build_verdict` ignores them like Excluded waves and lists them as skipped in its message. If every wave is disabled, the verdict is `BUILD_WARNING` (the run succeeds, but nothing was built or checked).
 
@@ -304,6 +304,25 @@ A convergence wave can commit (its session passed) and still fail on `runtime_ga
 ### Retarget after merge
 
 After a feature branch is merged to main and deleted on the remote, the build job's `branch` parameter still points at the deleted branch. The integrator will fail with `branch not found on remote`. To retarget: create a new feature branch, update `branch` in `waves.json`, re-deploy with `--var build_branch=<new>`, re-run setup, and start a new run.
+
+## Build ledger
+
+A build often takes several runs: a first run, repairs, and fresh runs from a failed wave. `build_verdict` and every `w<wave>_gate` task rewrite one derived file for the whole build, `<build_root>/<status_dir>/build_ledger.json` (`src/notebooks/build_ledger.py`). It is recomputed each time from every run folder under the status directory and the Jobs API run history, so it never drifts. Ledger errors are warnings only: they never change a gate or the verdict.
+
+| Field | Meaning |
+|---|---|
+| `verdict` | `BUILD_COMPLETE` when every runnable wave's latest gate result is `pass`, else `BUILD_INCOMPLETE` |
+| `not_passed` | Each runnable wave whose latest gate result is not `pass`: its status (for example `fail`, `stale` when that result covers other sessions than the manifest wave, `not_run`) and last run |
+| `waves`, `runs` | Per-wave history across runs, and each member run (`first` or `fresh`, start and end time, result). A run belongs to the build when its folder holds a gate or sync result for a runnable wave |
+| `budget` | `fresh_runs` (runs after the first) + `repairs` (`REPAIR` entries in each run's repair history) = `total`, whoever started them. This is what a monitor's `max_repairs` counts |
+| `sessions` | Every session's latest status file across the build: `status`, `blocking`, `blocked_on`, `progress_next`, `wait_id` and the run it came from |
+| `uncommitted` | For waves not passed: files changed by sessions that did not pass, plus the latest gate's carryover and stray files |
+| `requests` | `open`: requests other than framework ones in the latest status files of sessions in waves not passed; `framework`: `to: "framework"` requests from every run, deduplicated, with `first_run` and `count` (runs that raised it) |
+| `monitor_journal` | Valid entries from `<plans_dir>/monitor.journal.json` in the build checkout (an external monitor's lessons and actions); evidence only, never approvals |
+| `branch` | Build branch, last synced commit and last wave commit |
+| `generated_by_run`, `generated_by_task`, `repair_id`, `generated_at`, `manifest`, `problems` | Where and when it was written, the manifest hash and runnable waves, and anything it could not read (including Jobs API errors: then runs are ordered by file time and repairs are not counted) |
+
+The verdict prints two more lines from it, for example `BUILD_COMPLETE: 3 wave(s) passed across 2 run(s)` (or `BUILD_INCOMPLETE: waves 1 not passed (...)`) and `FRAMEWORK_REQUESTS: 1`. The ledger is only as fresh as its last write: a run started after `generated_by_run`, a status file newer than `generated_at`, or a cancelled run whose Genie Code sessions kept writing makes it stale. To refresh it, start a run with `only` = `["build_verdict"]` (it runs no session and is not counted in `budget`). Design and validation: `docs/plans/2026-12-19_build-ledger-handoff-plan.md`.
 
 ## External monitor (optional)
 
