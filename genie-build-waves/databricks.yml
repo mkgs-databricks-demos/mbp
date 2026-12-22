@@ -64,9 +64,10 @@ variables:
 
   # Optional external monitoring agent (any agent that reads job runs and the monitor skill).
   # Application (client) ID of its service principal. Set:
-  # * deploy grants it monitor_job_level on the build and setup jobs (bundle-managed job ACLs), and
-  # * setup grants it USE CATALOG, USE SCHEMA and READ VOLUME on the monitor skill only.
-  # Empty (default): no grants. The build_root folder grant stays manual (README: "External monitor").
+  # * setup grants it monitor_job_level on the build and setup jobs, CAN_VIEW on the session jobs, and
+  # * setup grants it USE CATALOG, USE SCHEMA and READ VOLUME on the monitor skill only, and
+  #   CAN_READ on the Git folder that holds build_root. All additive (README: "External monitor").
+  # Empty (default): no grants.
   monitor_principal:
     description: "Service principal application ID of an external monitoring agent; empty = no grants"
     default: ""

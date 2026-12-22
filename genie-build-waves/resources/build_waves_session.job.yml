@@ -28,11 +28,8 @@ resources:
       tags:
         purpose: build-waves
         managed_by: genie-build-waves
-      # External monitor: read-only on session runs (conversation ids and failures are one hop
-      # below the build run). Same bundle-owned ACL rule as the build job.
-      permissions:
-        - service_principal_name: ${var.monitor_principal}
-          level: CAN_VIEW
+      # External monitor: setup grants monitor_principal CAN_VIEW on session runs (conversation
+      # ids and failures are one hop below the build run). No permissions block, as for the build job.
       # Keep in step with build_waves_session_only.job.yml (same parameters).
       parameters:
         - name: session_id

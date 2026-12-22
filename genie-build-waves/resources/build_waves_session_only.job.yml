@@ -15,9 +15,7 @@ resources:
       tags:
         purpose: build-waves
         managed_by: genie-build-waves
-      permissions:
-        - service_principal_name: ${var.monitor_principal}
-          level: CAN_VIEW
+      # External monitor: setup grants monitor_principal CAN_VIEW (no permissions block).
       parameters:
         - name: session_id
           default: ""

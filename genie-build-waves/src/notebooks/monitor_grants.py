@@ -11,8 +11,12 @@ READ VOLUME is granted on the skill, never on the schema: a schema grant would a
 every other skill and volume in it. The runner and integrator skills are not shared: the
 monitor reads the build's files and job runs, not the session prompts.
 
-The build job grant is not here: `build_waves.job.yml` declares it (`monitor_principal` at
-`monitor_job_level`), and `monitor_var_problems` checks those variables before a deploy.
+Job grants (2026-12-22): setup grants them too, with the Permissions API, instead of the job YAML
+(a YAML entry with an empty `monitor_principal` made `bundle validate --strict` fail with CLI
+v1.33.0). `monitor_job_plan` lists them: `monitor_job_level` on the build and setup jobs, CAN_VIEW
+on the session jobs. `job_level_held` reads a job ACL and `job_grant_body` / `job_grant_command`
+add one entry (PATCH keeps the others). Like the UC and Git folder grants they are additive.
+`monitor_var_problems` still checks the variables before a deploy.
 
 The monitor also needs to read the build Git folder (manifest, plans, `.build-status/`), backlog
 item 33: `git_folder_of` finds the Git folder that holds `build_root`, `repo_read_held` reads its
@@ -166,3 +170,57 @@ def repo_grant_body(principal: str) -> dict:
 def repo_grant_command(repo_id: str, principal: str) -> str:
     """Databricks CLI command a Git folder manager can run by hand (`permissions update` = PATCH)."""
     return f"databricks permissions update repos {repo_id} --json '{json.dumps(repo_grant_body(principal))}'"
+
+
+# --- Job grants (setup, replacing the job YAML permissions blocks) ---
+
+# Job permission levels, lowest first. A held level at or above the wanted one counts.
+JOB_LEVELS = ("CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE", "IS_OWNER")
+
+
+def monitor_job_plan(job_ids: dict, level: str) -> list[tuple[str, str, str]]:
+    """(role, job_id, level) grants for the monitor, skipping empty ids.
+
+    `job_ids` maps role to id: `build` and `setup` get `level` (CAN_VIEW reports, CAN_MANAGE_RUN
+    repairs and lets a level 4 monitor re-run setup); `session` and `session_only` get CAN_VIEW
+    (conversation ids and failures are one hop below the build run).
+    """
+    if level not in MONITOR_JOB_LEVELS:
+        raise ValueError(f"monitor_job_level {level!r} must be one of {', '.join(MONITOR_JOB_LEVELS)}")
+    plan = []
+    for role, wanted in (("build", level), ("setup", level), ("session", "CAN_VIEW"), ("session_only", "CAN_VIEW")):
+        jid = str((job_ids or {}).get(role) or "").strip()
+        if jid:
+            plan.append((role, jid, wanted))
+    return plan
+
+
+def job_level_held(acl: dict, principal: str, principal_groups=()) -> str:
+    """The highest job level `principal` holds on a job ACL (`GET /api/2.0/permissions/jobs/<id>`),
+    or "". Direct entries, entries for groups in `principal_groups` and inherited ones count."""
+    groups = set(principal_groups or ())
+    best = -1
+    for entry in (acl or {}).get("access_control_list") or []:
+        who = entry.get("service_principal_name") or entry.get("user_name")
+        group = entry.get("group_name")
+        if who != principal and not (group and group in groups):
+            continue
+        for perm in entry.get("all_permissions") or []:
+            lvl = perm.get("permission_level")
+            if lvl in JOB_LEVELS:
+                best = max(best, JOB_LEVELS.index(lvl))
+    return JOB_LEVELS[best] if best >= 0 else ""
+
+
+def job_level_covers(held: str, wanted: str) -> bool:
+    return bool(held) and JOB_LEVELS.index(held) >= JOB_LEVELS.index(wanted)
+
+
+def job_grant_body(principal: str, level: str) -> dict:
+    """PATCH body that adds one entry for the monitor service principal (other entries stay)."""
+    return {"access_control_list": [{"service_principal_name": principal, "permission_level": level}]}
+
+
+def job_grant_command(job_id: str, principal: str, level: str) -> str:
+    """Databricks CLI command a job manager can run by hand (`permissions update` = PATCH)."""
+    return f"databricks permissions update jobs {job_id} --json '{json.dumps(job_grant_body(principal, level))}'"
