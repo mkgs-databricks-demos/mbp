@@ -83,5 +83,5 @@ Owner steps for the second build-2 P2-5 customer-path child, `bakehouse3`: the s
 ## Files modified
 * `mbp-bakehouse3`: `customer-path/bakehouse3/**` (scaffold, benchmark v6, `.gitignore`); owner fixes `ae81ddc` (`docs/plans/plans/07_uc_pages.md`, `docs/plans/waves.json`, `docs/previews/capabilities.json`, `docs/inputs_report.md`) and `92de975` (`ontology-genie-agents/resources/dashboards.yml`, `ontology-genie-agents/databricks.yml`, `docs/plans/plans/12_tuning_iteration.md`) and `deca687` (`docs/plans/waves.json` gate lines) and `f37b4c4` (`docs/plans/waves.json` wave 5 freshness, `docs/plans/plans/09_agent_deployment.md`) and `5f03afc` (`docs/tuning/benchmark_review.md`, `docs/tuning/benchmark/group_b.yml`, `docs/plans/waves.json` coverage in tuning, `docs/plans/plans/10_benchmark_authoring.md`, `docs/plans/plans/12_tuning_iteration.md`)
 * `mbp-bakehouse3` (not in Git): `ontology-metric-views/.databricks/bundle/dev/variable-overrides.json` (`enable_mv_relationships`)
-* SDK repo: `docs/build-2-observations.md` (rows 26-34), this summary and `INDEX.md`
+* SDK repo: `docs/build-2-observations.md` (rows 26-35), this summary and `INDEX.md`
 * `genie-build-waves/docs/plans/2026-11-15_framework-backlog.md`: item 34 (integrator `git push` not approved in its prompt; observation 34)
