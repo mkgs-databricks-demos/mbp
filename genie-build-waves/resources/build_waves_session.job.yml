@@ -1,0 +1,69 @@
+# resources/build_waves_session.job.yml
+# Per-instance session jobs (backlog item 7 / P1, docs/plans/2026-12-20_failing-iterations-plan.md,
+# design A2). Each w<wave>_sessions / w<wave>_continue[k] iteration of the build job is a Run Job
+# task that starts one run of build_waves_session:
+#   session       Genie Code session runner (deployed as a notebook placeholder; setup restores
+#                 the genie_task, as for the build job)
+#   status_check  session_status_check notebook, run_if ALL_DONE: fails the run (and so the build
+#                 run's iteration) when the session ended fail, error or blocked. In a repair it
+#                 first re-runs the session through build_waves_session_only and waits.
+# build_waves_session_only (its own file) has the Genie Code runner alone; only status_check
+# starts it.
+#
+# job parameter run_id is the BUILD run id (status files are keyed by it); inside these jobs
+# {{job.run_id}} is the session job's own run. Setup resets both jobs after every deploy and
+# raises max_concurrent_runs to the largest wave concurrency when it is higher.
+
+resources:
+  jobs:
+    build_waves_session:
+      name: "${var.project_name}: Build Waves Session"
+      description: "One Genie Code build session plus its status check. Started by the build job; patched by setup_build_waves."
+      max_concurrent_runs: 20
+      queue:
+        enabled: true
+      tags:
+        purpose: build-waves
+        managed_by: genie-build-waves
+      # External monitor: read-only on session runs (conversation ids and failures are one hop
+      # below the build run). Same bundle-owned ACL rule as the build job.
+      permissions:
+        - service_principal_name: ${var.monitor_principal}
+          level: CAN_VIEW
+      # Keep in step with build_waves_session_only.job.yml (same parameters).
+      parameters:
+        - name: session_id
+          default: ""
+        - name: title
+          default: ""
+        - name: wave
+          default: ""
+        - name: run_id
+          default: ""
+        - name: continuation
+          default: "0"
+        - name: authorizations
+          default: ""
+        - name: branch
+          default: ${var.build_branch}
+        - name: build_root
+          default: ${var.build_root}
+        - name: manifest_path
+          default: ${var.manifest_path}
+      tasks:
+        # Placeholder: setup replaces it with the runner genie_task
+        - task_key: session
+          notebook_task:
+            notebook_path: ../src/notebooks/genie_task_placeholder.ipynb
+            base_parameters:
+              automation: runner
+        - task_key: status_check
+          depends_on:
+            - task_key: session
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: ../src/notebooks/session_status_check.ipynb
+            base_parameters:
+              session_run_id: "{{job.run_id}}"
+              task_run_id: "{{task.run_id}}"
+              session_job_id: ${resources.jobs.build_waves_session_only.id}
