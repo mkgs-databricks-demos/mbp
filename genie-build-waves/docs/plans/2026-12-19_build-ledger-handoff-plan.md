@@ -173,7 +173,7 @@ Read-only, level 1, following monitor skill section 0 step 9 on `-ledger-test` (
 Open findings:
 
 * The stale case was simulated against an older snapshot, not observed live. A live check needs a run that starts after the ledger was written.
-* `jobs list-runs` returns no `repair_history`; the budget fallback needs `runs/get` with `include_history`. Say so in the monitor skill's fallback text.
+* `jobs list-runs` returns no `repair_history`; the budget fallback needs `runs/get` with `include_history`. Fixed: the monitor skill's fallback names `databricks jobs get-run <run_id> --include-history -o json` (checked on run A: `ORIGINAL`, `REPAIR 338856072316018`).
 * Verdict-only run `614902003753498` writes no gate or sync file, so it is not a build run and not counted in the budget, although the monitor started it. Decide whether ledger-refresh runs count against `max_repairs`.
 * The owner request for `out/force_fail.txt` stays open after the file was moved to the trash: requests close only when a later run of the session stops raising them.
 
