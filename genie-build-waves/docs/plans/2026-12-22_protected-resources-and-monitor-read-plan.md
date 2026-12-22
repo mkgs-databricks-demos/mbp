@@ -1,0 +1,113 @@
+# Plan: protected resources, blackout windows and monitor read access (P6, backlog item 33)
+
+**Date:** 2026-12-22
+**Status:** Approved 2026-12-22: the owner accepted the proposed answer to Q1-Q6 and asked to keep every resource type in Q5 (none removed). Phase 1 in progress.
+**Branch:** `mg-genie-build-waves-level5-prereqs` (same branch as item 7 phases 1-7).
+**Backlog:** P6 in `docs/plans/2026-12-13_build-efficiency-proposals.md` (confirmed adopt 2026-12-15); item 33 in `docs/plans/2026-11-15_framework-backlog.md` (proposed adopt; "Yes" before a new level 4 project).
+**Unblocks:** the last open prerequisite of backlog item 32 (level 5 monitor, shadow mode first). Item 33 is needed for any level 4 build, including the shadow-mode build.
+
+## Goal
+
+1. Constraints like "never touch these rooms, volumes and tables" and "nothing may run Monday 08:00-10:30 ET" are manifest data, not prose in one plan and each monitor brief. Every session sees them, the gate checks them, and the monitor refuses to act inside a window.
+2. A monitor principal can read the build Git folder (manifest, plans, `.build-status/`) as soon as setup finishes, and the monitor proves it before it starts a run.
+
+Done when, on a scratch instance with `monitor_principal` set:
+
+* setup grants the monitor `CAN_READ` on the build Git folder (or prints the exact command when it cannot), and a monitor start check as that principal exports the manifest;
+* a session whose plan asks it to change a protected resource ends `blocked` with `blocked_on: request` and names the resource, and the gate reports it;
+* a run started inside a blackout window stops at `w<w>_sync` with `BLACKOUT: <reason>`, and a repair after the window passes the wave.
+
+## Current state (read 2026-12-22)
+
+* `setup_build_waves_job` cell "Grant monitor read access" grants USE CATALOG, USE SCHEMA and READ VOLUME on the monitor skill only (`monitor_grants.monitor_grant_plan`). Never raises; a failed grant prints `grant_command(...)`. Nothing is granted on the Git folder.
+* `build_waves.job.yml` gives `monitor_principal` `monitor_job_level` on the build job; `monitor_var_problems` checks the vars at deploy.
+* Session approvals reach each session through the `authorizations` genie_task parameter (`authorizations.py`), which `thin_prompt` puts first in the prompt so it counts as owner text. That is the channel P6 uses.
+* `validate_manifest` (waves_manifest.py) returns errors and warnings; setup's "Validate manifest" cell adds plan-text warnings (`plan_deploy_warnings`) and unowned-test warnings.
+* Each wave starts with `w<w>_sync` (notebook `sync_branch`, `branch_sync.py`), then `w<w>_synced` (If/else). It is the first task of every wave and the natural place for a blackout check.
+* Runner `blocked_on` values exist since item 7 phase 5: `manual_prereq`, `unowned_path`, `request`. `request` keeps the iteration SUCCESS (no auto re-run), which is the right outcome for "needs a protected resource changed".
+
+## Design
+
+### D1. Item 33: setup grants the monitor read access on the build Git folder
+
+* New pure helpers in `monitor_grants.py`:
+  * `git_folder_of(path, get_status)`: walk up from `build_root` until `workspace get-status` returns `directory_info.is_git_folder: true` (checked 2026-12-22: a Git folder root reports `object_type: DIRECTORY`, not `REPO`, and its `object_id` is the id `permissions/repos/<id>` takes); return its path and id (`build_root` can be a subfolder of the Git folder, as in the scratch instances).
+  * `repo_read_plan(repo_id, principal)` and `repo_read_held(acl, principal)`: `CAN_READ` or higher (`CAN_RUN`, `CAN_EDIT`, `CAN_MANAGE`) counts as held, directly or through a group the ACL lists. ACL entries can be inherited from a parent directory (`inherited: true`); they count too.
+  * `repo_grant_command(repo_id, principal)`: the `databricks permissions update repos <id> --json '{"access_control_list":[{"service_principal_name":"<app id>","permission_level":"CAN_READ"}]}'` command an owner can run.
+* Setup cell "Grant monitor read access" gets a second step after the skill grants: read the repo ACL (`GET /api/2.0/permissions/repos/<id>`); if the principal lacks read, `PATCH` (adds an entry, never `PUT`, so other entries stay); record in `monitor_grants` as `granted`, `already_held` or `failed` with the command. Still never raises.
+* Setup cannot act as the monitor, so it cannot prove the monitor can read. It reports the ACL entry. The proof is the monitor's own start check (D2).
+
+### D2. Item 33: the monitor proves read access before acting
+
+* Monitor skill section 0 (start checks): export `<build_root>/<manifest_path>` (not `get-status`, which passes without access) and list `<build_root>/<status_dir>/`. Either failing is a stop condition before any run or repair, and the first message says which grant is missing and gives the D1 command.
+* Requirements doc and README "Monitor" usage list the Git folder grant next to `monitor_job_level`.
+
+### D3. P6: manifest fields
+
+```json
+"protected_resources": [
+  {"type": "uc_object", "name_pattern": "hls_fde.demo_*.*", "reason": "customer demo Monday"},
+  {"type": "clean_room", "name_pattern": "demo-room-*", "reason": "pre-staged rooms"}
+],
+"blackout_windows": [
+  {"start": "2027-01-04T08:00", "end": "2027-01-04T10:30", "tz": "America/New_York", "reason": "customer demo"}
+],
+"blackout_margin_minutes": 30
+```
+
+* `type`: `uc_object`, `volume_path`, `clean_room`, `job`, `pipeline`, `app`, `workspace_path`, `serving_endpoint`. `name_pattern`: shell glob (`fnmatch`, case-insensitive for UC names).
+* `validate_manifest` errors: wrong shapes, unknown `type`, empty pattern, `end <= start`, unknown `tz`. Warnings: a window entirely in the past; a pattern that matches one of the session's own `owned_paths` (for `workspace_path`) or a `runtime_targets` name, which means a session owns something the build says is protected.
+* `manifest-schema.md` rows for the three fields.
+
+### D4. P6: sessions and integrator see the list
+
+* `authorizations.py` renders a "Protected resources (owner rule, do not change)" block after the session's approvals, inside the `authorizations` parameter: one line per entry with type, pattern and reason. No new prompt parameter, so automations and `RUNNER_PARAMS` do not change.
+* An approval cannot override a protected entry: when a session's authorization names a target that matches a protected pattern, setup reports an error (owner must remove one of the two).
+* Runner skill: before changing any resource, compare it with the protected list; a needed change ends the session `blocked` with `blocked_on: request` and `requests: [{to: "owner", path: <resource>, change, why}]`. Reading a protected resource is allowed.
+* Integrator skill: list any session summary or status that names a protected resource in its changes, in the wave summary.
+
+### D5. P6: deterministic gate check
+
+* `gate_helpers.protected_hits(status, entries)`: match the session status file's changed-objects and file lists (exact field names to confirm against the runner status example in phase 3) against the patterns. Pure, tested.
+* `wave_gate_check` adds a `protected_resources` line per wave: `pass` when no hits; per Q2, a hit is a gate failure (proposed) or a warning. The build ledger records the hits under the wave.
+* Limit: this sees only what a session reports. A session that changes a protected resource and does not report it is not caught. Real enforcement would be UC grants or permissions, which the framework must not change (level 5 limits). Stated in the README.
+
+### D6. P6: blackout windows
+
+* `gate_helpers.active_blackout(windows, now, margin_minutes)` returns the window that contains `now` or starts within the margin, else None. Pure, tested with fixed times and DST dates.
+* `sync_branch` notebook checks before the pull: inside a window it raises `BLACKOUT: <reason> until <end local> (<tz>)`, so the wave fails before any session starts, and the run can be repaired from `w<w>_sync` after the window. Per Q3 the alternative is to wait.
+* `build_verdict` lists `BLACKOUT` as the cause of a failed wave, with `rerun_by: repair` after the window ends.
+* Monitor skill guardrail: do not start, repair or re-run inside a window or within the margin before it; schedule the next check after the window ends. A blackout is not a failure and does not count against `max_repairs` (Q4).
+* Setup itself is not blocked (it changes jobs, not project resources); setup prints the next window.
+
+## Work breakdown
+
+| Phase | Work | Check |
+|---|---|---|
+| 1 | D1: `monitor_grants.py` repo helpers + setup cell step; tests in `tests/test_monitor_grants.py` | Tests pass; scratch setup with `monitor_principal` = hls_fde_admin shows `CAN_READ` on the scratch Git folder via `GET /api/2.0/permissions/repos/<id>` |
+| 2 | D2: monitor skill section 0 read check, requirements doc, README | Read-only: run the export as hls_fde_admin through a `runs/submit` run_as probe (no secret), before and after the grant |
+| 3 | D3: `validate_manifest` fields and warnings, `manifest-schema.md`; confirm runner status field names for D5 | Tests for each error and warning |
+| 4 | D4: `authorizations.py` block and approval-vs-protected error, runner and integrator skill text | Tests: rendered block, conflict error; `test_skill_frontmatter.py` still passes |
+| 5 | D5: `protected_hits`, gate line, ledger field | Tests with real status-file examples |
+| 6 | D6: `active_blackout`, `sync_branch` check, verdict cause, monitor guardrail | Tests incl. DST; `bundle validate --strict` |
+| 7 | Scratch end-to-end on a new instance `-p6-e2e` (the `-fi-e2e` instance was destroyed 2026-12-22): 2 sessions, one plan asks to change a protected scratch table; a window covering "now"; then the window moved to the past | Expected: setup grants Git folder read; run 1 fails `w1_sync` with `BLACKOUT`; repair after the window edit (pushed) passes sync; the protected-table session ends `blocked` / `request` and the gate reports the hit; the other session passes |
+| 8 | Docs: README, backlog P6 and item 33 rows, item 32 prerequisites, session summary, commit | 340+ tests pass, `bundle validate --strict` OK |
+
+Phases 1-2 (item 33) are independent of 3-6 and can be committed first.
+
+## Owner decisions (2026-12-22)
+
+The owner accepted every proposed answer below. Q5: keep all eight types listed in D3, remove none.
+
+* **Q1. Item 33 grant: automatic or command only?** Proposed: setup grants `CAN_READ` itself (PATCH adds one entry) and prints the command only when it cannot. Alternative: setup only checks and prints the command, never changes the folder ACL.
+* **Q2. Gate result for a protected-resource hit.** Proposed: the gate fails the wave (the owner must look). Alternative: warning only.
+* **Q3. Blackout behaviour at `w<w>_sync`.** Proposed: fail fast with `BLACKOUT` and repair after the window. Alternative: wait inside the sync task until the window ends (holds compute and can hit the task timeout).
+* **Q4. Budget.** Proposed: a repair after a blackout does not count against `max_repairs`.
+* **Q5. Resource types.** Proposed list in D3; add or remove types?
+* **Q6. Scratch instance.** Proposed: new instance `-p6-e2e` with a scratch Git folder and remote branch `mg-genie-sbx-p6-e2e`, monitor principal hls_fde_admin (grant only, never run setup as it), skills schema `hls_fde_dev.scratch_gbw_p6e2e`; deleted after the test (owner runs `bundle destroy` and the branch delete).
+
+## Out of scope
+
+* Enforcing protection with grants or permissions (the framework never changes them; level 5 limits).
+* Level 5 `owner_policy`, decision log and shadow mode (backlog item 32, after this).
+* Item 21 `prior_status` input for non-pass prior status (small, separate).
