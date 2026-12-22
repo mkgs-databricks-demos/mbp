@@ -2,6 +2,7 @@
 
 Reverse-chronological index of build session summaries (written by the wave integrator).
 
+* 2026-12-22 | wave 7 | session 11 | [Benchmark Baseline & Tuning Plan 01](2026-12-22_w7-11-benchmark-baseline.md) | edit | pass
 * 2026-12-22 | wave 6 | session 10c | [Benchmark Questions: Cross-View (coverage gaps)](2026-12-22_w6-10c-coverage-gaps.md) | edit | pass
 * 2026-12-22 | wave 6 | session 10b | [Benchmark Questions: View Group B (revalidate)](2026-12-22_w6-10b-benchmark-group-b-revalidate.md) | edit | pass
 * 2026-12-22 | wave 6 | session 10a | [Benchmark Questions: View Group A (revalidate)](2026-12-22_w6-10a-benchmark-group-a-revalidate.md) | edit | pass

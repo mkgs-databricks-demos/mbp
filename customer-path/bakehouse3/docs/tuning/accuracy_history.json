@@ -1,0 +1,50 @@
+[
+  {
+    "benchmark_version": 7,
+    "changes": [],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.49056603773584906,
+        "correct": 26,
+        "n": 53
+      },
+      "holdout": {
+        "accuracy": 0.625,
+        "correct": 5,
+        "n": 8
+      },
+      "tuning": {
+        "accuracy": 0.4666666666666667,
+        "correct": 21,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fdbcbbfa1f639a5e08e712206190",
+    "execution_mode": "chat",
+    "followup": {
+      "chains": {
+        "accuracy": 0.0,
+        "correct": 0,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.3333333333333333,
+        "correct": 8,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.7073170731707317,
+      "correct": 29,
+      "n": 41
+    },
+    "iteration": 0,
+    "label": "baseline",
+    "started_at": "2026-12-22T04:04:07+00:00",
+    "tuning": {
+      "accuracy": 0.5877192982456141,
+      "correct": 67,
+      "n": 114
+    }
+  }
+]

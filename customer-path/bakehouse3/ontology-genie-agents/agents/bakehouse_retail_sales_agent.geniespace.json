@@ -1,4 +1,4489 @@
 {
+  "benchmarks": {
+    "questions": [
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Supplier ID`,\n",
+              "  MEASURE(`Franchise Count`) AS franchise_count\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\n",
+              "GROUP BY ALL\n",
+              "ORDER BY franchise_count DESC, `Supplier ID`\n",
+              "LIMIT 10"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "02592f27e3cd543680adc77b09afb411",
+        "question": [
+          "How many franchises does each supplier id serve? Show the top ten."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.transactionID) AS customer_transaction_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "WHERE\n",
+              "  CAST(source.dateTime AS DATE) BETWEEN CAST('2024-05-01' AS DATE) AND CAST('2024-05-07' AS DATE)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "04985d6e137d5c7d88d2d1989252e887",
+        "question": [
+          "How many customer transactions happened in the first week of May 2024 (1 to 7 May)?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    franchise.country AS country,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              "  ORDER BY\n",
+              "    revenue DESC\n",
+              "  LIMIT 1\n",
+              ")\n",
+              "SELECT\n",
+              "  source.country AS country,\n",
+              "  TRY_DIVIDE(\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n",
+              "        supplier.approved = 'Y')\n",
+              "    ),\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID)\n",
+              "    )\n",
+              "  ) AS approved_supplier_share\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  source.country IN (\n",
+              "    SELECT\n",
+              "      country\n",
+              "    FROM s\n",
+              "  )\n",
+              "GROUP BY ALL"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "05812256db285cd598b1c5e31c0922c9",
+        "question": [
+          "In the store country with the highest sales, what share of suppliers are approved?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH f AS (\n",
+              "  SELECT\n",
+              "    source.country AS country,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchise_count\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    franchise.country AS country,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS selling_stores,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.country,\n",
+              "  f.franchise_count,\n",
+              "  s.selling_stores,\n",
+              "  s.revenue\n",
+              "FROM f\n",
+              "LEFT JOIN s\n",
+              "  ON f.country = s.country\n",
+              "ORDER BY\n",
+              "  f.country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "06796d1b328d5f8e999a01a30b533cb3",
+        "question": [
+          "By store country, how many franchises are there, how many sold something, and what did they sell?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.product AS product,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), g AS (\n",
+              "  SELECT\n",
+              "    c.has_supplier,\n",
+              "    s.product,\n",
+              "    SUM(s.units) AS units\n",
+              "  FROM s\n",
+              "  JOIN c\n",
+              "    ON s.fid = c.fid\n",
+              "  GROUP BY\n",
+              "    c.has_supplier,\n",
+              "    s.product\n",
+              ")\n",
+              "SELECT\n",
+              "  has_supplier,\n",
+              "  product,\n",
+              "  units / SUM(units) OVER (PARTITION BY has_supplier) AS product_unit_mix\n",
+              "FROM g\n",
+              "ORDER BY\n",
+              "  has_supplier,\n",
+              "  product"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "0738deb9520b51f09abda150f4d89a86",
+        "question": [
+          "What is the product mix by units at stores with and without a supplier record?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Supplier Approved`,\n",
+              "  MEASURE(`Supplied Franchise Count`) AS supplied_franchise_count\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\n",
+              "WHERE `Supplier Approved` IS NOT NULL\n",
+              "GROUP BY ALL\n",
+              "ORDER BY `Supplier Approved`"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "087f1df6207c576690ea7a89ae2c14d2",
+        "question": [
+          "How many franchises have a supplier on file, split by whether that supplier is approved?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_TRUNC('MONTH', source.dateTime) AS `Transaction Month`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_TRUNC('MONTH', source.dateTime)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "08da2c53da4754919efc527c5102126d",
+        "question": [
+          "How many active customers did we have each month?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.paymentMethod AS `Payment Method`,\n",
+              "  COUNT(DISTINCT source.transactionID) AS transaction_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  transaction_count DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "09a19fbec9885ca79e8ada361d195b8f",
+        "question": [
+          "How many transactions were paid with each card type?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.country AS `Franchise Country`,\n",
+              "  (\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ) / COUNT(DISTINCT source.franchiseID)\n",
+              "  ) AS supplier_record_match_rate\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  supplier_record_match_rate"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "0da14dfc3eb350b3b4af07f3db549e06",
+        "question": [
+          "What is the supplier record match rate by country?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.name AS store,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  WHERE\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.fid,\n",
+              "  c.store,\n",
+              "  s.revenue\n",
+              "FROM c\n",
+              "JOIN s\n",
+              "  ON c.fid = s.fid\n",
+              "ORDER BY\n",
+              "  s.revenue DESC,\n",
+              "  c.fid"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "0f7aa86fe6765d88b6848c0af622842b",
+        "question": [
+          "List the stores with no supplier on file, with their sales."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.transactionID) AS transaction_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "WHERE\n",
+              "  franchise.size = 'XL'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "0fda5653bbaf5dfbb84cf50da39a20f7",
+        "question": [
+          "How many transactions did XL-size stores record?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  supplier.continent AS `Supplier Continent`,\n",
+              "  COUNT(DISTINCT supplier.supplierID) AS supplier_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  NOT supplier.continent IS NULL\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  supplier_count DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "108759d417d9586eab73b1fa4cfd5d4e",
+        "question": [
+          "How many suppliers are on each continent?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  SUM(source.totalPrice) AS customer_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "133a2c20238a562c9aef01994d4003a5",
+        "question": [
+          "What is the total spend by our customers across all transactions?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.name AS store,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.fid,\n",
+              "  s.store,\n",
+              "  s.revenue,\n",
+              "  c.active_customers\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "ORDER BY\n",
+              "  s.revenue DESC,\n",
+              "  s.fid\n",
+              "LIMIT 10"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "13e9af687ff5567f98f471506aaa3f52",
+        "question": [
+          "For the ten highest-selling stores, show their sales and how many unique customers bought there."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  SUM(source.quantity) AS units_sold\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "18d8a0aedfd552a5a01632c33b47e965",
+        "question": [
+          "How many baked goods did we sell overall?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    (\n",
+              "      SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n",
+              "    ) AS revenue_per_customer\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.name AS store\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.fid,\n",
+              "  s.store,\n",
+              "  c.revenue_per_customer\n",
+              "FROM c\n",
+              "JOIN s\n",
+              "  ON c.fid = s.fid\n",
+              "ORDER BY\n",
+              "  c.revenue_per_customer DESC,\n",
+              "  c.fid\n",
+              "LIMIT 5"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "19c03cef03a75c6f80018e7a092525f7",
+        "question": [
+          "Which five stores have the highest spend per customer, and what are their names?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Supplier City`,\n",
+              "  MEASURE(`Supplier Count`) AS supplier_count\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\n",
+              "WHERE `Supplier City` IS NOT NULL\n",
+              "GROUP BY ALL\n",
+              "ORDER BY supplier_count DESC, `Supplier City`\n",
+              "LIMIT 10"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "1b300af0dbeb5679984cb211337e74b7",
+        "question": [
+          "Which cities are our suppliers based in, and how many suppliers are in each? Show the top ten."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "1b359cee843a5f17a37e9c00fd045b90",
+        "question": [
+          "How many distinct customers bought something from us overall?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.country AS country,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), f AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ) AS supplied\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.country,\n",
+              "  SUM(s.revenue) AS revenue,\n",
+              "  SUM(c.active_customers) AS store_customer_count,\n",
+              "  SUM(f.supplied) AS supplied_franchises\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "JOIN f\n",
+              "  ON s.fid = f.fid\n",
+              "GROUP BY\n",
+              "  s.country\n",
+              "ORDER BY\n",
+              "  s.country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "1c9070a1d0cb5536b90e94bb35c8df32",
+        "question": [
+          "Across all three areas, give one row per store country with revenue, unique buyers summed by store, and franchises with a supplier on file."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS txns_per_customer,\n",
+              "  (\n",
+              "    SUM(source.quantity) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS units_per_customer\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "1cc73c8b24f05f6dae15a5bf1813e0e2",
+        "question": [
+          "On average, how many transactions per customer and units per customer were there across all sales?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  s.revenue,\n",
+              "  s.transactions,\n",
+              "  c.active_customers\n",
+              "FROM (\n",
+              "  SELECT\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              ") AS s\n",
+              "CROSS JOIN (\n",
+              "  SELECT\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              ") AS c"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "1dcccbc9aebc5dc89d027fa4657da923",
+        "question": [
+          "Give me the headline numbers for the network: total revenue, number of transactions and number of unique customers."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  TRY_DIVIDE(\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n",
+              "        supplier.approved = 'Y')\n",
+              "    ),\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID)\n",
+              "    )\n",
+              "  ) AS approved_supplier_share\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "1ef31b70b7bb5d35a618054b1746b4dc",
+        "question": [
+          "What is the supplier approval rate?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    customer.gender AS gender,\n",
+              "    COUNT(DISTINCT source.transactionID) AS tx\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "    ON source.customerID = customer.customerID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.size AS store_size\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.store_size,\n",
+              "  c.gender,\n",
+              "  SUM(c.tx) AS customer_transactions\n",
+              "FROM c\n",
+              "JOIN s\n",
+              "  ON c.fid = s.fid\n",
+              "GROUP BY\n",
+              "  s.store_size,\n",
+              "  c.gender\n",
+              "ORDER BY\n",
+              "  s.store_size,\n",
+              "  c.gender"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "1ffce204c7225eeb933a02ff59138bd2",
+        "question": [
+          "How many customer purchases were made by each gender at each store size?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Customer Country`,\n",
+              "  MEASURE(`Revenue`) AS revenue\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY revenue DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "218f9699c87c5d8189ec795fabb67dfd",
+        "question": [
+          "Where do our shoppers come from? Show revenue by the customer's home country."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.franchiseID AS `Franchise ID`,\n",
+              "  franchise.name AS `Franchise Name`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  gross_sales_revenue DESC\n",
+              "LIMIT 10"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "22340251c7d15a848cc8be1c314f6f8c",
+        "question": [
+          "Which 10 stores had the highest sales? Show store id and name."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  CAST(source.dateTime AS DATE) AS `Transaction Date`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  active_customers DESC,\n",
+              "  CAST(source.dateTime AS DATE)\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "22927cbedd2d50e7b27d988ad9673eb7",
+        "question": [
+          "On which day did the most distinct customers shop, and how many?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Transaction Month`,\n",
+              "  MEASURE(`Monthly Revenue`) AS monthly_revenue,\n",
+              "  MEASURE(`Prior Month Revenue`) AS prior_month_revenue,\n",
+              "  MEASURE(`Revenue Growth (Month over Month)`) AS revenue_growth_mom\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY `Transaction Month`"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "244529394f49582e91b3a8b58f19e325",
+        "question": [
+          "How did revenue trend month over month, with last month's figure and the growth rate?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Transaction Date`,\n",
+              "  MEASURE(`Daily Revenue`) AS daily_revenue,\n",
+              "  MEASURE(`Prior Day Revenue`) AS prior_day_revenue,\n",
+              "  MEASURE(`Revenue Growth (Day over Day)`) AS revenue_growth_dod\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY `Transaction Date`"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "270c55380dde592abada2883ea86b7fa",
+        "question": [
+          "For each day, show sales, the previous day's sales and the daily percentage change."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    customer.gender AS gender,\n",
+              "    SUM(source.totalPrice) AS spend\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "    ON source.customerID = customer.customerID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.country AS store_country\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.gender,\n",
+              "  SUM(c.spend) AS customer_revenue\n",
+              "FROM c\n",
+              "JOIN s\n",
+              "  ON c.fid = s.fid\n",
+              "WHERE\n",
+              "  s.store_country = 'Japan'\n",
+              "GROUP BY\n",
+              "  c.gender\n",
+              "ORDER BY\n",
+              "  c.gender"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "272d1ac5a76d55cf812029a1fba38525",
+        "question": [
+          "How did customer spend split by gender at stores in Japan?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.country AS `Customer Country`,\n",
+              "  customer.gender AS `Customer Gender`,\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS purchase_frequency\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  customer.country,\n",
+              "  customer.gender"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "2d323edda14b5388b1ed4566b74b22aa",
+        "question": [
+          "Compare purchase frequency for male versus female customers in each country."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  supplier.name AS `Supplier Name`,\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "      NOT supplier.supplierID IS NULL)\n",
+              "  ) AS supplied_franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  NOT supplier.name IS NULL\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  supplied_franchise_count DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "32ba8fab2fe95ee79abeeadeaaa59858",
+        "question": [
+          "How many franchises does each vendor supply?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.franchiseID AS `Franchise ID`,\n",
+              "  source.name AS `Franchise Name`\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  source.franchiseID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "348835a1dc6058fabbc0c1e65df3bbc5",
+        "question": [
+          "List the franchises whose supplier id is missing from the supplier table."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.ingredient AS ingredient,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.ingredient,\n",
+              "  SUM(s.units) / SUM(s.transactions) AS units_per_transaction\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  NOT c.ingredient IS NULL\n",
+              "GROUP BY\n",
+              "  c.ingredient\n",
+              "ORDER BY\n",
+              "  c.ingredient"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "378750a8947554aa958a0dcc71d7e5d0",
+        "question": [
+          "What is the basket size at stores grouped by the ingredient their supplier provides?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.has_supplier,\n",
+              "  SUM(s.revenue) AS gross_sales_revenue\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "GROUP BY\n",
+              "  c.has_supplier\n",
+              "ORDER BY\n",
+              "  c.has_supplier"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "3804260eca7559458edf334dbd819aa6",
+        "question": [
+          "How much revenue came from stores that have a matching supplier record versus stores that do not?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_TRUNC('QUARTER', source.dateTime) AS `Transaction Quarter`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS revenue_per_customer\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_TRUNC('QUARTER', source.dateTime)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "3a8f364801215916bbc606166220ad42",
+        "question": [
+          "What was revenue per customer by quarter?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  SUM(source.quantity) AS units_sold\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "WHERE\n",
+              "  source.product = 'Golden Gate Ginger'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "3bf5d60a951d5862a1ab1a96655ae2af",
+        "question": [
+          "How many units of Golden Gate Ginger were sold?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)\n",
+              "  ) AS sales_per_store\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "3dc0f0553f0256d2b45e79552b6b01bb",
+        "question": [
+          "What is the average unit volume per store?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Day of Week`,\n",
+              "  MEASURE(`Transaction Count`) AS transaction_count\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY transaction_count DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "3e8a3d093c9b532e8094cc7063e6da25",
+        "question": [
+          "Which weekdays are busiest by number of orders?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS purchase_frequency\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "3f143b6f1c0152e2b75725834de83ff4",
+        "question": [
+          "On average, how many times did each customer purchase?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.product AS product,\n",
+              "  SUM(source.totalPrice) AS revenue,\n",
+              "  SUM(SUM(source.totalPrice)) OVER () AS revenue_all_products,\n",
+              "  SUM(source.quantity) AS units,\n",
+              "  SUM(SUM(source.quantity)) OVER () AS units_all_products\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "WHERE\n",
+              "  source.franchiseID IN (\n",
+              "    SELECT\n",
+              "      `Franchise ID`\n",
+              "    FROM (\n",
+              "      SELECT\n",
+              "        source.franchiseID AS `Franchise ID`,\n",
+              "        (\n",
+              "          COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n",
+              "            supplier.approved = 'Y')\n",
+              "        ) AS approved\n",
+              "      FROM samples.bakehouse.sales_franchises AS source\n",
+              "      LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "        ON source.supplierID = supplier.supplierID\n",
+              "      GROUP BY ALL\n",
+              "    )\n",
+              "    WHERE\n",
+              "      approved > 0\n",
+              "  )\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  product"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "417d742ee57953b786135afd684073d7",
+        "question": [
+          "For each product, show revenue and units next to the all-product totals, for stores whose supplier is approved."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  CAST(source.dateTime AS DATE) AS `Transaction Date`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  CAST(source.dateTime AS DATE)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "42012bf5aec55e07bf1ca8a920ca1245",
+        "question": [
+          "Show the daily trend of purchasing customers."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "  ORDER BY\n",
+              "    revenue DESC,\n",
+              "    fid\n",
+              "  LIMIT 3\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.name AS supplier,\n",
+              "    supplier.ingredient AS ingredient,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.fid,\n",
+              "  s.revenue,\n",
+              "  c.supplier,\n",
+              "  c.ingredient\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "ORDER BY\n",
+              "  s.revenue DESC,\n",
+              "  s.fid"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "4228035b08895f33ad8eda38b43932ae",
+        "question": [
+          "Who supplies the three top-selling stores, and which ingredient do they provide?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.ingredient AS ingredient,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.ingredient,\n",
+              "  SUM(s.transactions) AS transaction_count\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  NOT c.ingredient IS NULL\n",
+              "GROUP BY\n",
+              "  c.ingredient\n",
+              "ORDER BY\n",
+              "  transaction_count DESC,\n",
+              "  c.ingredient"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "431f7ea1c5b15594aaf1c43c1c84985d",
+        "question": [
+          "How many sales transactions happened at stores supplied with each ingredient?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  WHERE\n",
+              "    YEAR(source.dateTime) = 2024\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.size AS store_size,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.store_size,\n",
+              "  SUM(s.revenue) AS gross_sales_revenue,\n",
+              "  COUNT(DISTINCT c.fid) AS franchise_count\n",
+              "FROM c\n",
+              "LEFT JOIN s\n",
+              "  ON s.fid = c.fid\n",
+              "GROUP BY\n",
+              "  c.store_size\n",
+              "ORDER BY\n",
+              "  c.store_size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "466ef82b30355505bc5661b38294a36c",
+        "question": [
+          "In 2024, how much did each store size category sell, and how many franchises are in each size?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "    ) AS purchase_frequency\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.name AS store\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.fid,\n",
+              "  s.store,\n",
+              "  c.purchase_frequency\n",
+              "FROM c\n",
+              "JOIN s\n",
+              "  ON c.fid = s.fid\n",
+              "ORDER BY\n",
+              "  c.purchase_frequency DESC,\n",
+              "  c.fid\n",
+              "LIMIT 5"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "469c2dfb3d8f512eb5c18c4a95d6ad8f",
+        "question": [
+          "Which five stores get the most repeat visits per customer, and what are they called?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS revenue_per_customer\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "46ff67eaa4db5c3d954933a2f1b745ab",
+        "question": [
+          "What is the average spend per customer?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n",
+              "  ) AS average_transaction_value\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "4a51a9cd8ea2529885582e38a5894fcb",
+        "question": [
+          "What's our average check size?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  CONCAT(\n",
+              "    CAST(YEAR(source.dateTime) AS STRING),\n",
+              "    '-Q',\n",
+              "    CAST(QUARTER(source.dateTime) AS STRING)\n",
+              "  ) AS `Transaction Quarter Label`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  CONCAT(\n",
+              "    CAST(YEAR(source.dateTime) AS STRING),\n",
+              "    '-Q',\n",
+              "    CAST(QUARTER(source.dateTime) AS STRING)\n",
+              "  )"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "4c57c22a01565409bb087e4d4d131eca",
+        "question": [
+          "Show revenue by quarter labelled like 2024-Q2."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  franchise.country AS `Franchise Country`,\n",
+              "  franchise.size AS `Franchise Size`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  franchise.country,\n",
+              "  franchise.size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "4d506484e20c53f38b4643f08d6a8e73",
+        "question": [
+          "How do active customers break down by franchise country and store size?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH f AS (\n",
+              "  SELECT\n",
+              "    source.country AS country,\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n",
+              "        supplier.approved = 'Y')\n",
+              "    ) AS approved_suppliers\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    franchise.country AS country,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.country,\n",
+              "  f.approved_suppliers,\n",
+              "  s.revenue\n",
+              "FROM f\n",
+              "JOIN s\n",
+              "  ON f.country = s.country\n",
+              "ORDER BY\n",
+              "  f.country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "4e7af3817b2a5e5f8dd0ebba4da8c430",
+        "question": [
+          "By store country, how many approved suppliers are there and what did those stores sell?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Franchise City`,\n",
+              "  MEASURE(`Franchise Count`) AS franchise_count\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_supplier_coverage\n",
+              "GROUP BY ALL\n",
+              "ORDER BY franchise_count DESC, `Franchise City`\n",
+              "LIMIT 10"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "4f4b75984892522cb548334a2b027f0e",
+        "question": [
+          "Which cities have the most franchise locations? Show the top ten."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.product AS `Product`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / SUM(source.quantity)\n",
+              "  ) AS average_unit_price\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  source.product"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "52a92cea6cf756b1b5bd04e54ebed7be",
+        "question": [
+          "Does the average selling price ever vary by product?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  franchise.name AS `Franchise Name`,\n",
+              "  source.franchiseID AS `Franchise ID`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "WHERE\n",
+              "  franchise.name IN (\n",
+              "    SELECT\n",
+              "      `Franchise Name`\n",
+              "    FROM (\n",
+              "      SELECT\n",
+              "        franchise.name AS `Franchise Name`,\n",
+              "        COUNT(DISTINCT source.franchiseID) AS n\n",
+              "      FROM samples.bakehouse.sales_transactions AS source\n",
+              "      LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "        ON source.franchiseID = franchise.franchiseID\n",
+              "      GROUP BY ALL\n",
+              "    )\n",
+              "    WHERE\n",
+              "      n > 1\n",
+              "  )\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  franchise.name,\n",
+              "  source.franchiseID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "530184b6c47e5bdea507adebf1572dea",
+        "question": [
+          "Some store names are used by more than one franchise. List those names with sales for each franchise ID."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT supplier.supplierID) AS supplier_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "554e93d7fd9359128e1551ec32055623",
+        "question": [
+          "How many distinct ingredient suppliers do we work with?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS `Has Supplier Record`,\n",
+              "  COUNT(DISTINCT source.franchiseID) AS franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "558a434ccef15042a8ab9d83ff8ad199",
+        "question": [
+          "How many franchises have no supplier record versus one?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  f.franchise_count,\n",
+              "  s.store_count\n",
+              "FROM (\n",
+              "  SELECT\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchise_count\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              ") AS f\n",
+              "CROSS JOIN (\n",
+              "  SELECT\n",
+              "    COUNT(DISTINCT source.franchiseID) AS store_count\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              ") AS s"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "56949f547e54530ca8d87ccaa921a329",
+        "question": [
+          "How many stores are in the franchise network, and how many of them recorded at least one sale?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.transactionID) AS customer_transaction_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "57764ebf81c257088b6fcc6a5ddef13b",
+        "question": [
+          "How many transactions did customers make in total?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('MONTH', source.dateTime) AS mon,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('MONTH', source.dateTime) AS mon,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.mon,\n",
+              "  s.revenue,\n",
+              "  c.active_customers\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.mon = c.mon\n",
+              "ORDER BY\n",
+              "  s.mon"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "57f98fcc3bf65e649cdc8022c48f21fa",
+        "question": [
+          "Month by month, how did revenue compare with the number of buying customers?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  TRY_DIVIDE(\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ),\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID)\n",
+              "    )\n",
+              "  ) AS supplier_coverage\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "59acf21e027351789899cc4b7efbc51c",
+        "question": [
+          "On average how many franchises does each supplier serve?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.transactionID AS `Transaction ID`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  gross_sales_revenue DESC,\n",
+              "  source.transactionID\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "5cd225742daf5f28a7ec8e44b843027d",
+        "question": [
+          "What is the value of the receipt with the largest total? Give its receipt number."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Transaction Date`,\n",
+              "  MEASURE(`Revenue Growth (Day over Day)`) AS revenue_growth_dod\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY revenue_growth_dod DESC NULLS LAST\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "5d70efbd52365d7889e8237b182acd23",
+        "question": [
+          "Which day saw the biggest jump in sales versus the day before?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  franchise.size AS `Franchise Size`,\n",
+              "  (\n",
+              "    SUM(source.quantity) / COUNT(DISTINCT source.transactionID)\n",
+              "  ) AS units_per_transaction\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  franchise.size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "5efc4f0595d454c1b66fe2dac71417d8",
+        "question": [
+          "Does basket size differ by store size category?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  CAST(source.dateTime AS DATE) AS `Transaction Date`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  CAST(source.dateTime AS DATE)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "63821eab6f585435a95a5af594fa308b",
+        "question": [
+          "Show daily revenue over time."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.product AS product,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.ingredient AS ingredient,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.ingredient,\n",
+              "  s.product,\n",
+              "  SUM(s.revenue) AS gross_sales_revenue\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  NOT c.ingredient IS NULL\n",
+              "GROUP BY\n",
+              "  c.ingredient,\n",
+              "  s.product\n",
+              "ORDER BY\n",
+              "  c.ingredient,\n",
+              "  s.product"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "63b79665a4ec5eb99aea7252031d99ee",
+        "question": [
+          "Break down revenue by product and by the ingredient the store's supplier provides."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  franchise.country AS `Franchise Country`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)\n",
+              "  ) AS sales_per_store,\n",
+              "  COUNT(DISTINCT source.franchiseID) AS store_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  sales_per_store DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "695a0db0d6815f57aa9f27a7d6ae20b1",
+        "question": [
+          "How do sales per store compare by store country?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.product AS `Product`,\n",
+              "  (\n",
+              "    SUM(source.quantity) / SUM(SUM(source.quantity)) OVER ()\n",
+              "  ) AS product_sales_mix_units,\n",
+              "  SUM(source.quantity) AS units_sold,\n",
+              "  SUM(SUM(source.quantity)) OVER () AS units_sold_all_products\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  product_sales_mix_units DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "6dd7518d518354909495c32768ae2982",
+        "question": [
+          "What share of units sold is each product?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.country AS `Customer Country`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  customer.country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "6e5d7e46254b5a7f8418e6abd9cc8f85",
+        "question": [
+          "How many unique buyers did we have by customer market?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Transaction Hour`,\n",
+              "  MEASURE(`Transaction Count`) AS transaction_count\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "WHERE `Day of Week` = 'Saturday'\n",
+              "GROUP BY ALL\n",
+              "ORDER BY transaction_count DESC\n",
+              "LIMIT 3"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "6e84efc6514b5aec95daa737cf793c16",
+        "question": [
+          "What are the three busiest hours on Saturdays by number of transactions?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS purchase_frequency\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "WHERE\n",
+              "  customer.country = 'Australia' AND customer.gender = 'female'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "7013380547085c7baea4fba1e0f6b5e5",
+        "question": [
+          "What was the purchase frequency of female customers in Australia?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    DATE_FORMAT(source.dateTime, 'yyyy-MM') AS mon,\n",
+              "    (\n",
+              "      SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n",
+              "    ) AS average_transaction_value\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    DATE_FORMAT(source.dateTime, 'yyyy-MM') AS mon,\n",
+              "    (\n",
+              "      SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n",
+              "    ) AS revenue_per_customer\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.mon,\n",
+              "  c.revenue_per_customer,\n",
+              "  s.average_transaction_value\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.mon = c.mon\n",
+              "ORDER BY\n",
+              "  s.mon"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "725da647edfa5a19ab16232a5ddcd62c",
+        "question": [
+          "Using the yyyy-MM month, what were spend per customer and the average ticket?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    customer.country AS customer_country,\n",
+              "    SUM(source.totalPrice) AS spend\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "    ON source.customerID = customer.customerID\n",
+              "  GROUP BY ALL\n",
+              "), f AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.continent AS continent,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.continent AS supplier_continent,\n",
+              "  c.customer_country,\n",
+              "  SUM(c.spend) AS customer_revenue\n",
+              "FROM c\n",
+              "JOIN f\n",
+              "  ON c.fid = f.fid\n",
+              "GROUP BY\n",
+              "  f.continent,\n",
+              "  c.customer_country\n",
+              "ORDER BY\n",
+              "  supplier_continent,\n",
+              "  c.customer_country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "726cbeb5bd7e5361a7dd70c7403aa046",
+        "question": [
+          "How much did customers from each country spend at stores grouped by where the store's supplier is based?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / SUM(source.quantity)\n",
+              "  ) AS average_unit_price\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "7802c82c3d8559a6995e7ba1f0c5586c",
+        "question": [
+          "What's our ASP per item sold?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.paymentMethod AS pm,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.continent AS continent,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), g AS (\n",
+              "  SELECT\n",
+              "    c.continent,\n",
+              "    s.pm,\n",
+              "    SUM(s.revenue) AS revenue\n",
+              "  FROM s\n",
+              "  JOIN c\n",
+              "    ON s.fid = c.fid\n",
+              "  GROUP BY\n",
+              "    c.continent,\n",
+              "    s.pm\n",
+              ")\n",
+              "SELECT\n",
+              "  continent AS supplier_continent,\n",
+              "  pm AS payment_method,\n",
+              "  revenue / SUM(revenue) OVER (PARTITION BY continent) AS payment_method_mix_value\n",
+              "FROM g\n",
+              "ORDER BY\n",
+              "  supplier_continent,\n",
+              "  payment_method"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "794f7975806a5995928b500a7b8fd972",
+        "question": [
+          "What share of sales value was paid with each card type, grouped by the store's supplier continent?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_TRUNC('QUARTER', source.dateTime) AS `Transaction Quarter`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n",
+              "  ) AS average_transaction_value\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_TRUNC('QUARTER', source.dateTime)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "7bb0f56e85975d7f91b0f9d630a5aa15",
+        "question": [
+          "What was the average ticket per quarter?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.wk,\n",
+              "  s.units,\n",
+              "  c.active_customers\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.wk = c.wk\n",
+              "ORDER BY\n",
+              "  s.wk"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "7be5faff84635cb9affe5b6658e1e3e6",
+        "question": [
+          "Week by week, how many items did we sell and how many different customers bought?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    SUM(source.quantity) / COUNT(DISTINCT source.transactionID)\n",
+              "  ) AS units_per_transaction\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8108f1d1c3f25675aeabf5008b1830cb",
+        "question": [
+          "What is our UPT across all stores?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    customer.country AS country,\n",
+              "    customer.state AS state,\n",
+              "    SUM(source.totalPrice) AS spend\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "    ON source.customerID = customer.customerID\n",
+              "  GROUP BY ALL\n",
+              "), f AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.country,\n",
+              "  c.state,\n",
+              "  SUM(c.spend) AS customer_revenue\n",
+              "FROM c\n",
+              "JOIN f\n",
+              "  ON c.fid = f.fid\n",
+              "WHERE\n",
+              "  f.has_supplier = 'No'\n",
+              "GROUP BY\n",
+              "  c.country,\n",
+              "  c.state\n",
+              "ORDER BY\n",
+              "  customer_revenue DESC,\n",
+              "  c.country,\n",
+              "  c.state"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "81ae15687bf657c8b8ec95cd56243125",
+        "question": [
+          "At stores without a supplier on file, how much did customers from each state spend?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  YEAR(source.dateTime) AS `Transaction Year`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  YEAR(source.dateTime)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "826b477473a85040821bba733bec7e0b",
+        "question": [
+          "What was total revenue for each calendar year?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.product AS `Product`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()\n",
+              "  ) AS product_sales_mix_revenue,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue,\n",
+              "  SUM(SUM(source.totalPrice)) OVER () AS gross_sales_revenue_all_products\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  product_sales_mix_revenue DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "84bfd1be5bdc59dc8141de194a3e93b6",
+        "question": [
+          "What percentage of revenue comes from each product?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CAST(source.dateTime AS DATE) AS day,\n",
+              "    COUNT(DISTINCT source.transactionID) AS tx\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.day,\n",
+              "  SUM(s.tx) AS transaction_count\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  c.has_supplier = 'No'\n",
+              "GROUP BY\n",
+              "  s.day\n",
+              "ORDER BY\n",
+              "  s.day"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "850d9f64e93c58799ebe66e4ec7b90fa",
+        "question": [
+          "What were daily transactions at stores with no supplier on file?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  MEASURE(`Revenue`) AS revenue\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "WHERE `Supplier Approved` = 'Y'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "85ac49617b0b51718d960e4a3ca7681f",
+        "question": [
+          "How much revenue came from stores whose supplier is approved?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "877a351e80f55512908ebea3f6fecd8b",
+        "question": [
+          "What is our total revenue across the whole franchise network?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.gender AS `Customer Gender`,\n",
+              "  SUM(source.totalPrice) AS customer_revenue,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS revenue_per_customer\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  customer.gender"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8a00e63441ba5734896731391a8feea3",
+        "question": [
+          "Show customer revenue and revenue per customer by gender."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  CONCAT(\n",
+              "    CAST(YEAR(source.dateTime) AS STRING),\n",
+              "    '-Q',\n",
+              "    CAST(QUARTER(source.dateTime) AS STRING)\n",
+              "  ) AS qtr,\n",
+              "  SUM(source.totalPrice) AS revenue,\n",
+              "  COUNT(DISTINCT source.customerID) AS unique_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  qtr"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8afac8d3bbc154ccaa00625245f97df3",
+        "question": [
+          "By quarter, what were total sales revenue and unique customer count?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.city AS city,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.city,\n",
+              "  SUM(s.revenue) AS gross_sales_revenue\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  c.has_supplier = 'Yes'\n",
+              "GROUP BY\n",
+              "  s.city\n",
+              "ORDER BY\n",
+              "  gross_sales_revenue DESC,\n",
+              "  s.city\n",
+              "LIMIT 10"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8b4dd7d7274d5cbabc0e968d8a956cd8",
+        "question": [
+          "Which ten cities have the most sales among stores that have a supplier on file?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_TRUNC('MONTH', source.dateTime) AS `Transaction Month`,\n",
+              "  SUM(source.quantity) AS units_sold\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_TRUNC('MONTH', source.dateTime)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8c9b733c727c57a0a9a5bd41d00c11f4",
+        "question": [
+          "What were monthly units sold, by month start date?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH f AS (\n",
+              "  SELECT\n",
+              "    source.country AS country,\n",
+              "    COUNT(DISTINCT supplier.supplierID) AS suppliers\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    franchise.country AS country,\n",
+              "    (\n",
+              "      SUM(source.totalPrice) / COUNT(DISTINCT source.franchiseID)\n",
+              "    ) AS sales_per_store\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.country,\n",
+              "  s.sales_per_store,\n",
+              "  f.suppliers\n",
+              "FROM f\n",
+              "JOIN s\n",
+              "  ON f.country = s.country\n",
+              "ORDER BY\n",
+              "  f.country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8d398662ef3659e9bfa1cf826e515afe",
+        "question": [
+          "What is the average sales per store in each store country, and how many distinct suppliers serve that country?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.paymentMethod AS `Payment Method`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / SUM(SUM(source.totalPrice)) OVER ()\n",
+              "  ) AS payment_method_mix_value,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue,\n",
+              "  SUM(SUM(source.totalPrice)) OVER () AS gross_sales_revenue_all_payment_methods\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  source.paymentMethod"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8d87e76101295b918b51e7b89490e9c3",
+        "question": [
+          "What share of sales dollars was paid by each payment method?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n",
+              "      supplier.approved = 'Y')\n",
+              "  ) AS approved_supplier_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8eba475166f3517fa59a41d4e1c33de2",
+        "question": [
+          "How many approved vendors do we have?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.size AS `Franchise Size`,\n",
+              "  COUNT(DISTINCT source.franchiseID) AS franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  source.size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "8fbc70b07aab580b88915e410b00021a",
+        "question": [
+          "Break down the franchise count by store size."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.paymentMethod AS pm,\n",
+              "    COUNT(DISTINCT source.transactionID) AS tx\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), g AS (\n",
+              "  SELECT\n",
+              "    c.has_supplier,\n",
+              "    s.pm,\n",
+              "    SUM(s.tx) AS tx\n",
+              "  FROM s\n",
+              "  JOIN c\n",
+              "    ON s.fid = c.fid\n",
+              "  GROUP BY\n",
+              "    c.has_supplier,\n",
+              "    s.pm\n",
+              ")\n",
+              "SELECT\n",
+              "  has_supplier,\n",
+              "  pm AS payment_method,\n",
+              "  tx / SUM(tx) OVER (PARTITION BY has_supplier) AS payment_method_mix\n",
+              "FROM g\n",
+              "ORDER BY\n",
+              "  has_supplier,\n",
+              "  pm"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "9081ce4fbaea52c3b2084ebedc376564",
+        "question": [
+          "What share of transactions used each card type at stores with and without a supplier record?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.name AS store,\n",
+              "    franchise.city AS city\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.fid,\n",
+              "  s.store,\n",
+              "  s.city,\n",
+              "  c.active_customers\n",
+              "FROM c\n",
+              "JOIN s\n",
+              "  ON c.fid = s.fid\n",
+              "ORDER BY\n",
+              "  c.active_customers DESC,\n",
+              "  c.fid\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "90a6db470af658d1a8af38242d80647d",
+        "question": [
+          "Which store had the most unique buyers, and in which city is it?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), f AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.size AS store_size,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.store_size,\n",
+              "  MAX(c.active_customers) AS max_active_customers\n",
+              "FROM c\n",
+              "JOIN f\n",
+              "  ON c.fid = f.fid\n",
+              "GROUP BY\n",
+              "  f.store_size\n",
+              "ORDER BY\n",
+              "  f.store_size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "941e4bc768065ca694c894c9b33d5c1a",
+        "question": [
+          "For each franchise size, how many unique customers shopped at the store with the most buyers?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('QUARTER', source.dateTime) AS qtr,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('QUARTER', source.dateTime) AS qtr,\n",
+              "    COUNT(DISTINCT source.transactionID) AS customer_transactions\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.qtr,\n",
+              "  s.units,\n",
+              "  c.customer_transactions\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.qtr = c.qtr\n",
+              "ORDER BY\n",
+              "  s.qtr"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "997c55e778c15a158fa3571def25bd9b",
+        "question": [
+          "Show units sold and customer transactions for each quarter start date."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "      NOT supplier.supplierID IS NULL)\n",
+              "  ) AS supplied_franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  supplier.continent = 'Europe'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "9ce53278c50a51bc88ff06e53ff3cd4a",
+        "question": [
+          "How many franchises are supplied from Europe?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH f AS (\n",
+              "  SELECT\n",
+              "    supplier.continent AS continent,\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ) AS supplied\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  WHERE\n",
+              "    NOT supplier.continent IS NULL\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.continent AS continent,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), x AS (\n",
+              "  SELECT\n",
+              "    c.continent,\n",
+              "    SUM(s.revenue) / COUNT(DISTINCT s.fid) AS sales_per_store\n",
+              "  FROM s\n",
+              "  JOIN c\n",
+              "    ON s.fid = c.fid\n",
+              "  WHERE\n",
+              "    NOT c.continent IS NULL\n",
+              "  GROUP BY\n",
+              "    c.continent\n",
+              ")\n",
+              "SELECT\n",
+              "  f.continent,\n",
+              "  f.supplied,\n",
+              "  x.sales_per_store\n",
+              "FROM f\n",
+              "JOIN x\n",
+              "  ON f.continent = x.continent\n",
+              "ORDER BY\n",
+              "  f.continent"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "9d19eb5482b95489a993ea63bd25d2e4",
+        "question": [
+          "For each supplier continent, how many franchises have a supplier on record and what is their average sales per store?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.wk,\n",
+              "  SUM(s.revenue) AS gross_sales_revenue\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  c.has_supplier = 'Yes'\n",
+              "GROUP BY\n",
+              "  s.wk\n",
+              "ORDER BY\n",
+              "  s.wk"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "9de6b2f4690956bf8fe1670ae01a69de",
+        "question": [
+          "Show weekly revenue for stores that have a supplier record."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), a AS (\n",
+              "  SELECT\n",
+              "    fid\n",
+              "  FROM s\n",
+              "  WHERE\n",
+              "    revenue > (\n",
+              "      SELECT\n",
+              "        AVG(revenue)\n",
+              "      FROM s\n",
+              "    )\n",
+              ")\n",
+              "SELECT\n",
+              "  (\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ) / COUNT(DISTINCT source.franchiseID)\n",
+              "  ) AS supplier_record_match_rate\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  source.franchiseID IN (\n",
+              "    SELECT\n",
+              "      fid\n",
+              "    FROM a\n",
+              "  )"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "9fa60f1eb9e45c46b9dac2ebbc2210df",
+        "question": [
+          "Among stores selling more than the average store, what fraction (between 0 and 1) have a supplier on file?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Supplier Name`,\n",
+              "  MEASURE(`Revenue`) AS revenue\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "WHERE `Supplier Name` IS NOT NULL\n",
+              "GROUP BY ALL\n",
+              "ORDER BY revenue DESC\n",
+              "LIMIT 5"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "a029a682de055068a77389431b0fd5d1",
+        "question": [
+          "Which five ingredient vendors are behind the stores with the highest sales?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH f AS (\n",
+              "  SELECT\n",
+              "    source.country AS country,\n",
+              "    TRY_DIVIDE(\n",
+              "      (\n",
+              "        COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "          NOT supplier.supplierID IS NULL)\n",
+              "      ),\n",
+              "      (\n",
+              "        COUNT(DISTINCT supplier.supplierID)\n",
+              "      )\n",
+              "    ) AS franchises_per_supplier\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    franchise.country AS country,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.country,\n",
+              "  f.franchises_per_supplier,\n",
+              "  s.revenue\n",
+              "FROM f\n",
+              "JOIN s\n",
+              "  ON f.country = s.country\n",
+              "ORDER BY\n",
+              "  f.country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "a0ffbbc465cd57ea874eab2e1c576780",
+        "question": [
+          "By store country, how many franchises does each supplier serve on average, and what was the revenue?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "WHERE\n",
+              "  CONCAT(\n",
+              "    CAST(YEAR(source.dateTime) AS STRING),\n",
+              "    '-Q',\n",
+              "    CAST(QUARTER(source.dateTime) AS STRING)\n",
+              "  ) = '2024-Q2'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "a123fb40899a591fb3fb59356e20be10",
+        "question": [
+          "How many customers bought in 2024-Q2?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    franchise.country AS country,\n",
+              "    source.paymentMethod AS pm,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    SUM(SUM(source.totalPrice)) OVER (PARTITION BY (\n",
+              "      franchise.country\n",
+              "    )) AS revenue_all_payment_methods,\n",
+              "    SUM(COUNT(DISTINCT source.transactionID)) OVER (PARTITION BY (\n",
+              "      franchise.country\n",
+              "    )) AS transactions_all_payment_methods\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              "), f AS (\n",
+              "  SELECT\n",
+              "    source.country AS country,\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ) AS supplied\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.country,\n",
+              "  s.pm AS payment_method,\n",
+              "  s.revenue,\n",
+              "  s.revenue_all_payment_methods,\n",
+              "  s.transactions_all_payment_methods,\n",
+              "  f.supplied\n",
+              "FROM s\n",
+              "JOIN f\n",
+              "  ON s.country = f.country\n",
+              "ORDER BY\n",
+              "  s.country,\n",
+              "  s.pm"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "a73713302dc55285a66647ef482b009e",
+        "question": [
+          "For each store country, what were card sales by card type alongside the country's total across all card types, and how many franchises have a supplier on file there?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS spend\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "    ON source.customerID = customer.customerID\n",
+              "  WHERE\n",
+              "    customer.gender = 'female'\n",
+              "  GROUP BY ALL\n",
+              "), f AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.name AS supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.supplier,\n",
+              "  SUM(c.spend) AS female_customer_revenue\n",
+              "FROM c\n",
+              "JOIN f\n",
+              "  ON c.fid = f.fid\n",
+              "WHERE\n",
+              "  NOT f.supplier IS NULL\n",
+              "GROUP BY\n",
+              "  f.supplier\n",
+              "ORDER BY\n",
+              "  female_customer_revenue DESC,\n",
+              "  f.supplier\n",
+              "LIMIT 3"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "a7f1694a675d521cae783474f3ad34fe",
+        "question": [
+          "Which suppliers serve stores where female customers spent the most? Show the top three suppliers."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.country AS `Customer Country`,\n",
+              "  customer.state AS `Customer State`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  active_customers DESC,\n",
+              "  customer.country,\n",
+              "  customer.state\n",
+              "LIMIT 9"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "a9bb8ab943385577bad5e2a7a1e0a018",
+        "question": [
+          "Which 9 customer states have the most active customers?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "WHERE\n",
+              "  franchise.country = 'US'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "ab3a6a8dbe055aa9848c7cee7ea3a7d7",
+        "question": [
+          "What were sales in US stores?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_FORMAT(source.dateTime, 'yyyy-MM') AS `Transaction Month Label`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_FORMAT(source.dateTime, 'yyyy-MM')"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "ab56d500140a51f099bd24dd2bcd4092",
+        "question": [
+          "Give me revenue by month in yyyy-MM format."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers,\n",
+              "  SUM(source.totalPrice) AS customer_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "WHERE\n",
+              "  customer.country = 'Japan'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "acf4a0782fe8501bb1aa210c5562b16d",
+        "question": [
+          "How many Japanese customers made a purchase, and how much did they spend?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.country AS `Customer Country`,\n",
+              "  customer.state AS `Customer State`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS revenue_per_customer,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "GROUP BY ALL\n",
+              "HAVING\n",
+              "  COUNT(DISTINCT source.customerID) >= 5\n",
+              "ORDER BY\n",
+              "  revenue_per_customer ASC\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "ada100386c475374bb1ecdc0fc0fc6be",
+        "question": [
+          "Which customer state has the lowest revenue per customer, among states with at least 5 active customers?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    source.product AS product,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), g AS (\n",
+              "  SELECT\n",
+              "    c.has_supplier,\n",
+              "    s.product,\n",
+              "    SUM(s.revenue) AS revenue\n",
+              "  FROM s\n",
+              "  JOIN c\n",
+              "    ON s.fid = c.fid\n",
+              "  GROUP BY\n",
+              "    c.has_supplier,\n",
+              "    s.product\n",
+              ")\n",
+              "SELECT\n",
+              "  has_supplier,\n",
+              "  product,\n",
+              "  revenue / SUM(revenue) OVER (PARTITION BY has_supplier) AS product_sales_mix\n",
+              "FROM g\n",
+              "ORDER BY\n",
+              "  has_supplier,\n",
+              "  product"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "af8e94b6125b5655acb22d1712de4d64",
+        "question": [
+          "What is the product mix by revenue at stores with and without a supplier record?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  s.average_transaction_value,\n",
+              "  c.purchase_frequency\n",
+              "FROM (\n",
+              "  SELECT\n",
+              "    (\n",
+              "      SUM(source.totalPrice) / COUNT(DISTINCT source.transactionID)\n",
+              "    ) AS average_transaction_value\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              ") AS s\n",
+              "CROSS JOIN (\n",
+              "  SELECT\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "    ) AS purchase_frequency\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              ") AS c"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b11d743f233e57a18e482f8764924f0c",
+        "question": [
+          "What are the average check and the average number of visits per customer across the whole chain?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  supplier.continent AS `Supplier Continent`,\n",
+              "  supplier.size AS `Supplier Size`,\n",
+              "  SUM(source.totalPrice) AS revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON franchise.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'Yes'\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  supplier.continent,\n",
+              "  supplier.size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b12c77fdee045f119ec818cd9e528e96",
+        "question": [
+          "Break down revenue by supplier continent and size for stores that have a supplier on file."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  franchise.country AS `Franchise Country`,\n",
+              "  source.paymentMethod AS `Payment Method`,\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / SUM(COUNT(DISTINCT source.transactionID)) OVER (PARTITION BY (\n",
+              "      franchise.country\n",
+              "    ))\n",
+              "  ) AS payment_method_mix_transactions\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  franchise.country,\n",
+              "  source.paymentMethod"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b373344ed75151c1916bc358626e1294",
+        "question": [
+          "What was the payment mix by transactions in each country?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "      NOT supplier.supplierID IS NULL)\n",
+              "  ) AS supplied_franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b38e9671501d551e856aaec0da0ec768",
+        "question": [
+          "How many franchises have a matching supplier on file?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH f AS (\n",
+              "  SELECT\n",
+              "    source.country AS country,\n",
+              "    (\n",
+              "      (\n",
+              "        COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "          NOT supplier.supplierID IS NULL)\n",
+              "      ) / COUNT(DISTINCT source.franchiseID)\n",
+              "    ) AS match_rate\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    franchise.country AS country,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.country,\n",
+              "  s.revenue,\n",
+              "  f.match_rate\n",
+              "FROM f\n",
+              "JOIN s\n",
+              "  ON f.country = s.country\n",
+              "ORDER BY\n",
+              "  s.revenue DESC,\n",
+              "  f.country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b4b6de13affd5c6c987eb8984242bda8",
+        "question": [
+          "For each store country, compare revenue with the share of franchises that have a supplier on file."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.continent AS continent,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.continent,\n",
+              "  SUM(s.units) AS units_sold\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "GROUP BY\n",
+              "  c.continent\n",
+              "ORDER BY\n",
+              "  units_sold DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b8b9ca384d0750208b1f11d335ede7f6",
+        "question": [
+          "How many baked goods were sold by stores, grouped by the continent their supplier is on?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.product AS `Product`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  gross_sales_revenue DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b8f795d489d357cb80c7c2e57d818933",
+        "question": [
+          "Which baked goods bring in the most revenue? Rank them."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_TRUNC('WEEK', source.dateTime) AS `Transaction Week`,\n",
+              "  SUM(source.totalPrice) AS customer_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_TRUNC('WEEK', source.dateTime)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b91edf45595f5bee9ba2c8cd61959695",
+        "question": [
+          "How did customer spend change week over week?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.country AS `Customer Country`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  active_customers DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "b943ac2431435df5afe76914e46110a9",
+        "question": [
+          "Break down the number of buying customers by customer country."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.product AS `Product`,\n",
+              "  SUM(source.quantity) AS units_sold\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  units_sold DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "bbad5945401956e6bf346d2aa41f13fc",
+        "question": [
+          "How many items of each product did we sell?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.franchiseID) AS franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "bbb3f060ff2857b0ab1ef465835ae0fe",
+        "question": [
+          "How many franchises are in the network?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.paymentMethod AS `Payment Method`,\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / SUM(COUNT(DISTINCT source.transactionID)) OVER ()\n",
+              "  ) AS payment_method_mix_transactions,\n",
+              "  COUNT(DISTINCT source.transactionID) AS transaction_count,\n",
+              "  SUM(COUNT(DISTINCT source.transactionID)) OVER () AS transaction_count_all_payment_methods\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  source.paymentMethod"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "bf1a642266645f86a16f0ff2e75f0a6e",
+        "question": [
+          "What is the tender mix by number of transactions?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  supplier.size AS `Supplier Size`,\n",
+              "  TRY_DIVIDE(\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ),\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID)\n",
+              "    )\n",
+              "  ) AS supplier_coverage\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  NOT supplier.size IS NULL\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  supplier.size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c0437284def051f4a4adf36645e2b887",
+        "question": [
+          "What is supplier reach by supplier size category?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    DATE_TRUNC('WEEK', source.dateTime) AS wk,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.wk,\n",
+              "  s.units / c.active_customers AS units_per_active_customer\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.wk = c.wk\n",
+              "ORDER BY\n",
+              "  s.wk"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c0f5e90a64325601814b77f39ce7e597",
+        "question": [
+          "How many units did each buying customer take home per week on average?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS spend,\n",
+              "    COUNT(DISTINCT source.transactionID) AS tx\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "    ON source.customerID = customer.customerID\n",
+              "  WHERE\n",
+              "    customer.country = 'USA'\n",
+              "  GROUP BY ALL\n",
+              "), f AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.name AS supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  f.supplier,\n",
+              "  SUM(c.spend) / SUM(c.tx) AS revenue_per_transaction\n",
+              "FROM c\n",
+              "JOIN f\n",
+              "  ON c.fid = f.fid\n",
+              "WHERE\n",
+              "  NOT f.supplier IS NULL\n",
+              "GROUP BY\n",
+              "  f.supplier\n",
+              "ORDER BY\n",
+              "  revenue_per_transaction DESC,\n",
+              "  f.supplier\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c1508c2fea5c50dda7a63222af903cfb",
+        "question": [
+          "For customers from the USA, which supplier's stores have the highest spend per transaction?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_FORMAT(source.dateTime, 'yyyy-MM') AS `Transaction Month Label`,\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS purchase_frequency\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_FORMAT(source.dateTime, 'yyyy-MM')"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c203d733d11e53d990c3b9f0a501cfa4",
+        "question": [
+          "Give me purchase frequency by month, labelled as yyyy-MM."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.franchiseID) AS store_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c42e6ffe70795588a453396167030a2a",
+        "question": [
+          "How many stores had at least one sale?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  franchise.name AS `Franchise Name`,\n",
+              "  franchise.city AS `Franchise City`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "GROUP BY ALL\n",
+              "HAVING\n",
+              "  COUNT(DISTINCT source.customerID) > 72\n",
+              "ORDER BY\n",
+              "  active_customers DESC,\n",
+              "  franchise.name"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c485571660555505b30ce2ae8d0f9fd3",
+        "question": [
+          "Which franchise stores had more than 72 active customers? List the store name and city."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT source.transactionID) AS transaction_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c573876d827354a1bb78a15cb43e02aa",
+        "question": [
+          "How many POS transactions did we ring up in total?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COALESCE(COUNT(DISTINCT source.customerID), 0) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "WHERE\n",
+              "  CAST(source.dateTime AS DATE) = CAST('2024-05-31' AS DATE)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "c780d8512c095050961f87d678121f90",
+        "question": [
+          "How many customers bought on 31 May 2024? Return 0 if none."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Transaction Hour`,\n",
+              "  MEASURE(`Revenue`) AS revenue\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY `Transaction Hour`"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "cec094b4336b518bb59b3eab2ac9a40c",
+        "question": [
+          "How does revenue spread across the hours of the day?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    customer.country AS customer_country,\n",
+              "    SUM(source.totalPrice) AS spend\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "    ON source.customerID = customer.customerID\n",
+              "  GROUP BY ALL\n",
+              "), s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    franchise.country AS store_country\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "    ON source.franchiseID = franchise.franchiseID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.customer_country,\n",
+              "  s.store_country,\n",
+              "  SUM(c.spend) AS customer_revenue\n",
+              "FROM c\n",
+              "JOIN s\n",
+              "  ON c.fid = s.fid\n",
+              "GROUP BY\n",
+              "  c.customer_country,\n",
+              "  s.store_country\n",
+              "ORDER BY\n",
+              "  c.customer_country,\n",
+              "  s.store_country"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "d0612692c9fc599ca63a78bc1b15a583",
+        "question": [
+          "How much did customers from each country spend at stores in each store country?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  sale_amount,\n",
+              "  COUNT(*) AS sales_at_amount\n",
+              "FROM (\n",
+              "  SELECT\n",
+              "    source.transactionID AS transaction_id,\n",
+              "    SUM(source.totalPrice) AS sale_amount\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  WHERE\n",
+              "    source.franchiseID IN (\n",
+              "      SELECT\n",
+              "        `Franchise ID`\n",
+              "      FROM (\n",
+              "        SELECT\n",
+              "          source.franchiseID AS `Franchise ID`,\n",
+              "          CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS `Has Supplier Record`,\n",
+              "          COUNT(DISTINCT source.franchiseID) AS n\n",
+              "        FROM samples.bakehouse.sales_franchises AS source\n",
+              "        LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "          ON source.supplierID = supplier.supplierID\n",
+              "        GROUP BY ALL\n",
+              "      )\n",
+              "      WHERE\n",
+              "        `Has Supplier Record` = 'No'\n",
+              "    )\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "GROUP BY\n",
+              "  sale_amount\n",
+              "ORDER BY\n",
+              "  sale_amount DESC\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "d276816683be555183bef3df94037faa",
+        "question": [
+          "What was the largest single sale amount at a store with no supplier on file, and how many sales were that amount?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  DATE_TRUNC('WEEK', source.dateTime) AS `Transaction Week`,\n",
+              "  COUNT(DISTINCT source.transactionID) AS transaction_count\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  DATE_TRUNC('WEEK', source.dateTime)"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "d585a6f4dc5054da9213c52773fc2f70",
+        "question": [
+          "How many transactions did we have each week?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  supplier.ingredient AS `Supplier Ingredient`,\n",
+              "  SUM(source.totalPrice) AS revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON franchise.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'Yes'\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  revenue DESC\n",
+              "LIMIT 1"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "d5eca17007275def8743b24c1dbc61fd",
+        "question": [
+          "Which supplier ingredient drove the most revenue from stores that have a supplier on file?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Franchise District`,\n",
+              "  MEASURE(`Revenue`) AS revenue\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY revenue DESC\n",
+              "LIMIT 5"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "dd4d9e0800ed590d90aa68037a168cec",
+        "question": [
+          "Which five neighborhoods our stores sit in bring in the most sales?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  COUNT(DISTINCT supplier.supplierID) AS supplier_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  source.franchiseID IN (\n",
+              "    SELECT\n",
+              "      fid\n",
+              "    FROM (\n",
+              "      SELECT\n",
+              "        source.franchiseID AS fid,\n",
+              "        SUM(source.totalPrice) AS revenue,\n",
+              "        COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "        SUM(source.quantity) AS units\n",
+              "      FROM samples.bakehouse.sales_transactions AS source\n",
+              "      GROUP BY ALL\n",
+              "      ORDER BY\n",
+              "        revenue DESC,\n",
+              "        fid\n",
+              "      LIMIT 10\n",
+              "    )\n",
+              "  )"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "dec084dbeed35c0f8f2546994addb14b",
+        "question": [
+          "How many different suppliers serve our ten best-selling stores?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  TRY_DIVIDE(\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ),\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID)\n",
+              "    )\n",
+              "  ) AS supplier_coverage,\n",
+              "  COUNT(DISTINCT source.franchiseID) AS franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END = 'No'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "df1e810d01cb5625a9cd25f07dc3b2f3",
+        "question": [
+          "What is franchises-per-supplier for franchises that have no supplier record, and how many such franchises are there?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.size AS supplier_size,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.supplier_size,\n",
+              "  SUM(s.revenue) / SUM(s.transactions) AS average_transaction_value\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "GROUP BY\n",
+              "  c.supplier_size\n",
+              "ORDER BY\n",
+              "  c.supplier_size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "e0c70855f9af5837a7c6c8e112c02af1",
+        "question": [
+          "What is the average ticket at stores grouped by the size of their supplier?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  TRY_DIVIDE(\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID) FILTER(WHERE\n",
+              "        supplier.approved = 'Y')\n",
+              "    ),\n",
+              "    (\n",
+              "      COUNT(DISTINCT supplier.supplierID)\n",
+              "    )\n",
+              "  ) AS approved_supplier_share\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  supplier.size = 'L'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "e0ccc4b6d8b752739e24c208f03e546a",
+        "question": [
+          "What's the approved supplier share for large suppliers?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    CAST(source.dateTime AS DATE) AS day,\n",
+              "    SUM(source.totalPrice) AS revenue\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    CAST(source.dateTime AS DATE) AS day,\n",
+              "    COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  s.day,\n",
+              "  s.revenue,\n",
+              "  c.active_customers\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.day = c.day\n",
+              "ORDER BY\n",
+              "  s.day"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "e11b5f896d745c23b41be47848630791",
+        "question": [
+          "Show daily sales next to the number of customers who bought that day."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  franchise.city AS `Franchise City`,\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_franchises AS franchise\n",
+              "  ON source.franchiseID = franchise.franchiseID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  gross_sales_revenue DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "e55f70e1c5845efd96d1defee8381ac4",
+        "question": [
+          "Which cities generate the most sales revenue?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    (\n",
+              "      COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "        NOT supplier.supplierID IS NULL)\n",
+              "    ) / COUNT(DISTINCT source.franchiseID)\n",
+              "  ) AS supplier_record_match_rate\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "e591090907675157ba7603872a33ee93",
+        "question": [
+          "What fraction of franchises reference a supplier that actually exists in our supplier list?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  SUM(source.totalPrice) AS gross_sales_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "WHERE\n",
+              "  source.paymentMethod = 'visa'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "e74ddf1b83d35e21a287c1a23a80d7b4",
+        "question": [
+          "How much revenue did we make from visa payments?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.country AS `Franchise Country`,\n",
+              "  COUNT(DISTINCT source.franchiseID) AS franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  franchise_count DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "ea4b657b39825811880002ecf204ff11",
+        "question": [
+          "How many franchises do we have per country?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.franchiseID AS `Franchise ID`,\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS purchase_frequency\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  purchase_frequency DESC,\n",
+              "  source.franchiseID\n",
+              "LIMIT 5"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "ecb1c13e59a958cca03ac739a2f15c2f",
+        "question": [
+          "What are the trips per buyer for each store id? Show the top 5."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Customer Continent`,\n",
+              "  MEASURE(`Units Sold`) AS units_sold\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY units_sold DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "ecb65f6cef7f5d2582a78c88fa29dd86",
+        "question": [
+          "How many items did customers from each continent buy?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.size AS supplier_size,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.supplier_size,\n",
+              "  SUM(s.revenue) / SUM(s.units) AS average_unit_price\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "GROUP BY\n",
+              "  c.supplier_size\n",
+              "ORDER BY\n",
+              "  c.supplier_size"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "ece5719e125d59c2845cb4e2eb01ec50",
+        "question": [
+          "What's the average selling price at stores by supplier size?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.country AS `Customer Country`,\n",
+              "  (\n",
+              "    SUM(source.totalPrice) / COUNT(DISTINCT source.customerID)\n",
+              "  ) AS revenue_per_customer\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  revenue_per_customer DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "f055367dde505048bdfaeac49d500d06",
+        "question": [
+          "What is our ARPC by customer country?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  supplier.ingredient AS `Supplier Ingredient`,\n",
+              "  COUNT(DISTINCT supplier.supplierID) AS supplier_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  NOT supplier.ingredient IS NULL\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  supplier_count DESC,\n",
+              "  supplier.ingredient"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "f10e5891a8e058bfba34cb3003a7267f",
+        "question": [
+          "Which ingredients are sourced, and from how many suppliers each?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  `Transaction Quarter`,\n",
+              "  MEASURE(`Quarterly Revenue`) AS quarterly_revenue,\n",
+              "  MEASURE(`Prior Quarter Revenue`) AS prior_quarter_revenue,\n",
+              "  MEASURE(`Revenue Growth (Quarter over Quarter)`) AS revenue_growth_qoq\n",
+              "FROM ${target_catalog}.${target_schema}.mv_bakehouse_retail_sales_sales\n",
+              "GROUP BY ALL\n",
+              "ORDER BY `Transaction Quarter`"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "f3570759aed95d4f8f3f80c1d54d4bfc",
+        "question": [
+          "What is our quarter-on-quarter sales growth, alongside this quarter's and last quarter's takings?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  (\n",
+              "    COUNT(DISTINCT source.franchiseID) FILTER(WHERE\n",
+              "      NOT supplier.supplierID IS NULL)\n",
+              "  ) AS supplied_franchise_count\n",
+              "FROM samples.bakehouse.sales_franchises AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "  ON source.supplierID = supplier.supplierID\n",
+              "WHERE\n",
+              "  source.country = 'US'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "f3a6389bde205659adfd8a5b7a7966d8",
+        "question": [
+          "How many US franchises have a supplier on file?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  source.franchiseID AS `Franchise ID`,\n",
+              "  COUNT(DISTINCT source.customerID) AS active_customers\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  active_customers DESC,\n",
+              "  source.franchiseID\n",
+              "LIMIT 10"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "f6ee9bff49ef535b92c6e0516cc123e5",
+        "question": [
+          "How many unique customers did each franchise store serve? List the top 10 stores."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "SELECT\n",
+              "  customer.state AS `Customer State`,\n",
+              "  COUNT(DISTINCT source.transactionID) AS customer_transaction_count,\n",
+              "  SUM(source.totalPrice) AS customer_revenue\n",
+              "FROM samples.bakehouse.sales_transactions AS source\n",
+              "LEFT JOIN samples.bakehouse.sales_customers AS customer\n",
+              "  ON source.customerID = customer.customerID\n",
+              "WHERE\n",
+              "  customer.country = 'USA'\n",
+              "GROUP BY ALL\n",
+              "ORDER BY\n",
+              "  customer_revenue DESC"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "f781ca99e587536188e0f02e20ebdb19",
+        "question": [
+          "Show customer orders and customer spend by state for USA customers."
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    supplier.name AS supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  c.supplier,\n",
+              "  SUM(s.revenue) AS gross_sales_revenue\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  NOT c.supplier IS NULL\n",
+              "GROUP BY\n",
+              "  c.supplier\n",
+              "ORDER BY\n",
+              "  gross_sales_revenue DESC,\n",
+              "  c.supplier\n",
+              "LIMIT 5"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "f97db54595575d82bceb38c3cd4d74b2",
+        "question": [
+          "Which five suppliers' stores brought in the most sales?"
+        ]
+      },
+      {
+        "answer": [
+          {
+            "content": [
+              "WITH s AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    SUM(source.totalPrice) AS revenue,\n",
+              "    COUNT(DISTINCT source.transactionID) AS transactions,\n",
+              "    SUM(source.quantity) AS units\n",
+              "  FROM samples.bakehouse.sales_transactions AS source\n",
+              "  GROUP BY ALL\n",
+              "), c AS (\n",
+              "  SELECT\n",
+              "    source.franchiseID AS fid,\n",
+              "    CASE WHEN supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END AS has_supplier,\n",
+              "    COUNT(DISTINCT source.franchiseID) AS franchises\n",
+              "  FROM samples.bakehouse.sales_franchises AS source\n",
+              "  LEFT JOIN samples.bakehouse.sales_suppliers AS supplier\n",
+              "    ON source.supplierID = supplier.supplierID\n",
+              "  GROUP BY ALL\n",
+              ")\n",
+              "SELECT\n",
+              "  SUM(s.revenue) / SUM(s.units) AS average_unit_price\n",
+              "FROM s\n",
+              "JOIN c\n",
+              "  ON s.fid = c.fid\n",
+              "WHERE\n",
+              "  c.has_supplier = 'No'"
+            ],
+            "format": "SQL"
+          }
+        ],
+        "id": "fbda742156435aefbfba246b54620aa4",
+        "question": [
+          "What is the average price per item at stores with no supplier on file?"
+        ]
+      }
+    ]
+  },
   "config": {
     "sample_questions": [
       {
