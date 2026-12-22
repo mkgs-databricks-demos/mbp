@@ -33,13 +33,14 @@ import os
 import re
 from datetime import datetime, timezone
 
+from protection import blackout_repairs
 from waves_manifest import runnable_waves
 
 SCHEMA_VERSION = 1
 LEDGER_FILE = "build_ledger.json"
 FRAMEWORK_COMPONENTS = ("planner", "runner", "integrator", "monitor", "gate", "setup", "docs")
 
-_WAVE_FILE = re.compile(r"^wave_(.+?)_(gate_result|gate|sync)\.json$")
+_WAVE_FILE = re.compile(r"^wave_(.+?)_(gate_result|gate|sync|blackouts)\.json$")
 _PROBLEMS_PER_WAVE = 5
 
 
@@ -184,12 +185,13 @@ def read_status_root(status_root: str, manifest: dict) -> dict:
         run_dir = os.path.join(status_root, run_id)
         if not os.path.isdir(run_dir):
             continue
-        rec = {"gate_results": {}, "gates": {}, "syncs": {}, "sessions": {}, "problems": []}
+        rec = {"gate_results": {}, "gates": {}, "syncs": {}, "sessions": {}, "blackouts": {}, "problems": []}
         for name in sorted(os.listdir(run_dir)):
             path = os.path.join(run_dir, name)
             m = _WAVE_FILE.match(name)
             if m and m.group(1) in waves:
-                bucket = {"gate_result": "gate_results", "gate": "gates", "sync": "syncs"}[m.group(2)]
+                bucket = {"gate_result": "gate_results", "gate": "gates", "sync": "syncs",
+                          "blackouts": "blackouts"}[m.group(2)]
             elif name.endswith(".json") and name[:-5] in session_ids:
                 bucket = "sessions"
             else:
@@ -299,7 +301,16 @@ def compute_ledger(manifest: dict, run_files: dict, runs: dict | None = None, *,
                         for h in info.get("repairs") or []],
         })
     budget = {"fresh_runs": max(len(members) - 1, 0), "repairs": sum(len(r["repairs"]) for r in runs_out)}
-    budget["total"] = budget["fresh_runs"] + budget["repairs"]
+    # P6 (Q4): a repair that follows a blackout (wave_<w>_blackouts.json events) is not counted.
+    excused = 0
+    for rid in members:
+        events = [e for entry in (run_files[rid].get("blackouts") or {}).values()
+                  for e in (entry["data"] if isinstance(entry["data"], list) else [])]
+        if events:
+            excused += blackout_repairs(events, [h.get("start_time") for h in (runs.get(rid) or {}).get("repairs") or []])
+    budget["total"] = budget["fresh_runs"] + budget["repairs"] - excused
+    if excused:
+        budget["blackout_repairs"] = excused
 
     # Sessions: latest status file per session (by mtime) across the build's runs.
     latest_session: dict = {}

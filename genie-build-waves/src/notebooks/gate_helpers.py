@@ -19,6 +19,8 @@ import glob
 import json
 import os
 
+from protection import is_blackout
+
 # --- Gate result files ------------------------------------------------------------
 
 
@@ -181,6 +183,10 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
             if rerun:
                 entry["rerun_sessions"] = rerun
                 entry["rerun_by"] = "repair" if session_jobs else "fresh_run"
+            # P6 blackout: nothing ran; repair from w<w>_sync after the window (not a session re-run).
+            if entry.get("sync_failed") and is_blackout(((sync_results or {}).get(wid) or {}).get("error")):
+                entry.pop("rerun_sessions", None)
+                entry.update(blackout=True, rerun_by="repair")
             failed.append(entry)
         waves.append(entry)
     checked = [e for e in waves if e["result"] in ("pass", "fail")]
@@ -219,7 +225,11 @@ def verdict_message(verdict: dict, per_wave: int = 5) -> str:
             lines.append(f"  ... and {len(probs) - per_wave} more (see wave_{e['wave']}_gate_result.json)")
     first = verdict["failed"][0]
     first_entry = next(e for e in verdict["waves"] if e["wave"] == first)
-    if first_entry.get("sync_failed"):
+    if first_entry.get("blackout"):
+        lines.append(f"Blackout window: start nothing until it is clear (see wave_{first}_sync.json). Then repair "
+                     f"from w{first}_sync with rerun_dependent_tasks; that repair does not count against "
+                     f"max_repairs; see docs/prompts/repair-failed-wave.md")
+    elif first_entry.get("sync_failed"):
         lines.append(f"Fix the cause (see wave_{first}_sync.json), then repair from w{first}_sync "
                      f"with rerun_dependent_tasks; see docs/prompts/repair-failed-wave.md")
     elif first_entry.get("rerun_sessions") and first_entry.get("rerun_by") == "repair":

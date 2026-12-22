@@ -296,6 +296,110 @@ def test_ledger_copies_protected_hits_only_when_present(tmp_path):
     assert "protected_hits" not in w2
 
 
+# --- Phase 6: blackout windows at run time --------------------------------------
+
+from datetime import datetime as _dt, timezone as _tz  # noqa: E402
+
+import pytest  # noqa: E402
+
+import gate_helpers as gh  # noqa: E402
+from protection import (active_blackout, add_blackout_event, blackout_message, blackout_repairs,  # noqa: E402
+                        blackouts_path, is_blackout)
+
+
+def _utc(s):
+    return _dt.fromisoformat(s).replace(tzinfo=_tz.utc)
+
+
+UTC_WIN = [{"start": "2026-12-22T10:00", "end": "2026-12-22T11:00", "tz": "UTC", "reason": "demo"}]
+
+
+def test_active_blackout_inside_margin_outside():
+    b = active_blackout(UTC_WIN, _utc("2026-12-22T10:30"), 30)
+    assert b["phase"] == "inside" and b["reason"] == "demo" and b["clear_local"] == "2026-12-22T11:00"
+    assert active_blackout(UTC_WIN, _utc("2026-12-22T09:40"), 30)["phase"] == "margin"
+    assert active_blackout(UTC_WIN, _utc("2026-12-22T09:20"), 30) is None
+    assert active_blackout(UTC_WIN, _utc("2026-12-22T11:00"), 30) is None  # end is exclusive
+    assert active_blackout(UTC_WIN, _utc("2026-12-22T09:59"), 0) is None
+
+
+def test_active_blackout_dst_spring_forward_and_fall_back():
+    spring = [{"start": "2026-03-08T01:30", "end": "2026-03-08T03:30", "tz": "America/New_York", "reason": "r"}]
+    # 01:30 EST = 06:30Z, 03:30 EDT = 07:30Z: one real hour, not two.
+    assert active_blackout(spring, _utc("2026-03-08T07:15"), 0)["end_utc"] == "2026-03-08T07:30:00+00:00"
+    assert active_blackout(spring, _utc("2026-03-08T07:45"), 0) is None
+    fall = [{"start": "2026-11-01T00:30", "end": "2026-11-01T01:30", "tz": "America/New_York", "reason": "r"}]
+    # 00:30 EDT = 04:30Z, 01:30 (first, EDT) = 05:30Z.
+    assert active_blackout(fall, _utc("2026-11-01T05:15"), 0)["phase"] == "inside"
+    assert active_blackout(fall, _utc("2026-11-01T05:45"), 0) is None
+
+
+def test_active_blackout_chains_windows_and_ignores_invalid():
+    wins = UTC_WIN + [{"start": "2026-12-22T11:20", "end": "2026-12-22T12:00", "tz": "UTC", "reason": "b"},
+                      {"start": "bad", "end": "2026-12-22T13:00", "tz": "UTC", "reason": "x"},
+                      {"start": "2026-12-22T10:00", "end": "2026-12-22T09:00", "tz": "UTC", "reason": "x"},
+                      "junk"]
+    b = active_blackout(wins, _utc("2026-12-22T10:30"), 30)
+    assert b["reason"] == "demo" and b["clear_utc"] == "2026-12-22T12:00:00+00:00"
+    assert active_blackout(wins, _utc("2026-12-22T10:30"), 10)["clear_local"] == "2026-12-22T11:00"
+    assert active_blackout(None, _utc("2026-12-22T10:30")) is None
+    with pytest.raises(ValueError):
+        active_blackout(UTC_WIN, _dt(2026, 12, 22, 10, 30))
+
+
+def test_blackout_message_and_event():
+    b = active_blackout(UTC_WIN, _utc("2026-12-22T10:30"), 30)
+    msg = blackout_message(b, "2")
+    assert is_blackout(msg) and msg == "BLACKOUT: demo until 2026-12-22T11:00 (UTC); repair from w2_sync after it"
+    assert "within the 30-minute margin" in blackout_message(active_blackout(UTC_WIN, _utc("2026-12-22T09:40"), 30), 1)
+    assert not is_blackout("branch sync failed") and not is_blackout(None)
+    ev = add_blackout_event("unreadable", b, "2", 77, _utc("2026-12-22T10:30"))
+    assert ev == [{"wave": "2", "run_id": "77", "checked_at": "2026-12-22T10:30:00Z",
+                   "checked_at_ms": 1797935400000, "reason": "demo", "phase": "inside",
+                   "clear_utc": "2026-12-22T11:00:00+00:00"}]
+    assert len(add_blackout_event(ev + ["x"], b, "2", 77, _utc("2026-12-22T10:40"))) == 2
+    assert blackouts_path("/s/run/", "2") == "/s/run/wave_2_blackouts.json"
+
+
+def test_blackout_repairs_matches_each_event_to_next_repair():
+    ev = lambda t: {"checked_at_ms": t}  # noqa: E731
+    assert blackout_repairs([ev(100)], [200, 300]) == 1          # second repair is a real one
+    assert blackout_repairs([ev(100), ev(250)], [200, 300]) == 2  # blackout again on the first repair
+    assert blackout_repairs([ev(100), ev(150)], [200]) == 1       # two events, one repair
+    assert blackout_repairs([ev(500)], [200, 300]) == 0           # blackout after the last repair
+    assert blackout_repairs([{"checked_at_ms": "x"}, "y"], [200]) == 0
+
+
+def test_verdict_blackout_is_a_repair_from_sync():
+    sync = {"ok": False, "error": "BLACKOUT: demo until 2026-12-22T11:00 (UTC); repair from w1_sync after it"}
+    v = gh.build_verdict(["1"], {"w1_sync": "SUCCESS", "w1_synced": "SUCCESS", "w1_gate": "EXCLUDED"}, {},
+                         {"1": sync}, {"1": {"01": "blocked"}})
+    e = v["waves"][0]
+    assert not v["passed"] and e["blackout"] and e["rerun_by"] == "repair" and "rerun_sessions" not in e
+    msg = gh.verdict_message(v)
+    assert "Blackout window" in msg and "repair from w1_sync" in msg and "max_repairs" in msg
+    other = gh.build_verdict(["1"], {"w1_sync": "SUCCESS", "w1_gate": "EXCLUDED"}, {},
+                             {"1": {"ok": False, "error": "pull conflict"}})
+    assert "blackout" not in other["waves"][0]
+
+
+def test_ledger_budget_leaves_out_repairs_after_a_blackout(tmp_path):
+    man = {"status_dir": ".s", "waves": [{"wave_id": "1", "sessions": [{"session_id": "01"}]}]}
+    d = tmp_path / "100"
+    d.mkdir()
+    (d / "wave_1_sync.json").write_text(json.dumps({"ok": True, "after": "s1"}))
+    (d / "wave_1_gate_result.json").write_text(json.dumps({"wave": "1", "status": "pass", "sessions": {"01": {}}}))
+    (d / "wave_1_blackouts.json").write_text(json.dumps([{"checked_at_ms": 1_000_500}]))
+    api = {"run_id": 100, "start_time": 1_000_000, "end_time": 1_300_000, "state": {"result_state": "SUCCESS"},
+           "repair_history": [{"type": "ORIGINAL", "start_time": 1_000_000},
+                              {"type": "REPAIR", "id": 1, "start_time": 1_100_000, "end_time": 1_150_000},
+                              {"type": "REPAIR", "id": 2, "start_time": 1_200_000, "end_time": 1_250_000}]}
+    files = bl.read_status_root(str(tmp_path), man)
+    assert files["100"]["blackouts"]["1"]["data"] == [{"checked_at_ms": 1_000_500}]
+    led = bl.compute_ledger(man, files, bl.runs_from_api([api]), now=0)
+    assert led["budget"] == {"fresh_runs": 0, "repairs": 2, "total": 1, "blackout_repairs": 1}
+
+
 def test_validate_manifest_includes_protection_errors():
     errs, _ = validate_manifest({"protected_resources": [{"type": "table", "name_pattern": "a", "reason": "r"}]})
     assert any("protected_resources[0]: type must be one of" in e for e in errs)

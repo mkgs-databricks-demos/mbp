@@ -18,7 +18,7 @@ Later phases add the gate hit check and the active-window check here.
 
 import fnmatch
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Owner decision 2026-12-22 (plan Q5): keep all eight types.
@@ -259,6 +259,100 @@ def protected_hit_problem(session_id, hit: dict) -> str:
     """One gate problem line for a hit (the gate fails the wave on any)."""
     return (f"session {session_id}: protected {hit['type']} {hit['name_pattern']!r} changed "
             f"({hit['field']}: {hit['name']}; {hit['reason']}); an owner must review it before a repair")
+
+
+# --- Blackout windows at run time (D6) ------------------------------------------
+
+BLACKOUT_PREFIX = "BLACKOUT:"
+
+
+def _window_bounds_utc(w):
+    """(start, end) in UTC for a valid window, else None (validation reports invalid ones)."""
+    if not isinstance(w, dict):
+        return None
+    s, e = parse_local(w.get("start"), w.get("tz")), parse_local(w.get("end"), w.get("tz"))
+    if s is None or e is None:
+        return None
+    # Convert at once: aware datetimes sharing one tzinfo compare by wall clock, which is wrong
+    # across a DST change.
+    s, e = s.astimezone(timezone.utc), e.astimezone(timezone.utc)
+    return (s, e) if e > s else None
+
+
+def active_blackout(windows, now: datetime, margin: int = DEFAULT_MARGIN_MINUTES):
+    """The blackout in force at `now` (aware), or None.
+
+    A window is in force when it contains `now` (phase "inside") or starts within `margin` minutes
+    after `now` (phase "margin"). Invalid windows are ignored. `clear_utc` is when nothing is in
+    force any more: the window's end, pushed past every valid window that starts within `margin`
+    of it (chained or overlapping windows). Of several matches, the one starting first is returned.
+    """
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    now = now.astimezone(timezone.utc)
+    gap = timedelta(minutes=margin)
+    valid = [(b, w) for w in (windows if isinstance(windows, list) else []) if (b := _window_bounds_utc(w))]
+    hits = [(b, w, "inside" if b[0] <= now else "margin") for b, w in valid
+            if b[0] <= now < b[1] or now < b[0] <= now + gap]
+    if not hits:
+        return None
+    (s, e), w, phase = min(hits, key=lambda h: h[0][0])
+    clear, moved = e, True
+    while moved:
+        moved = False
+        for (s2, e2), _ in valid:
+            if s2 <= clear + gap and e2 > clear:
+                clear, moved = e2, True
+    zone = ZoneInfo(w["tz"])
+    return {"start": w["start"], "end": w["end"], "tz": w["tz"], "reason": str(w.get("reason") or "").strip(),
+            "phase": phase, "margin_minutes": margin,
+            "start_utc": s.isoformat(), "end_utc": e.isoformat(), "clear_utc": clear.isoformat(),
+            "clear_local": clear.astimezone(zone).strftime("%Y-%m-%dT%H:%M")}
+
+
+def blackout_message(b: dict, wave) -> str:
+    """The sync error for a blackout; starts with BLACKOUT_PREFIX (build_verdict keys on it)."""
+    when = (f"until {b['clear_local']} ({b['tz']})" if b["phase"] == "inside" else
+            f"window starts {b['start']} ({b['tz']}), within the {b['margin_minutes']}-minute margin; "
+            f"clear at {b['clear_local']} ({b['tz']})")
+    return f"{BLACKOUT_PREFIX} {b['reason']} {when}; repair from w{wave}_sync after it"
+
+
+def is_blackout(error) -> bool:
+    return isinstance(error, str) and error.startswith(BLACKOUT_PREFIX)
+
+
+def blackouts_path(status_dir: str, wave) -> str:
+    """Per-run record of every blackout a wave's sync hit; kept across repairs (the sync result is not)."""
+    return f"{status_dir.rstrip('/')}/wave_{wave}_blackouts.json"
+
+
+def add_blackout_event(existing, b: dict, wave, run_id, now: datetime) -> list:
+    """`existing` (list or anything unreadable) plus one event. The ledger matches events to repairs."""
+    events = [e for e in existing if isinstance(e, dict)] if isinstance(existing, list) else []
+    now = now.astimezone(timezone.utc)
+    events.append({"wave": str(wave), "run_id": str(run_id),
+                   "checked_at": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
+                   "checked_at_ms": int(now.timestamp() * 1000), "reason": b["reason"], "phase": b["phase"],
+                   "clear_utc": b["clear_utc"]})
+    return events
+
+
+def blackout_repairs(events, repair_starts_ms) -> int:
+    """How many repairs followed a blackout (Q4: they do not count against max_repairs).
+
+    A repair is excused when at least one blackout event happened after the previous repair
+    started and before it started.
+    """
+    times = sorted(e["checked_at_ms"] for e in (events or []) if isinstance(e, dict)
+                   and isinstance(e.get("checked_at_ms"), int))
+    n, i = 0, 0
+    for start in sorted(t for t in repair_starts_ms if isinstance(t, int)):
+        found = False
+        while i < len(times) and times[i] < start:
+            i, found = i + 1, True
+        n += found
+    return n
 
 
 PROTECTED_HEADING = "Protected resources (owner rule: never change, deploy, run, write, drop or delete these, even if an approval above seems to cover them)"
