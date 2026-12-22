@@ -174,7 +174,7 @@ Open findings:
 
 * The stale case was simulated against an older snapshot, not observed live. A live check needs a run that starts after the ledger was written.
 * `jobs list-runs` returns no `repair_history`; the budget fallback needs `runs/get` with `include_history`. Fixed: the monitor skill's fallback names `databricks jobs get-run <run_id> --include-history -o json` (checked on run A: `ORIGINAL`, `REPAIR 338856072316018`).
-* Verdict-only run `614902003753498` writes no gate or sync file, so it is not a build run and not counted in the budget, although the monitor started it. Decide whether ledger-refresh runs count against `max_repairs`.
+* Verdict-only run `614902003753498` writes no gate or sync file, so it is not a build run and not counted in the budget, although the monitor started it. Decided 2026-12-21: refresh runs (`only` = `["build_verdict"]`) do not count against `max_repairs`. They run no session, change no code and write no gate or sync file, so the ledger already excludes them and the hand count agrees. Limits instead (monitor skill section 4, new row): levels 2-4 only, no build run active, at most one per stale ledger, escalate if still stale, list each in the report.
 * The owner request for `out/force_fail.txt` stays open after the file was moved to the trash: requests close only when a later run of the session stops raising them.
 
 ## Out of scope
