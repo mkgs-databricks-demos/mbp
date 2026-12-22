@@ -29,6 +29,7 @@ You run once per wave, after every session of the wave has finished (successfull
 ### Git guardrails (workflow `git` or `hybrid`)
 
 4. Commit and push **only** to the `branch` parameter. If `branch` is `main` or `master`, write a `fail` gate (step 7) and stop without committing. Never force-push, merge, rebase, reset, checkout or switch branches. If the Git folder is not on `branch`, write a `fail` gate and stop. Never pull either: the job's `w<wave>_sync` task pulls the branch before the wave's sessions. If the push is rejected as non-fast-forward (someone pushed to `branch` during the run), write a `fail` gate that says so and names the commit SHA you made (the local branch has now diverged; a person reconciles it before the run is repaired).
+   **How to push:** use the Git folder push-only tool first (the `runGit` tool's `commit_and_push` operation with `pushOnly: true` on the Git folder that holds `build_root`; it pushes the folder's current branch, which you have checked is `branch`). Fall back to `git push origin <branch>` only when that tool is not available. If one route is refused, try the other once; a refusal is not a reason to stop. Then check that `git ls-remote origin refs/heads/<branch>` returns your commit SHA. If neither route works, or the remote does not match, record `push: blocked` with the SHA in the gate file and a high-priority owner request; do not retry further.
 5. Stage files by explicit path. Never stage everything. Never stage anything under `status_dir`.
 
 ## Steps
@@ -116,7 +117,7 @@ Otherwise:
    Carryover: <k> summaries staged, <j> code files left for their owners
    Inherited: <session_id> <n> files from run <earlier_run_id>, ...   (omit when none)
    ```
-   then push the `branch` parameter. Record the commit SHA.
+   then push the `branch` parameter as in guardrail 4 (push-only tool first) and confirm the remote matches. Record the commit SHA.
 3. If nothing is staged, skip the commit and note it.
 
 ### 7. Write the gate file
