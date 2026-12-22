@@ -1,7 +1,7 @@
 # Plan: the open prerequisites of level 5 (backlog item 32)
 
 **Date:** 2026-12-20
-**Status:** Approved 2026-12-20 (owner accepted the recommendation for R1-R6; see "Decisions"). Nothing built yet; steps 1, 4, 6 (non-graph parts) and 7 can start.
+**Status:** Approved 2026-12-20 (owner accepted the recommendation for R1-R6; see "Decisions"). In progress on `mg-genie-build-waves-level5-prereqs` (progress at 2026-12-22): step 1 done; step 8's ledger phases 5 and 6 done (the R3 tick state is item 37 phase 2); step 2 started (item 7 phase 2 done, code only, not deployed); steps 3-7 and 9 not started. Steps 4, 6 (non-graph parts) and 7 can start; steps 2 (rest), 3 and 5 stay code and tests only until the running consumer builds finish (no setup runs or redeploys).
 **Backlog:** item 32 (level 5 monitor, deferred until its prerequisites ship). Level 5 itself is designed in item 37 (`2026-12-20_genie-code-monitor-plan.md`, M6). This plan only schedules and fills in the prerequisites; it does not change item 32's limits.
 
 ## Goal
@@ -22,9 +22,9 @@ Done when, on one scratch instance, a single scripted build shows all of the fol
 
 | Item | Needed for level 5 because | Done | Open | Where |
 |---|---|---|---|---|
-| 7 / P1 | Level 5 repairs on its own; a repair that re-runs nothing wastes its budget | Plan approved, spikes S0, S1, A2, S1c, S2; phase 1 (`iteration_verdict`, driver notebook) | Phases 2-7: session job, job graph, gate reads, runner and monitor docs, D5 skip-passed mode, scratch end to end | `mg-genie-build-waves-failing-iterations`; `2026-12-20_failing-iterations-plan.md` |
+| 7 / P1 | Level 5 repairs on its own; a repair that re-runs nothing wastes its budget | Plan approved, spikes S0, S1, A2, S1c, S2; phase 1 (`iteration_verdict`, driver notebook); phase 2 (session and session-only job resources, 2026-12-22) | Phases 3-7: job graph, gate reads, runner and monitor docs, D5 skip-passed mode, scratch end to end | `mg-genie-build-waves-level5-prereqs` (phase 1 from `mg-genie-build-waves-failing-iterations`); `2026-12-20_failing-iterations-plan.md` |
 | 21 | Level 5 re-runs sessions that may have released or published | Runner and planner rules | `prior_status` input = item 7 phase 6 (D5) | same branch |
-| 12 / P5 | Level 5 must read its budget and the build state from a file, not from chat | Phases 1 (`build_ledger.py`) and 4 (`to: "framework"` requests) | Phases 2 (`checked_at`), 3 (`build_verdict` writes the ledger), 5 (monitor: ledger step, budget, journal), 6 (docs) | `mg-genie-build-waves-build-ledger`; `2026-12-19_build-ledger-handoff-plan.md` |
+| 12 / P5 | Level 5 must read its budget and the build state from a file, not from chat | All phases: 1 (`build_ledger.py`) and 4 (`to: "framework"` requests) on `mg-genie-build-waves-build-ledger`; 2 (`checked_at`), 3 (`build_verdict` writes the ledger), 5 (monitor: ledger step, budget, journal) and 6 (docs) on `mg-genie-build-waves-level5-prereqs`, 2026-12-21 | None | `2026-12-19_build-ledger-handoff-plan.md`; session summary `docs/sessions/2026-12-21_build-ledger.md` |
 | 14 | Level 5 picks between repair and fresh run | Monitor rule, repair guide | Gate `fresh_since` (with item 1); the keep-the-run path becomes a plain repair once item 7 ships | new work (W4) |
 | P6 | Level 5 must never touch resources the owner listed | None | `protected_resources`, `blackout_windows` | new work (W3) |
 | 10 (not in item 32's list) | Level 5's decision log; level 5 records owner and own decisions in Git | None | All | new work (W1) |
@@ -35,17 +35,17 @@ Done when, on one scratch instance, a single scripted build shows all of the fol
 
 The branches are stacked: `mg-genie-build-waves-setup-checks`, `mg-genie-build-waves-build-ledger`, `mg-genie-build-waves-failing-iterations` (from the ledger branch), and this documentation branch `mg-genie-build-waves-genie-one`. None is merged. New work goes on one new branch, `mg-genie-build-waves-level5-prereqs`, cut from the failing-iterations branch, so each step sees the ones before it.
 
-| Step | Work | Changes the job graph? | Can start |
-|---|---|---|---|
-| 1 | Ledger phases 2 and 3 (gate `checked_at`, `build_verdict` writes the ledger, `jobs_api.list_runs`) | No (notebook code only) | Now |
-| 2 | Item 7 phases 2-5 (session job, Run Job nested tasks, gate reads through the child run, runner `blocked_on`, monitor and repair-guide rows) | Yes | After the running consumer builds finish (plan decision Q4) |
-| 3 | Item 7 phase 6 = item 21 `prior_status` (D5 skip-passed fresh-run mode) | Session job pre-check | With step 2 |
-| 4 | W1 owner decisions file (item 10) | No (integrator, gate, validator) | Now, on the new branch |
-| 5 | W2 preconditions (item 11, item 22 `requires_release`) | Yes (`w<w>_preconditions` task) | With step 2, one graph change instead of two |
-| 6 | W3 `protected_resources` and `blackout_windows` (P6) | Small (blackout check in `w<w>_sync`) | Now (prompt rendering, runner, integrator); the sync part with step 2 |
-| 7 | W4 gate `fresh_since` (item 14, item 1) | No | After step 1 (needs the ledger's build start) |
-| 8 | Ledger phase 5 (monitor ledger step, budget from the ledger, journal) reconciled with item 37's journal (R3), and ledger phase 6 docs | No | After steps 1-7 |
-| 9 | One scratch end to end (the goal list above), then the framework suite on a clean copy and a smoke run | | Last |
+| Step | Work | Changes the job graph? | Can start | Progress (2026-12-22) |
+|---|---|---|---|---|
+| 1 | Ledger phases 2 and 3 (gate `checked_at`, `build_verdict` writes the ledger, `jobs_api.list_runs`) | No (notebook code only) | Now | Done 2026-12-21 |
+| 2 | Item 7 phases 2-5 (session job, Run Job nested tasks, gate reads through the child run, runner `blocked_on`, monitor and repair-guide rows) | Yes | After the running consumer builds finish (plan decision Q4) | Started as code and tests only (owner, 2026-12-22): phase 2 done (`resources/build_waves_session.job.yml`, `resources/build_waves_session_only.job.yml`, setup job ids; `bundle validate --strict` OK); phases 3-5 next. Not deployed |
+| 3 | Item 7 phase 6 = item 21 `prior_status` (D5 skip-passed fresh-run mode) | Session job pre-check | With step 2 | Not started |
+| 4 | W1 owner decisions file (item 10) | No (integrator, gate, validator) | Now, on the new branch | Not started |
+| 5 | W2 preconditions (item 11, item 22 `requires_release`) | Yes (`w<w>_preconditions` task) | With step 2, one graph change instead of two | Not started |
+| 6 | W3 `protected_resources` and `blackout_windows` (P6) | Small (blackout check in `w<w>_sync`) | Now (prompt rendering, runner, integrator); the sync part with step 2 | Not started |
+| 7 | W4 gate `fresh_since` (item 14, item 1) | No | After step 1 (needs the ledger's build start) | Not started (step 1 done, so it can start) |
+| 8 | Ledger phase 5 (monitor ledger step, budget from the ledger, journal) reconciled with item 37's journal (R3), and ledger phase 6 docs | No | After steps 1-7 | Ledger phases 5 and 6 done 2026-12-21 (Git journal, ledger handoffs, docs); the R3 tick state is item 37 phase 2 |
+| 9 | One scratch end to end (the goal list above), then the framework suite on a clean copy and a smoke run | | Last | Not started |
 
 Steps 2, 3 and 5 are the only ones that change the build job's task graph. They ship together, so setup re-patches instances once and running builds are not affected.
 
