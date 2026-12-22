@@ -35,7 +35,7 @@
       c.has_supplier
     ORDER BY
       c.has_supplier
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:procurement]
 - id: x-002
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -110,7 +110,7 @@
       gross_sales_revenue DESC,
       c.supplier
     LIMIT 5
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:procurement]
 - id: x-004
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -178,7 +178,7 @@
       c.supplier_size
     ORDER BY
       c.supplier_size
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Average Transaction Value, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_sales.Transaction Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Average Transaction Value, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_sales.Transaction Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Size, persona:procurement]
 - id: x-006
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -212,7 +212,7 @@
       s.revenue DESC,
       s.fid
     LIMIT 10
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Name, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, persona:franchise_owner]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Name, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, persona:franchise_owner]
 - id: x-007
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -308,7 +308,7 @@
       ON s.day = c.day
     ORDER BY
       s.day
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Date, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Date, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Date, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Date, persona:franchisor_leadership]
 - id: x-010
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -336,7 +336,7 @@
       ON s.wk = c.wk
     ORDER BY
       s.wk
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Week, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Week, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Week, unmodeled:transaction_week, persona:marketing]
 - id: x-011
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -363,7 +363,7 @@
       ON s.wk = c.wk
     ORDER BY
       s.wk
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Week, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Week, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Week, unmodeled:transaction_week, persona:marketing]
 - id: x-012
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -384,7 +384,7 @@
         COUNT(DISTINCT source.customerID) AS active_customers
       FROM samples.bakehouse.sales_transactions AS source
     ) AS c
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_sales.Transaction Count, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_sales.Transaction Count, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, persona:franchisor_leadership]
 - id: x-013
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -426,7 +426,7 @@
         COUNT(DISTINCT source.franchiseID) AS store_count
       FROM samples.bakehouse.sales_transactions AS source
     ) AS s
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count, measure:mv_bakehouse_retail_sales_sales.Store Count, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count, measure:mv_bakehouse_retail_sales_sales.Selling Franchise Count, persona:franchisor_leadership]
 - id: x-015
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -458,7 +458,7 @@
       ON f.country = s.country
     ORDER BY
       f.country
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count, measure:mv_bakehouse_retail_sales_sales.Store Count, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count, measure:mv_bakehouse_retail_sales_sales.Selling Franchise Count, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:franchisor_leadership]
 - id: x-016
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -496,7 +496,7 @@
     ORDER BY
       s.revenue DESC,
       f.country
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Coverage Rate, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
 - id: x-017
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -530,7 +530,7 @@
       ON f.country = s.country
     ORDER BY
       f.country
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, measure:mv_bakehouse_retail_sales_sales.Sales per Store, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, measure:mv_bakehouse_retail_sales_sales.Franchise Sales per Location, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
 - id: x-018
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -569,7 +569,7 @@
         FROM s
       )
     GROUP BY ALL
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Approved, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
 - id: x-019
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -605,7 +605,7 @@
     ORDER BY
       s.revenue DESC,
       c.fid
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Name, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Name, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, persona:procurement]
 - id: x-020
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -643,7 +643,7 @@
     ORDER BY
       c.ingredient,
       s.product
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Ingredient, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Ingredient, persona:procurement]
 - id: x-021
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -685,7 +685,7 @@
     ORDER BY
       has_supplier,
       pm
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Transactions), measure:mv_bakehouse_retail_sales_sales.Transaction Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Payment Method, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Payment Mix Share (Transactions), measure:mv_bakehouse_retail_sales_sales.Transaction Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Payment Method, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchisor_leadership]
 - id: x-022
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -759,7 +759,7 @@
     ORDER BY
       s.store_size,
       c.gender
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transaction Count, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Size, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transactions, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, unmodeled:customer_gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Size, persona:marketing]
 - id: x-024
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -841,7 +841,7 @@
       ON f.country = s.country
     ORDER BY
       f.country
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
 - id: x-026
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -898,7 +898,7 @@
       ON f.continent = x.continent
     ORDER BY
       f.continent
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count, measure:mv_bakehouse_retail_sales_sales.Sales per Store, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_sales.Store Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count, measure:mv_bakehouse_retail_sales_sales.Franchise Sales per Location, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_sales.Selling Franchise Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent, persona:procurement]
 - id: x-027
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -964,7 +964,7 @@
       s.wk
     ORDER BY
       s.wk
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Transaction Week, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Transaction Week, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:procurement]
 - id: x-029
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1039,7 +1039,7 @@
     ORDER BY
       s.revenue DESC,
       s.fid
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Ingredient, persona:procurement, edge:no_supplier_record]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Ingredient, persona:procurement, edge:no_supplier_record]
 - id: x-031
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1081,7 +1081,7 @@
     ORDER BY
       has_supplier,
       product
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Revenue), measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Product Mix Share (Revenue), measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchisor_leadership]
 - id: x-032
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1117,7 +1117,7 @@
       c.gender
     ORDER BY
       c.gender
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, unmodeled:customer_gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, persona:marketing]
 - id: x-033
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1169,7 +1169,7 @@
     GROUP BY ALL
     ORDER BY
       qtr
-  tags: [type:breakdown, view:mv_bakehouse_retail_sales_sales, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_sales.Unique Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter Label, persona:franchisor_leadership]
+  tags: [type:breakdown, view:mv_bakehouse_retail_sales_sales, measure:mv_bakehouse_retail_sales_sales.Revenue, note:unique_customers_not_in_sales_view, dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter Label, persona:franchisor_leadership]
 - id: x-035
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1197,7 +1197,7 @@
       ON s.qtr = c.qtr
     ORDER BY
       s.qtr
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transaction Count, dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Quarter, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transactions, dimension:mv_bakehouse_retail_sales_sales.Transaction Quarter, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Quarter, persona:franchisor_leadership]
 - id: x-036
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1225,7 +1225,7 @@
       ON s.mon = c.mon
     ORDER BY
       s.mon
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Month, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Month, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, dimension:mv_bakehouse_retail_sales_sales.Transaction Month, dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Month, persona:franchisor_leadership]
 - id: x-037
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1290,7 +1290,7 @@
       c.store_size
     ORDER BY
       c.store_size
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Transaction Year, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Size, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_supplier_coverage.Franchise Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Transaction Year, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Size, persona:franchisor_leadership]
 - id: x-039
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1329,7 +1329,7 @@
       gross_sales_revenue DESC,
       s.city
     LIMIT 10
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise City, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchise_owner]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise City, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchise_owner]
 - id: x-040
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1396,7 +1396,7 @@
           LIMIT 10
         )
       )
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:procurement]
 - id: x-042
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1431,7 +1431,7 @@
       ON f.country = s.country
     ORDER BY
       f.country
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Count, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Approved, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:procurement]
 - id: x-043
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1473,7 +1473,7 @@
     ORDER BY
       supplier_continent,
       payment_method
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Payment Method Mix (Value), measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Payment Method, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Payment Mix Share (Revenue), measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Payment Method, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Continent, persona:procurement]
 - id: x-044
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1515,7 +1515,7 @@
     ORDER BY
       has_supplier,
       product
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Product Sales Mix (Units), measure:mv_bakehouse_retail_sales_sales.Units Sold, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Product Mix Share (Units), measure:mv_bakehouse_retail_sales_sales.Units Sold, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:franchisor_leadership]
 - id: x-045
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1556,7 +1556,7 @@
           fid
         FROM a
       )
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Match Rate, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Record Coverage Rate, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:procurement]
 - id: x-046
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1697,7 +1697,7 @@
       revenue_per_transaction DESC,
       f.supplier
     LIMIT 1
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transaction Count, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transactions, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Country, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:marketing]
 - id: x-050
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1744,7 +1744,7 @@
       s.country
     ORDER BY
       s.country
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_customer_activity.Active Customers, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:franchisor_leadership]
 - id: x-051
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1784,7 +1784,7 @@
       female_customer_revenue DESC,
       f.supplier
     LIMIT 3
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Gender, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, unmodeled:customer_gender, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:marketing]
 - id: x-052
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1830,7 +1830,7 @@
     ORDER BY
       s.country,
       s.pm
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Payment Methods, measure:mv_bakehouse_retail_sales_sales.Transaction Count All Payment Methods, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_sales.Payment Method, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_sales.Revenue All Payment Methods, measure:mv_bakehouse_retail_sales_sales.Transactions All Payment Methods, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplied Franchise Count, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, dimension:mv_bakehouse_retail_sales_sales.Payment Method, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country, persona:franchisor_leadership]
 - id: x-053
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1865,7 +1865,7 @@
     GROUP BY ALL
     ORDER BY
       product
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue All Products, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_sales.Units Sold All Products, measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Count, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:franchisor_leadership]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, measure:mv_bakehouse_retail_sales_sales.Revenue All Products, measure:mv_bakehouse_retail_sales_sales.Units Sold, measure:mv_bakehouse_retail_sales_sales.Units All Products, measure:mv_bakehouse_retail_sales_supplier_coverage.Supplier Count, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Approved, dimension:mv_bakehouse_retail_sales_sales.Product, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, persona:franchisor_leadership]
 - id: x-054
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1903,4 +1903,4 @@
     ORDER BY
       sale_amount DESC
     LIMIT 1
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Gross Sales Revenue, dimension:mv_bakehouse_retail_sales_sales.Transaction ID, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:procurement]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_sales.Revenue, dimension:mv_bakehouse_retail_sales_sales.Transaction ID, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Has Supplier Record, persona:procurement]

@@ -1,43 +1,43 @@
-# Benchmark notes: view group A (session 10a, wave 6, build run 126033531509731)
+# Benchmark notes: view group A (session 10a, wave 6, build run 781914527918389)
 
-Re-checked in build run 126033531509731 (previous check: build run 392865100863850). Checked 2026-12-21 on warehouse `24087b85239cacac` (read-only SELECTs), SDK `genie_ontology_modeled_knowledge_sdk` 0.2.3 (wheel from the SDK `sdk_wheels` volume).
+Re-checked in build run 781914527918389 (previous checks: build runs 126033531509731 and 392865100863850). Checked 2026-12-22 on warehouse `24087b85239cacac` (read-only SELECTs), SDK `genie_ontology_modeled_knowledge_sdk` 0.2.3 (wheel from the SDK `sdk_wheels` volume).
 
 * View group A: `mv_bakehouse_retail_sales_customer_activity` (manifest names[:n//2] of 3 views, n//2 = 1).
 * `group_a.yml` holds 28 questions at `benchmark_version: 6` (owner decision 2026-12-20, expected SQL against `samples.bakehouse` source tables). Under the frozen-benchmark rule (B39), this session did not change any question text, expected SQL or split. It corrected tags only; `benchmark.frozen_changes(before, after)` returned `[]`.
-* Skill source: the ontology-tuning skill did not load by its Unity Catalog id, so this session read `genie-ontology-modeled-knowledge-sdk/skills/ontology-tuning/SKILL.md` from the SDK checkout in this Git folder.
+* Skill source: the ontology-tuning skill did not load by its Unity Catalog id. Earlier runs read `genie-ontology-modeled-knowledge-sdk/skills/ontology-tuning/SKILL.md` from the SDK checkout in this Git folder; build run 781914527918389 wrote no new questions or tags (re-validation only), so it reused those results.
 
 ## Statement states (expected_sql)
 
 | id | state | rows | statement_id |
 |---|---|---|---|
-| a-001 | SUCCEEDED | 1 | 01f1fd88-f12c-1f61-b271-daa8e8faf257 |
-| a-002 | SUCCEEDED | 1 | 01f1fd88-f3b9-16d6-a37e-027fdc291d65 |
-| a-003 | SUCCEEDED | 1 | 01f1fd88-f431-17ee-971c-2200d3d67e3a |
-| a-004 | SUCCEEDED | 1 | 01f1fd88-f487-103d-8f36-690b6533a1e7 |
-| a-005 | SUCCEEDED | 1 | 01f1fd88-f4e8-1bb7-96d9-fa09f199717f |
-| a-006 | SUCCEEDED | 3 | 01f1fd88-f54b-1128-9db4-9d70b3f830d2 |
-| a-007 | SUCCEEDED | 2 | 01f1fd88-f601-12e8-9c8b-8013c59d6b2f |
-| a-008 | SUCCEEDED | 9 | 01f1fd88-f667-14a8-9fc8-c84070bd66e0 |
-| a-009 | SUCCEEDED | 10 | 01f1fd88-f6d2-17e7-baf6-35a19ce0855f |
-| a-010 | SUCCEEDED | 17 | 01f1fd88-f72e-1201-8e11-646b7bed4326 |
-| a-011 | SUCCEEDED | 3 | 01f1fd88-f787-1a04-8ed4-a08412085588 |
-| a-012 | SUCCEEDED | 1 | 01f1fd88-f7e5-1140-8a87-264934a7e60d |
-| a-013 | SUCCEEDED | 1 | 01f1fd88-f865-1874-9317-21a4203f761f |
-| a-014 | SUCCEEDED | 1 | 01f1fd88-f8b6-1fdf-9781-ef9f71300a0e |
-| a-015 | SUCCEEDED | 1 | 01f1fd88-f913-10a3-b8d4-afbe009a9ea8 |
-| a-016 | SUCCEEDED | 1 | 01f1fd88-f979-1475-83a2-738b67214a34 |
-| a-017 | SUCCEEDED | 1 | 01f1fd88-f9d3-1d22-8df7-b149165e71d6 |
-| a-018 | SUCCEEDED | 1 | 01f1fd88-fa32-1319-a527-98ec1565035d |
-| a-019 | SUCCEEDED | 3 | 01f1fd88-fa89-1e21-9980-0b36d5995d0f |
-| a-020 | SUCCEEDED | 3 | 01f1fd88-fae0-1f12-b8f2-f42929fbfd00 |
-| a-021 | SUCCEEDED | 5 | 01f1fd88-fb47-1e18-b84e-513fc972f7a6 |
-| a-022 | SUCCEEDED | 49 | 01f1fd88-fbac-1827-b5c6-4c832493353e |
-| a-023 | SUCCEEDED | 1 | 01f1fd88-fc10-1ea4-8a8c-0fcdfd6b89c5 |
-| a-024 | SUCCEEDED | 1 | 01f1fd88-fc6f-1586-8665-55c65e8a309b |
-| a-025 | SUCCEEDED | 6 | 01f1fd88-fccb-15e1-9094-c669d93c32cf |
-| a-026 | SUCCEEDED | 1 | 01f1fd88-fd25-1b12-be4a-5cfb8ba8a342 |
-| a-027 | SUCCEEDED | 19 | 01f1fd88-fd80-14a1-97d8-4bb3cd3118e8 |
-| a-028 | SUCCEEDED | 4 | 01f1fd88-fe48-1f0e-abee-a749aa716d75 |
+| a-001 | SUCCEEDED | 1 | 01f1fdba-a10a-15cf-932e-c9a2666de208 |
+| a-002 | SUCCEEDED | 1 | 01f1fdba-a173-1792-b0f2-9c0f70b8d24a |
+| a-003 | SUCCEEDED | 1 | 01f1fdba-a1d0-1d68-8910-46f447807e50 |
+| a-004 | SUCCEEDED | 1 | 01f1fdba-a220-104b-9a95-1de4f542b67c |
+| a-005 | SUCCEEDED | 1 | 01f1fdba-a280-121e-af31-38526d80afdf |
+| a-006 | SUCCEEDED | 3 | 01f1fdba-a2d8-1dc4-b458-337ce5c366bc |
+| a-007 | SUCCEEDED | 2 | 01f1fdba-a363-116c-9ddb-32c63414c6cd |
+| a-008 | SUCCEEDED | 9 | 01f1fdba-a3c3-1d77-b8d7-f6ac9bbfc75b |
+| a-009 | SUCCEEDED | 10 | 01f1fdba-a418-18b0-9431-0cf4f1a2d659 |
+| a-010 | SUCCEEDED | 17 | 01f1fdba-a46b-132d-a651-42c4223286c4 |
+| a-011 | SUCCEEDED | 3 | 01f1fdba-a4c8-16b7-aeab-f25754c47dfa |
+| a-012 | SUCCEEDED | 1 | 01f1fdba-a523-198c-ad18-345a9ff27d1d |
+| a-013 | SUCCEEDED | 1 | 01f1fdba-a57b-1860-91e7-317e36efbd0d |
+| a-014 | SUCCEEDED | 1 | 01f1fdba-a5d5-1d03-b168-bdf586ae8e29 |
+| a-015 | SUCCEEDED | 1 | 01f1fdba-a647-12a4-8fec-b9801440de6f |
+| a-016 | SUCCEEDED | 1 | 01f1fdba-a6b2-18e1-b412-f9ef2a17c143 |
+| a-017 | SUCCEEDED | 1 | 01f1fdba-a704-1148-abe5-422f7468df2a |
+| a-018 | SUCCEEDED | 1 | 01f1fdba-a77c-1a5c-9630-0009cfea565d |
+| a-019 | SUCCEEDED | 3 | 01f1fdba-a7e1-1a59-b6a7-b5c4db6fa49f |
+| a-020 | SUCCEEDED | 3 | 01f1fdba-a831-15cd-8f9e-04e9d094a83f |
+| a-021 | SUCCEEDED | 5 | 01f1fdba-a88e-160e-aaff-40acf8a1824b |
+| a-022 | SUCCEEDED | 49 | 01f1fdba-a8db-144c-acbd-51f5ecf5f70b |
+| a-023 | SUCCEEDED | 1 | 01f1fdba-a92b-19db-86e9-55906c18e8d9 |
+| a-024 | SUCCEEDED | 1 | 01f1fdba-a98f-1d7c-bb76-7f8e2963c26d |
+| a-025 | SUCCEEDED | 6 | 01f1fdba-a9e8-13d9-84b8-ca724ee47fc9 |
+| a-026 | SUCCEEDED | 1 | 01f1fdba-aa3e-1c3b-a056-723dbd93a517 |
+| a-027 | SUCCEEDED | 19 | 01f1fdba-aa92-128c-93b0-613fe7fc215c |
+| a-028 | SUCCEEDED | 4 | 01f1fdba-aae7-15c8-80d4-39e9e35d8ffa |
 
 ## Tag corrections (tags are not frozen edits)
 
@@ -61,11 +61,11 @@ The agent cannot answer the `unmodeled:*` questions from this view as it stands.
 
 ## KPI tile
 
-* a-001 is tagged `tile:kpi_bakehouse_retail_sales_customer_activity`; that counter widget exists in `ontology-genie-agents/dashboards/bakehouse_retail_sales.lvdash.json` and shows `active_customers`, the measure a-001 asks for (checked in build run 126033531509731).
+* a-001 is tagged `tile:kpi_bakehouse_retail_sales_customer_activity`; that counter widget exists in `ontology-genie-agents/dashboards/bakehouse_retail_sales.lvdash.json` and shows `active_customers`, the measure a-001 asks for (re-checked in build run 781914527918389).
 
 ## Coverage gaps (owner decision 2026-12-21, `docs/tuning/benchmark_review.md`)
 
-The owner decided coverage is a tuning target, not a wave 6 blocker. No group A question was added, edited or removed. `benchmark.coverage` over the combined set (163 questions, SDK 0.2.3) still reports these group A problems, verbatim, for `docs/tuning/coverage_gaps.md` (owned by session 10c):
+The owner decided coverage is a tuning target, not a wave 6 blocker. No group A question was added, edited or removed. `benchmark.coverage` over the combined set (155 questions in group_a + group_b + cross_view, SDK 0.2.3, build run 781914527918389) still reports these group A problems, verbatim, for `docs/tuning/coverage_gaps.md` (owned by session 10c):
 
 * `metric view mv_bakehouse_retail_sales_customer_activity: measures never asked about: Repeat Customers, Repeat Customer Rate`
 * `metric view mv_bakehouse_retail_sales_customer_activity: dimensions never asked about: Transaction ID, Customer ID, Customer Continent, Transaction Year`
