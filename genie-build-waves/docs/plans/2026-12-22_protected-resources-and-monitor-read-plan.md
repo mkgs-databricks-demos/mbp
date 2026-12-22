@@ -95,6 +95,11 @@ Done when, on a scratch instance with `monitor_principal` set:
 
 Phases 1-2 (item 33) are independent of 3-6 and can be committed first.
 
+### Progress
+
+* **Phase 1 code done 2026-12-22.** `monitor_grants.py`: `workspace_api_path`, `git_folder_of`, `repo_read_held`, `repo_grant_body`, `repo_grant_command`; setup cell "Grant monitor read access" adds `monitor_grants.git_folder` (`granted` / `already_held` / `failed` + command). 345 tests pass (5 new), `bundle validate --strict` OK. Read-only live check: `git_folder_of` on `mbp-framework/genie-build-waves` returns the Git folder `/Users/matthew.giglia@databricks.com/mbp-framework` (159535215546971); a non-Git path returns None; hls_fde_admin's SCIM groups (`admins`, ...) make `repo_read_held` return the inherited `CAN_MANAGE`.
+* **Consequence for phase 7:** hls_fde_admin is in `admins`, so setup reports `already_held` and the PATCH path is not exercised. The live grant check in phase 7 needs a monitor service principal outside `admins` (owner to name one or approve creating a scratch SPN), or the PATCH path stays covered by unit tests only. Live grant check still open.
+
 ## Owner decisions (2026-12-22)
 
 The owner accepted every proposed answer below. Q5: keep all eight types listed in D3, remove none.

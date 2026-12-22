@@ -13,6 +13,11 @@ monitor reads the build's files and job runs, not the session prompts.
 
 The build job grant is not here: `build_waves.job.yml` declares it (`monitor_principal` at
 `monitor_job_level`), and `monitor_var_problems` checks those variables before a deploy.
+
+The monitor also needs to read the build Git folder (manifest, plans, `.build-status/`), backlog
+item 33: `git_folder_of` finds the Git folder that holds `build_root`, `repo_read_held` reads its
+ACL and `repo_grant_body` / `repo_grant_command` add CAN_READ (Permissions API object type
+`repos`; PATCH adds one entry and keeps the others).
 """
 
 import json
@@ -98,3 +103,66 @@ def grant_command(securable_type: str, full_name: str, privilege: str, principal
     """Databricks CLI command an owner (or MANAGE holder) of the securable can run by hand."""
     body = json.dumps({"changes": [{"principal": principal, "add": [privilege]}]})
     return f"databricks grants update {securable_type} {full_name} --json '{body}'"
+
+
+# --- Build Git folder read access (backlog item 33) ---
+
+# Git folder permission levels that include reading its files.
+REPO_READ_LEVELS = ("CAN_READ", "CAN_RUN", "CAN_EDIT", "CAN_MANAGE")
+
+
+def workspace_api_path(path: str) -> str:
+    """Workspace API path for a FUSE path: drop a leading /Workspace and any trailing slash."""
+    p = (path or "").rstrip("/")
+    if p == "/Workspace" or p.startswith("/Workspace/"):
+        p = p[len("/Workspace"):]
+    return p
+
+
+def git_folder_of(path: str, get_status):
+    """(path, object_id) of the Git folder that contains `path` (or is it), else None.
+
+    `get_status(p)` returns the `workspace get-status` body as a dict, or None when `p` does not
+    exist or cannot be read. A Git folder root reports `object_type: DIRECTORY` with
+    `directory_info.is_git_folder: true` (checked 2026-12-22); `object_type: REPO` is accepted too.
+    Its `object_id` is the id the Permissions API takes for `repos/<id>`.
+    """
+    p = workspace_api_path(path)
+    while p and p != "/":
+        st = get_status(p) or {}
+        if (st.get("directory_info") or {}).get("is_git_folder") or st.get("object_type") == "REPO":
+            return p, str(st.get("object_id"))
+        p = p.rsplit("/", 1)[0]
+    return None
+
+
+def repo_read_held(acl: dict, principal: str, principal_groups=()) -> str:
+    """The read-or-higher level `principal` holds on a Git folder ACL, or "".
+
+    `acl` is the `GET /api/2.0/permissions/repos/<id>` body. Entries for the principal itself
+    (service principal application id or user name) and for groups in `principal_groups` count,
+    and so do inherited entries (`inherited: true`, from a parent directory).
+    """
+    groups = set(principal_groups or ())
+    best = ""
+    for entry in (acl or {}).get("access_control_list") or []:
+        who = entry.get("service_principal_name") or entry.get("user_name")
+        group = entry.get("group_name")
+        if who != principal and not (group and group in groups):
+            continue
+        for perm in entry.get("all_permissions") or []:
+            level = perm.get("permission_level")
+            if level in REPO_READ_LEVELS and REPO_READ_LEVELS.index(level) > (
+                    REPO_READ_LEVELS.index(best) if best else -1):
+                best = level
+    return best
+
+
+def repo_grant_body(principal: str) -> dict:
+    """PATCH body that adds CAN_READ for the monitor service principal (other entries stay)."""
+    return {"access_control_list": [{"service_principal_name": principal, "permission_level": "CAN_READ"}]}
+
+
+def repo_grant_command(repo_id: str, principal: str) -> str:
+    """Databricks CLI command a Git folder manager can run by hand (`permissions update` = PATCH)."""
+    return f"databricks permissions update repos {repo_id} --json '{json.dumps(repo_grant_body(principal))}'"
