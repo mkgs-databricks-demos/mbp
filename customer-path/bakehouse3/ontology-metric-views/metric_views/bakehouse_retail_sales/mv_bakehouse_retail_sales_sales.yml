@@ -58,16 +58,16 @@ dimensions:
     synonyms:
       - weekday
   - name: Transaction Week
-    expr: CAST(DATE_TRUNC('WEEK', source.dateTime) AS DATE)
-    comment: "Monday that starts the ISO week of the sale"
+    expr: DATE_TRUNC('WEEK', source.dateTime)
+    comment: "Start (Monday 00:00) of the ISO week of the sale, a timestamp; use it as the week start date"
     synonyms:
       - week
     format:
       type: date
       date_format: year_month_day
   - name: Transaction Month
-    expr: CAST(DATE_TRUNC('MONTH', source.dateTime) AS DATE)
-    comment: "First day of the calendar month of the sale"
+    expr: DATE_TRUNC('MONTH', source.dateTime)
+    comment: "Start (first day 00:00) of the calendar month of the sale, a timestamp; use it as the month start date"
     synonyms:
       - month
     format:
@@ -79,8 +79,8 @@ dimensions:
     synonyms:
       - month label
   - name: Transaction Quarter
-    expr: CAST(DATE_TRUNC('QUARTER', source.dateTime) AS DATE)
-    comment: "First day of the calendar quarter of the sale"
+    expr: DATE_TRUNC('QUARTER', source.dateTime)
+    comment: "Start (first day 00:00) of the calendar quarter of the sale, a timestamp; use it as the quarter start date"
     synonyms:
       - quarter
     format:
@@ -138,14 +138,14 @@ dimensions:
       - district
   - name: Franchise Country
     expr: franchise.country
-    comment: "Country of the franchise store (9 countries; the US is coded 'US', not 'USA' as in customer country)"
+    comment: "Country of the franchise store (9 countries; the US is coded 'US', not 'USA' as in customer country). Filter with exact equality (= 'US'), never LIKE or ILIKE: '%US%' also matches Australia"
     synonyms:
       - store country
       - country
       - market
   - name: Franchise Size
     expr: franchise.size
-    comment: "Franchise store size band: S, M, L, XL or XXL"
+    comment: "Franchise store size band: S, M, L, XL or XXL. Filter with exact equality (= 'XL'), never LIKE or ILIKE: '%XL%' also matches XXL"
     synonyms:
       - store size
       - size band
@@ -157,6 +157,12 @@ dimensions:
   - name: Customer Continent
     expr: customer.continent
     comment: "Home continent of the buying customer"
+  - name: Customer State
+    expr: customer.state
+    comment: "Home state or region of the buying customer as recorded (mixes full names and abbreviations); state names repeat across countries, so return Customer Country alongside it"
+    synonyms:
+      - customer state
+      - customer region
   - name: Supplier Name
     expr: franchise.supplier.name
     comment: "Supplier that serves the franchise store; null for the 21 of 48 stores whose supplier id has no supplier record"
@@ -170,13 +176,26 @@ dimensions:
       - ingredient
   - name: Supplier Continent
     expr: franchise.supplier.continent
-    comment: "Continent of the franchise store's supplier; null when the supplier record is missing"
+    comment: "Continent of the franchise store's supplier; null when the supplier record is missing. When grouping by it, keep the null group (stores without a supplier record) unless the question limits to stores that have a supplier on file"
   - name: Supplier Approved
     expr: franchise.supplier.approved
     comment: "Supplier approval flag ('Y' for every supplier in the data); null when the supplier record is missing"
     synonyms:
       - approved supplier
       - approved flag
+  - name: Supplier Size
+    expr: franchise.supplier.size
+    comment: "Size band of the franchise store's supplier: S, M, L, XL or XXL; null when the supplier record is missing (keep the null group when grouping by it). Filter with exact equality (= 'L')"
+    synonyms:
+      - size of supplier
+      - supplier size band
+  - name: Has Supplier Record
+    expr: CASE WHEN franchise.supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
+    comment: "'Yes' when the franchise store's supplier id matches a supplier record (store has a supplier on file), else 'No' (no supplier on file); 21 of 48 stores are 'No'"
+    synonyms:
+      - supplier on file
+      - has supplier
+      - supplier record
 
 measures:
   - name: Revenue
@@ -250,7 +269,7 @@ measures:
       currency_code: USD
   - name: Product Mix Share (Revenue)
     expr: MEASURE(`Revenue`) / MEASURE(`Revenue All Products`)
-    comment: "Fraction 0-1 of revenue from the product, within the other grouped dimensions (revenue basis, the research default)"
+    comment: "Fraction 0-1 of revenue from the product, within the other grouped dimensions (revenue basis, the research default; 'percentage of revenue' asks for this). Return the fraction as is (do not multiply by 100), together with Revenue and Revenue All Products"
     synonyms:
       - product mix
       - product share
@@ -267,9 +286,11 @@ measures:
       type: number
   - name: Product Mix Share (Units)
     expr: MEASURE(`Units Sold`) / MEASURE(`Units All Products`)
-    comment: "Fraction 0-1 of units sold from the product, within the other grouped dimensions (unit basis)"
+    comment: "Fraction 0-1 of units sold from the product, within the other grouped dimensions (unit basis; 'share of units' asks for this). Return the fraction as is (do not multiply by 100), together with Units Sold and Units All Products"
     synonyms:
       - unit mix
+      - share of units sold
+      - units share
     format:
       type: percentage
   - name: Transactions All Payment Methods
@@ -282,7 +303,7 @@ measures:
       type: number
   - name: Payment Mix Share (Transactions)
     expr: MEASURE(`Transaction Count`) / MEASURE(`Transactions All Payment Methods`)
-    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis, the research default)"
+    comment: "Fraction 0-1 of transactions paid with the payment method, within the other grouped dimensions (transaction-count basis, the research default; 'mix by number of transactions' asks for this). Return the fraction as is (do not multiply by 100), together with Transaction Count and Transactions All Payment Methods"
     synonyms:
       - payment mix
       - tender mix
@@ -300,7 +321,11 @@ measures:
       currency_code: USD
   - name: Payment Mix Share (Revenue)
     expr: MEASURE(`Revenue`) / MEASURE(`Revenue All Payment Methods`)
-    comment: "Fraction 0-1 of revenue paid with the payment method, within the other grouped dimensions (value basis)"
+    comment: "Fraction 0-1 of revenue paid with the payment method, within the other grouped dimensions (value basis; 'share of sales dollars' or 'share of sales value' asks for this). Return the fraction as is (do not multiply by 100), together with Revenue and Revenue All Payment Methods"
+    synonyms:
+      - share of sales dollars
+      - payment value mix
+      - share of sales value by card
     format:
       type: percentage
   - name: Selling Franchise Count
@@ -399,12 +424,51 @@ measures:
       currency_code: USD
   - name: Revenue Growth (Day over Day)
     expr: (MEASURE(`Daily Revenue`) - MEASURE(`Prior Day Revenue`)) / MEASURE(`Prior Day Revenue`)
-    comment: "Fraction of revenue change versus the previous calendar day (0.05 = 5 percent growth); query grouped by Transaction Date; the only growth grain with a prior period in the observed 17 days"
+    comment: "Fraction of revenue change versus the previous calendar day (0.05 = 5 percent growth); return the fraction as is (do not multiply by 100), also for 'daily percentage change'; query grouped by Transaction Date; the biggest jump versus the day before is the highest value of this measure; the only growth grain with a prior period in the observed 17 days"
     synonyms:
       - DoD growth
       - daily growth
+      - daily percentage change
+      - jump in sales versus the day before
+      - day over day change
     format:
       type: percentage
+  - name: Active Customers
+    expr: COUNT(DISTINCT source.customerID)
+    comment: "Number of distinct customers with at least one sale in the slice (buying customers)"
+    synonyms:
+      - unique customers
+      - buying customers
+      - different customers
+      - unique buyers
+      - number of buyers
+    format:
+      type: number
+  - name: Revenue per Customer
+    expr: MEASURE(`Revenue`) / MEASURE(`Active Customers`)
+    comment: "Revenue per buying customer in the slice, USD per customer"
+    synonyms:
+      - spend per customer
+    format:
+      type: currency
+      currency_code: USD
+  - name: Units per Customer
+    expr: MEASURE(`Units Sold`) / MEASURE(`Active Customers`)
+    comment: "Units sold per buying customer in the slice, units per customer"
+    synonyms:
+      - units per buying customer
+      - items per customer
+    format:
+      type: number
+  - name: Purchase Frequency
+    expr: MEASURE(`Transaction Count`) / MEASURE(`Active Customers`)
+    comment: "Transactions per buying customer in the slice (how often each customer came back), transactions per customer"
+    synonyms:
+      - transactions per customer
+      - visits per customer
+      - repeat visits per customer
+    format:
+      type: number
 
 materialization:
   mode: relaxed

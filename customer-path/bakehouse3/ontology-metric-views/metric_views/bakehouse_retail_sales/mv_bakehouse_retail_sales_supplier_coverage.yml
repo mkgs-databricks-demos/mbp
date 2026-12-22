@@ -58,13 +58,15 @@ dimensions:
       - raw material
   - name: Supplier Continent
     expr: supplier.continent
-    comment: "Continent of the supplier; null without a supplier record"
+    comment: "Continent of the supplier; null without a supplier record (keep the null group when grouping by it unless the question limits to stores with a supplier on file)"
   - name: Supplier City
     expr: supplier.city
     comment: "City of the supplier; null without a supplier record"
   - name: Supplier Size
     expr: supplier.size
-    comment: "Supplier size band: S, M, L, XL or XXL; null without a supplier record"
+    comment: "Supplier size band: S, M, L, XL or XXL; null without a supplier record. 'Large suppliers' means = 'L'; filter with exact equality, never LIKE or ILIKE ('%L%' also matches XL and XXL)"
+    synonyms:
+      - size of supplier
   - name: Supplier Approved
     expr: supplier.approved
     comment: "Supplier approval flag ('Y' for every supplier in the data); null without a supplier record"
@@ -102,6 +104,35 @@ measures:
       type: number
   - name: Supplier Record Coverage Rate
     expr: MEASURE(`Supplied Franchise Count`) / MEASURE(`Franchise Count`)
-    comment: "Fraction 0-1 of franchise stores whose supplier id matches a supplier record"
+    comment: "Fraction 0-1 of franchise stores whose supplier id matches a supplier record (share of franchises with a supplier on file). Not the supplier approval rate: use Approved Supplier Share for that"
+    synonyms:
+      - share of franchises with a supplier on file
+      - supplier on file rate
     format:
       type: percentage
+  - name: Approved Supplier Count
+    expr: COUNT(DISTINCT supplier.supplierID) FILTER (WHERE supplier.approved = 'Y')
+    comment: "Number of distinct suppliers with a supplier record and approval flag 'Y' serving the stores in the slice"
+    synonyms:
+      - approved suppliers
+      - number of approved suppliers
+    format:
+      type: number
+  - name: Approved Supplier Share
+    expr: MEASURE(`Approved Supplier Count`) / MEASURE(`Supplier Count`)
+    comment: "Fraction 0-1 of distinct suppliers (with a supplier record) in the slice that are approved; return the fraction as is"
+    synonyms:
+      - supplier approval rate
+      - approved supplier share
+      - approval rate
+      - share of approved suppliers
+    format:
+      type: percentage
+  - name: Franchises per Supplier
+    expr: MEASURE(`Supplied Franchise Count`) / MEASURE(`Supplier Count`)
+    comment: "Average number of franchise stores each supplier (with a supplier record) serves in the slice, stores per supplier"
+    synonyms:
+      - stores per supplier
+      - average franchises served per supplier
+    format:
+      type: number

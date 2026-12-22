@@ -21,6 +21,14 @@ joins:
     cardinality: many_to_one
     rely:
       at_most_one_match: true
+    joins:
+      # verified: sales_franchises -> sales_suppliers on supplierID = supplierID, orphan_rate 0.4375 (same join as the sales view; supplier fields are null for the 21 stores without a supplier row)
+      - name: supplier
+        source: ${source_catalog}.${source_schema}.sales_suppliers
+        on: franchise.supplierID = supplier.supplierID
+        cardinality: many_to_one
+        rely:
+          at_most_one_match: true
 
 dimensions:
   - name: Transaction ID
@@ -43,7 +51,7 @@ dimensions:
     comment: "Home continent of the customer"
   - name: Customer State
     expr: customer.state
-    comment: "Home state or region of the customer as recorded; mixes full names and abbreviations (e.g. 'MS' and 'Mississippi'), so one state can appear under two labels"
+    comment: "Home state or region of the customer as recorded; mixes full names and abbreviations (e.g. 'MS' and 'Mississippi'), so one state can appear under two labels. State names repeat across countries: always return Customer Country alongside Customer State"
     synonyms:
       - state
       - region
@@ -65,9 +73,25 @@ dimensions:
       - store city
   - name: Franchise Country
     expr: franchise.country
-    comment: "Country of the franchise store (the US is coded 'US')"
+    comment: "Country of the franchise store (the US is coded 'US'); filter with exact equality, never LIKE or ILIKE"
     synonyms:
       - store country
+  - name: Franchise Size
+    expr: franchise.size
+    comment: "Franchise store size band: S, M, L, XL or XXL; filter with exact equality ('%XL%' also matches XXL)"
+    synonyms:
+      - store size
+  - name: Has Supplier Record
+    expr: CASE WHEN franchise.supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
+    comment: "'Yes' when the store's supplier id matches a supplier record (supplier on file), else 'No' (no supplier on file)"
+    synonyms:
+      - supplier on file
+      - has supplier
+  - name: Supplier Name
+    expr: franchise.supplier.name
+    comment: "Supplier that serves the store where the customer bought; null when the store has no supplier record"
+    synonyms:
+      - supplier
   - name: Transaction Date
     expr: CAST(source.dateTime AS DATE)
     comment: "Calendar date of the purchase"
@@ -77,9 +101,14 @@ dimensions:
     format:
       type: date
       date_format: year_month_day
+  - name: Transaction Week
+    expr: DATE_TRUNC('WEEK', source.dateTime)
+    comment: "Start (Monday 00:00) of the ISO week of the purchase, a timestamp; same values as Transaction Week in the sales view"
+    synonyms:
+      - week
   - name: Transaction Month
-    expr: CAST(DATE_TRUNC('MONTH', source.dateTime) AS DATE)
-    comment: "First day of the calendar month of the purchase"
+    expr: DATE_TRUNC('MONTH', source.dateTime)
+    comment: "Start (first day 00:00) of the calendar month of the purchase, a timestamp; same values as Transaction Month in the sales view"
     synonyms:
       - month
     format:
@@ -89,8 +118,8 @@ dimensions:
     expr: DATE_FORMAT(source.dateTime, 'yyyy-MM')
     comment: "Calendar month of the purchase as a yyyy-MM label"
   - name: Transaction Quarter
-    expr: CAST(DATE_TRUNC('QUARTER', source.dateTime) AS DATE)
-    comment: "First day of the calendar quarter of the purchase"
+    expr: DATE_TRUNC('QUARTER', source.dateTime)
+    comment: "Start (first day 00:00) of the calendar quarter of the purchase, a timestamp; same values as Transaction Quarter in the sales view"
     synonyms:
       - quarter
     format:
@@ -138,6 +167,8 @@ measures:
     synonyms:
       - transactions per customer
       - visit frequency
+      - repeat visits per customer
+      - how often customers come back
     format:
       type: number
   - name: Revenue per Customer

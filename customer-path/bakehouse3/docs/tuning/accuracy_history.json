@@ -46,5 +46,61 @@
       "correct": 67,
       "n": 114
     }
+  },
+  {
+    "benchmark_version": 7,
+    "changes": [
+      "sales: added Supplier Size, Has Supplier Record, Customer State dimensions",
+      "sales: added Active Customers, Revenue per Customer, Units per Customer, Purchase Frequency measures",
+      "sales: synonyms on DoD growth, Payment Mix Share (Revenue), Product Mix Share (Units)",
+      "sales: comments: exact equality guidance on Franchise Country/Size, keep null group on Supplier Continent, fraction-not-percentage on mix shares",
+      "sales: Transaction Week/Month/Quarter expr changed to TIMESTAMP (DATE_TRUNC without CAST)",
+      "supplier_coverage: added Approved Supplier Count, Approved Supplier Share, Franchises per Supplier measures; Supplier Size synonym+comment",
+      "customer_activity: added franchise\u2192supplier nested join, Transaction Week dim, Franchise Size/Has Supplier Record/Supplier Name dims; Purchase Frequency synonyms"
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.7547169811320755,
+        "correct": 40,
+        "n": 53
+      },
+      "holdout": {
+        "accuracy": 0.75,
+        "correct": 6,
+        "n": 8
+      },
+      "tuning": {
+        "accuracy": 0.7555555555555555,
+        "correct": 34,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fdc59255138cbccfa9679243a123",
+    "execution_mode": "chat",
+    "followup": {
+      "chains": {
+        "n": 8,
+        "correct": 1,
+        "accuracy": 0.125
+      },
+      "turns": {
+        "n": 24,
+        "correct": 12,
+        "accuracy": 0.5
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8536585365853658,
+      "correct": 35,
+      "n": 41
+    },
+    "iteration": 1,
+    "label": "Tuning iteration 1: MV-first (synonyms, comments, dimensions, measures, format)",
+    "started_at": "2026-12-22T05:45:44.577718+00:00",
+    "tuning": {
+      "accuracy": 0.8070175438596491,
+      "correct": 92,
+      "n": 114
+    }
   }
 ]
