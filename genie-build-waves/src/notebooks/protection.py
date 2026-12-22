@@ -181,6 +181,51 @@ def _overlap_warnings(m: dict, entries: list[dict], warnings: list) -> None:
                                 f"{e['name_pattern']!r} ({e['reason']}); sessions may read it but not change it")
 
 
+def protected_entries(m: dict) -> list[dict]:
+    """The well-formed protected_resources entries (invalid ones are setup errors)."""
+    pr = m.get("protected_resources")
+    if not isinstance(pr, list):
+        return []
+    return [e for e in pr if isinstance(e, dict) and e.get("type") in RESOURCE_TYPES
+            and _nonempty_str(e.get("name_pattern")) and _nonempty_str(e.get("reason"))]
+
+
+def target_hits(m: dict, target: str, entries: list[dict] | None = None) -> list[dict]:
+    """Protected entries that an authorization target names.
+
+    `runtime_target:<key>` resolves to the target's type and name (app, job, pipeline; table
+    targets as uc_object). `bundle:<root>` names a bundle, which is no protected type. Any other
+    target is a path or object name and is matched against every entry.
+    """
+    entries = protected_entries(m) if entries is None else entries
+    if not isinstance(target, str) or not entries:
+        return []
+    if target.startswith("bundle:"):
+        return []
+    if target.startswith("runtime_target:"):
+        t = (m.get("runtime_targets") or {}).get(target[len("runtime_target:"):]) or {}
+        ptype = TARGET_TYPE_TO_PROTECTED.get(t.get("type"))
+        names = [n for n in (t.get("name"), t.get("id")) if isinstance(n, str) and n]
+        return [e for e in entries if e["type"] == ptype
+                and any(pattern_matches(ptype, n, e["name_pattern"]) for n in names)]
+    return [e for e in entries if pattern_matches(e["type"], target, e["name_pattern"])]
+
+
+PROTECTED_HEADING = "Protected resources (owner rule: never change, deploy, run, write, drop or delete these, even if an approval above seems to cover them)"
+
+
+def render_protected(m: dict) -> str:
+    """Sentence appended to every session's authorizations line, or "" when nothing is protected."""
+    entries = protected_entries(m)
+    if not entries:
+        return ""
+    items = [f"({i}) {e['type']} `{e['name_pattern']}` ({e['reason']})" for i, e in enumerate(entries, 1)]
+    return (f"{PROTECTED_HEADING}: " + "; ".join(items)
+            + ". Patterns are shell globs. Reading them is fine. If your scope needs a change to one, do not "
+              "make it: stop that step, set status blocked with blocked_on request, and add a requests entry "
+              "with to owner, the resource as path, the change and why.")
+
+
 def validate_protection(m: dict, now: datetime | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for protected_resources, blackout_windows and blackout_margin_minutes."""
     errors, warnings = [], []

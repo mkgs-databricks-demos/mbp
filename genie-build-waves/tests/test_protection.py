@@ -140,6 +140,104 @@ def test_overlap_warnings_owned_paths_and_runtime_targets():
     assert not any("runtime_targets.a2" in w for w in warns)
 
 
+# --- Phase 4: authorizations rendering and approval conflicts ------------------
+
+from authorizations import (  # noqa: E402
+    NONE_TEXT,
+    filter_monitor_grants,
+    protected_approval_errors,
+    render_authorizations,
+)
+from protection import PROTECTED_HEADING, render_protected, target_hits  # noqa: E402
+
+PROT = [{"type": "uc_object", "name_pattern": "hls_fde.demo_*.*", "reason": "customer demo"},
+        {"type": "app", "name_pattern": "demo-app", "reason": "live demo"},
+        {"type": "workspace_path", "name_pattern": "config/prod/*", "reason": "prod config"}]
+TARGETS = {"live": {"type": "app", "name": "demo-app"}, "dev": {"type": "app", "name": "dev-app"},
+           "claims": {"type": "table", "name": "HLS_FDE.demo_1.claims"},
+           "etl": {"type": "job", "name": "etl", "id": "123"}}
+
+
+def test_target_hits_by_target_kind():
+    m = {"protected_resources": PROT, "runtime_targets": TARGETS}
+    assert [e["type"] for e in target_hits(m, "runtime_target:live")] == ["app"]
+    assert target_hits(m, "runtime_target:dev") == []
+    assert [e["type"] for e in target_hits(m, "runtime_target:claims")] == ["uc_object"]
+    assert target_hits(m, "runtime_target:missing") == []
+    assert target_hits(m, "bundle:build_root") == []
+    assert [e["type"] for e in target_hits(m, "hls_fde.demo_2.t")] == ["uc_object"]
+    assert [e["type"] for e in target_hits(m, "config/prod/app.yml")] == ["workspace_path"]
+    assert target_hits(m, "src/app.py") == []
+    m_job = {"protected_resources": [{"type": "job", "name_pattern": "123", "reason": "r"}], "runtime_targets": TARGETS}
+    assert target_hits(m_job, "runtime_target:etl")  # job ids match too
+    assert target_hits({"runtime_targets": TARGETS}, "runtime_target:live") == []
+
+
+def test_render_protected_text():
+    assert render_protected({}) == ""
+    assert render_protected({"protected_resources": [{"type": "bogus", "name_pattern": "x", "reason": "r"}]}) == ""
+    text = render_protected({"protected_resources": PROT})
+    assert text.startswith(PROTECTED_HEADING)
+    assert "(1) uc_object `hls_fde.demo_*.*` (customer demo)" in text
+    assert "(3) workspace_path `config/prod/*` (prod config)" in text
+    assert "blocked_on request" in text and "to owner" in text
+
+
+def test_render_authorizations_appends_protected_block_last():
+    edit = {"session_id": "01", "mode": "edit"}
+    assert render_authorizations({}, edit) == NONE_TEXT  # unchanged without protection
+    m = {"protected_resources": PROT, "runtime_targets": TARGETS}
+    out = render_authorizations(m, edit)
+    assert out.startswith(NONE_TEXT) and out.endswith(render_protected(m))
+    conv = {"session_id": "02", "mode": "converge", "runtime_targets": ["dev"]}
+    out = render_authorizations(m, conv)
+    assert "`bundle.deploy`" in out and out.index("is not approved.") < out.index(PROTECTED_HEADING)
+    assert "\n" not in out  # for_each input values stay one line
+
+
+def test_protected_approval_errors_tiers_1_and_2():
+    m = {"protected_resources": PROT, "runtime_targets": TARGETS,
+         "defaults": {"authorizations": [{"action": "sql.ddl", "target": "hls_fde.demo_1.claims"}]},
+         "waves": [{"wave_id": "1", "sessions": [
+                       {"session_id": "01", "mode": "converge", "runtime_targets": ["live"]},
+                       {"session_id": "02", "mode": "edit",
+                        "authorizations": [{"action": "workspace.write", "target": "config/prod/x.yml"},
+                                           {"action": "workspace.write", "target": "src/x.py"}]}]},
+                   {"wave_id": "0", "archived": True, "sessions": [
+                       {"session_id": "00", "mode": "converge", "runtime_targets": ["live"]}]}]}
+    errs = protected_approval_errors(m)
+    # implied deploy is on bundle:build_root (not protected); the app itself is a runtime target with no run action,
+    # so session 01's implied approvals do not hit. Defaults hit for both runnable sessions; 02's own entry hits once.
+    assert any("session 01" in e and "sql.ddl" in e and "from authorizations" in e for e in errs)
+    assert any("session 02" in e and "config/prod/x.yml" in e for e in errs)
+    assert not any("src/x.py" in e for e in errs)
+    assert not any("session 00" in e for e in errs)  # archived waves skipped
+    assert len(errs) == len(set(errs))
+    assert protected_approval_errors({"waves": m["waves"]}) == []
+
+
+def test_implied_run_of_protected_job_is_an_error():
+    m = {"protected_resources": [{"type": "job", "name_pattern": "etl", "reason": "nightly prod"}],
+         "runtime_targets": TARGETS,
+         "waves": [{"wave_id": "1", "sessions": [{"session_id": "01", "mode": "converge", "runtime_targets": ["etl"]}]}]}
+    errs = protected_approval_errors(m)
+    assert len(errs) == 1 and "jobs.run_now" in errs[0] and "implied by its mode" in errs[0]
+    errs, _ = validate_manifest(m)
+    assert any("names protected job 'etl'" in e for e in errs)
+
+
+def test_monitor_grant_on_protected_target_is_dropped():
+    m = {"protected_resources": PROT, "runtime_targets": TARGETS,
+         "authorization_policy": {"monitor_may_authorize": [{"action": "workspace.write", "scope": "owned_paths"}]},
+         "waves": [{"wave_id": "1", "sessions": [{"session_id": "01", "mode": "edit",
+                                                  "owned_paths": ["config/*", "src/*"]}]}]}
+    grants = [{"session": "01", "action": "workspace.write", "target": "config/prod/a.yml", "evidence": "run 1: refused"},
+              {"session": "01", "action": "workspace.write", "target": "src/a.py", "evidence": "run 1: refused"}]
+    kept, dropped = filter_monitor_grants(m, grants)
+    assert [g["target"] for g in kept["01"]] == ["src/a.py"]
+    assert len(dropped) == 1 and "target is protected" in dropped[0][1]
+
+
 def test_validate_manifest_includes_protection_errors():
     errs, _ = validate_manifest({"protected_resources": [{"type": "table", "name_pattern": "a", "reason": "r"}]})
     assert any("protected_resources[0]: type must be one of" in e for e in errs)
