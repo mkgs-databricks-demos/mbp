@@ -277,6 +277,11 @@ def compute_ledger(manifest: dict, run_files: dict, runs: dict | None = None, *,
             "tried_in_runs": [t[0] for t in tries],
             "history": [str((t[1]["data"] or {}).get("status")) for t in tries],
         })
+        pr = g.get("protected_resources") if isinstance(g.get("protected_resources"), dict) else {}
+        if pr.get("hits"):  # P6: a reported change to a protected resource (the gate failed the wave)
+            ledger_waves[-1]["protected_hits"] = [
+                {k: h.get(k) for k in ("session", "field", "name", "type", "name_pattern", "reason")}
+                for h in pr["hits"] if isinstance(h, dict)]
         if status != "pass":
             not_passed.append((w, status, rid))
 

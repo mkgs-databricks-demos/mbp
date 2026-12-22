@@ -82,7 +82,9 @@ An approval that names a protected resource is a setup error: a tier 2 entry in 
 
 Every session's `authorizations` line ends with a `Protected resources (owner rule: ...)` sentence listing each entry; the runner skill then stops a step that needs a change to one with `status: "blocked"`, `blocked_on: "request"` and a `requests` entry to `owner` whose `why` starts with `protected:`, and the integrator lists the protected entries in its wave summary.
 
-How later phases of the plan use them: the gate fails a wave whose session status reports changing one (`files_changed`, `assets_changed`, `attempts[].files_changed`); `w<w>_sync` fails with `BLACKOUT: <reason>` inside a window, and the monitor starts and repairs nothing inside one or within the margin before it. Protection is by instruction and report, not by permissions: a session that changes a protected resource without reporting it is not caught.
+The wave gate fails a wave whose session status reports changing one (`files_changed`, `assets_changed`, `attempts[].files_changed`, matched with the same case rules), whatever the session's status. The gate result records `protected_resources: {entries, hits}` and the build ledger's wave entry lists `protected_hits` (session, field, name, type, name_pattern, reason). A protected hit needs an owner's review before a repair.
+
+How later phases of the plan use them: `w<w>_sync` fails with `BLACKOUT: <reason>` inside a window, and the monitor starts and repairs nothing inside one or within the margin before it. Protection is by instruction and report, not by permissions: a session that changes a protected resource without reporting it is not caught.
 
 ## Continuation Passes
 

@@ -211,6 +211,56 @@ def target_hits(m: dict, target: str, entries: list[dict] | None = None) -> list
     return [e for e in entries if pattern_matches(e["type"], target, e["name_pattern"])]
 
 
+# Status-file fields that list what a session changed (runner skill status example).
+CHANGE_FIELDS = ("files_changed", "assets_changed")
+
+
+def _item_name(item):
+    """A changed-item entry is a string, or an object with path / name / target."""
+    if isinstance(item, str):
+        return item
+    if isinstance(item, dict):
+        for k in ("path", "name", "target", "full_name"):
+            if isinstance(item.get(k), str):
+                return item[k]
+    return None
+
+
+def protected_hits(status, entries: list[dict]) -> list[dict]:
+    """Changed items in a session status file that match a protected entry (P6 gate check).
+
+    Looks at `files_changed`, `assets_changed` and every `attempts[].files_changed`. Each hit is
+    `{"field", "name", "type", "name_pattern", "reason"}`, one per (name, entry); a name listed in
+    several fields is reported once, under the first field. Only reported changes are seen: a
+    session that changes a protected resource without listing it is not caught.
+    """
+    if not isinstance(status, dict) or not entries:
+        return []
+    named = []
+    for f in CHANGE_FIELDS:
+        named += [(f, _item_name(i)) for i in (status.get(f) or []) if isinstance(status.get(f), list)]
+    for n, a in enumerate(status.get("attempts") or [] if isinstance(status.get("attempts"), list) else []):
+        if isinstance(a, dict) and isinstance(a.get("files_changed"), list):
+            named += [(f"attempts[{n}].files_changed", _item_name(i)) for i in a["files_changed"]]
+    hits, seen = [], set()
+    for field, name in named:
+        if not name:
+            continue
+        for e in entries:
+            key = (name, e["type"], e["name_pattern"])
+            if key not in seen and pattern_matches(e["type"], name, e["name_pattern"]):
+                seen.add(key)
+                hits.append({"field": field, "name": name, "type": e["type"],
+                             "name_pattern": e["name_pattern"], "reason": e["reason"]})
+    return hits
+
+
+def protected_hit_problem(session_id, hit: dict) -> str:
+    """One gate problem line for a hit (the gate fails the wave on any)."""
+    return (f"session {session_id}: protected {hit['type']} {hit['name_pattern']!r} changed "
+            f"({hit['field']}: {hit['name']}; {hit['reason']}); an owner must review it before a repair")
+
+
 PROTECTED_HEADING = "Protected resources (owner rule: never change, deploy, run, write, drop or delete these, even if an approval above seems to cover them)"
 
 

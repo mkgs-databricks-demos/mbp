@@ -238,6 +238,64 @@ def test_monitor_grant_on_protected_target_is_dropped():
     assert len(dropped) == 1 and "target is protected" in dropped[0][1]
 
 
+# --- Phase 5: gate hits and ledger ---------------------------------------------
+
+import json  # noqa: E402
+
+import build_ledger as bl  # noqa: E402
+from protection import protected_entries, protected_hit_problem, protected_hits  # noqa: E402
+
+
+def test_protected_hits_reads_all_change_fields():
+    entries = protected_entries({"protected_resources": PROT})
+    st = {"status": "pass",
+          "files_changed": ["src/a.py", "config/prod/app.yml"],
+          "assets_changed": ["HLS_FDE.Demo_1.Claims", {"name": "hls_fde.other.t"}, 7, None],
+          "attempts": [{"n": 1, "files_changed": ["config/prod/app.yml", "config/prod/b.yml"]}, "junk"]}
+    hits = protected_hits(st, entries)
+    assert [(h["field"], h["name"], h["type"]) for h in hits] == [
+        ("files_changed", "config/prod/app.yml", "workspace_path"),
+        ("assets_changed", "HLS_FDE.Demo_1.Claims", "uc_object"),  # case-insensitive
+        ("attempts[0].files_changed", "config/prod/b.yml", "workspace_path"),  # app.yml reported once
+    ]
+    assert hits[1]["reason"] == "customer demo"
+
+
+def test_protected_hits_empty_cases():
+    entries = protected_entries({"protected_resources": PROT})
+    assert protected_hits(None, entries) == []
+    assert protected_hits({"files_changed": ["config/prod/a"]}, []) == []
+    assert protected_hits({"files_changed": "config/prod/a", "attempts": {}}, entries) == []
+    assert protected_hits({"status": "blocked", "files_changed": ["src/a.py"],
+                           "requests": [{"to": "owner", "path": "config/prod/a.yml"}]}, entries) == []
+
+
+def test_protected_hit_problem_line():
+    h = {"field": "assets_changed", "name": "hls_fde.demo_1.t", "type": "uc_object",
+         "name_pattern": "hls_fde.demo_*.*", "reason": "customer demo"}
+    msg = protected_hit_problem("03", h)
+    assert msg.startswith("session 03: protected uc_object 'hls_fde.demo_*.*' changed")
+    assert "assets_changed: hls_fde.demo_1.t" in msg and "customer demo" in msg
+
+
+def test_ledger_copies_protected_hits_only_when_present(tmp_path):
+    man = {"status_dir": ".s", "waves": [{"wave_id": "1", "sessions": [{"session_id": "01"}]},
+                                          {"wave_id": "2", "sessions": [{"session_id": "02"}]}]}
+    hit = {"session": "01", "field": "files_changed", "name": "config/prod/a.yml", "type": "workspace_path",
+           "name_pattern": "config/prod/*", "reason": "prod config", "extra": "dropped"}
+    d = tmp_path / "100"
+    d.mkdir()
+    (d / "wave_1_gate_result.json").write_text(json.dumps(
+        {"wave": "1", "status": "fail", "sessions": {"01": {}}, "problems": ["p"],
+         "protected_resources": {"entries": 1, "hits": [hit]}}))
+    (d / "wave_2_gate_result.json").write_text(json.dumps(
+        {"wave": "2", "status": "pass", "sessions": {"02": {}}, "protected_resources": {"entries": 1, "hits": []}}))
+    led = bl.compute_ledger(man, bl.read_status_root(str(tmp_path), man), {}, now=0)
+    w1, w2 = led["waves"]
+    assert w1["protected_hits"] == [{k: v for k, v in hit.items() if k != "extra"}]
+    assert "protected_hits" not in w2
+
+
 def test_validate_manifest_includes_protection_errors():
     errs, _ = validate_manifest({"protected_resources": [{"type": "table", "name_pattern": "a", "reason": "r"}]})
     assert any("protected_resources[0]: type must be one of" in e for e in errs)
