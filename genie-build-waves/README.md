@@ -281,6 +281,7 @@ Which tasks to name in `rerun_tasks`:
 | What failed | `rerun_tasks` |
 |---|---|
 | The branch sync, or a fix was pushed to the build branch from outside the `build_root` Git folder | `wN_sync` |
+| `BLACKOUT` (the wave was due to start inside a blackout window or its margin) | `wN_sync`, after the time the message gives; not counted in the ledger's `budget.total` |
 | A session that ended `fail`, `blocked` or `error`, timed out or crashed, and must run again (cause fixed) | `wN_sessions`, `wN_integrate`, `wN_gate`; `wN_sync` instead when the fix was pushed to the build branch. Instances without session jobs: see **Why not repair?** below |
 | An owner decision: the owner set the session's status file to `pass`, no session runs again | `wN_integrate`, `wN_gate` |
 | Only the integrator (sessions passed) | `wN_integrate`, `wN_gate` |
@@ -344,7 +345,7 @@ An agent outside the workspace (a coding agent, an operations agent) can watch b
 
 **What setup grants** when `monitor_principal` is set (`monitor_grants.py`): `USE CATALOG` on `skills_catalog`, `USE SCHEMA` on `skills_schema`, and `READ VOLUME` on the monitor skill only. That is the minimum to read one skill: UC Skills use the volume privileges, and `READ VOLUME` is granted on the skill, not the schema, so the other skills (and any volumes) in the schema stay private. Grants the principal already holds, directly or through a group, are skipped. Setup grants as its job's `run_as` identity, which needs `MANAGE` (or ownership) on the catalog, schema and skill; when a grant fails, setup prints the `databricks grants update ...` command for an owner and carries on.
 
-Setup also grants `CAN_READ` on the **build Git folder** (backlog item 33): it walks up from `build_root` to the Git folder, keeps any read-or-higher level the principal already holds (directly, through a group, or inherited from a parent folder), else adds `CAN_READ` with a PATCH that leaves the other entries alone. The result is `monitor_grants.git_folder` in the setup output: `granted`, `already_held`, or `failed` with the `databricks permissions update repos <id> --json ...` command a manager of the folder can run. Without this grant the failure is quiet (`workspace get-status` works, `export` says the path doesn't exist), so the monitor checks it with an export of the manifest before it acts (monitor skill section 0 step 10). Like the UC grants it is additive: after changing or clearing `monitor_principal`, remove the old principal from the Git folder's permissions by hand. Unlike the job grant, these UC grants are additive: after changing or clearing `monitor_principal`, revoke the old principal's UC grants by hand. Leave `monitor_principal` empty (the default) for no grants.
+Setup also grants `CAN_READ` on the **build Git folder** (backlog item 33): it walks up from `build_root` to the Git folder, keeps any read-or-higher level the principal already holds (directly, through a group, or inherited from a parent folder), else adds `CAN_READ` with a PATCH that leaves the other entries alone. The result is `monitor_grants.git_folder` in the setup output: `granted`, `already_held`, or `failed` with the `databricks permissions update repos <id> --json ...` command a manager of the folder can run. Without this grant the failure is quiet (`workspace get-status` works, `export` says the path doesn't exist), so the monitor checks it with an export of the manifest before it acts (monitor skill section 0 step 10). Unlike the job grant, the UC and Git folder grants are additive: after changing or clearing `monitor_principal`, revoke the old principal's UC grants and remove it from the Git folder's permissions by hand. Leave `monitor_principal` empty (the default) for no grants.
 
 Genie Code prompt to wire it up:
 
@@ -389,6 +390,16 @@ Sessions also have **modes** (`edit`, `execute`, `configure`, `converge`) that c
 * Never put the build-waves job in the bundle a `converge` session deploys — the deploy would reset the running build job.
 * Notebook/SQL execution only where `allow_execute: true` (default for `execute`/`configure` sessions).
 * `.build-status/` is never committed.
+* Resources listed in `protected_resources` are never changed, and no wave starts inside a `blackout_windows` entry (next section).
+
+## Protected resources and blackout windows
+
+Owner constraints that hold for the whole build go in the manifest, not in plan text (P6; field rules in [docs/manifest-schema.md](docs/manifest-schema.md), section "Protected Resources and Blackout Windows").
+
+* **`protected_resources`**: `[{"type", "name_pattern", "reason"}]` for UC objects, volume paths, clean rooms, jobs, pipelines, apps, workspace paths and serving endpoints. Setup refuses an approval that names one, warns when a runnable wave owns a protected path or targets a protected job, app, pipeline or table, and drops a monitor grant on one. Every session's prompt lists them: a session that needs to change one stops `blocked` with a request to the owner (`why: "protected: <reason>"`) and does not make the change. The gate fails the wave if a session reports changing one anyway (`protected_resources: {entries, hits}` in the gate result, `protected_hits` in the build ledger).
+* **`blackout_windows`**: `[{"start", "end", "tz", "reason"}]` in local time with an IANA zone (DST handled), plus `blackout_margin_minutes` (default 30) before each window. Inside a window or its margin, `w<wave>_sync` pulls nothing and writes `SYNC_FAILED: ... BLACKOUT: <reason> until <time> (<tz>); repair from w<wave>_sync after it`, so the wave starts no session; the sync task itself ends SUCCESS and the wave's sync condition stops the wave. `build_verdict` marks the wave `blackout: true`, `rerun_by: repair`. Repair from `wN_sync` after the window; the event is kept in `wave_<N>_blackouts.json`, and that repair is shown as `budget.blackout_repairs`, not counted in `budget.total`. A monitor acts on nothing during a window (monitor skill guardrail 11).
+
+To move or end a window early, edit `waves.json` **in the `build_root` Git folder itself** (commit and push from there while no run is active), then repair from `wN_sync`. The sync checks the window in the folder's copy of the manifest *before* it pulls, and pulls nothing during a blackout, so a window edit pushed from another clone is not seen until the old window ends. Checked end to end on a scratch instance on 2026-12-22 (plan `docs/plans/2026-12-22_protected-resources-and-monitor-read-plan.md`, phase 7).
 
 ## Manifest reference
 

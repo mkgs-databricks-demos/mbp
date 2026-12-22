@@ -1,5 +1,17 @@
 # Session Summaries — genie-build-waves
 
+## 2026-12-22
+
+| Session | Summary |
+|---|---|
+| [protected-resources-monitor-read](2026-12-22_protected-resources-monitor-read.md) | Backlog P6 and item 33 on `mg-genie-build-waves-level5-prereqs`: setup grants the monitor `CAN_READ` on the build Git folder (monitor skill section 0 step 10 checks it); `protected_resources` (setup checks, session prompt, gate `protected_hits`) and `blackout_windows` (`BLACKOUT` at `w<w>_sync`, repair after, `budget.blackout_repairs`). Scratch end-to-end passed with a non-admin SPN. Setup now fails fast with `AUTOMATION_QUOTA` at the Genie automation limit. Findings: window edits must be pushed from the build Git folder; CLI v1.33.0 makes `bundle validate --strict` fail when `monitor_principal` is empty. 380 pass. |
+
+## 2026-12-21
+
+| Session | Summary |
+|---|---|
+| [build-ledger](2026-12-21_build-ledger.md) | Build ledger plan done (items 12, 26, 31, P5): `build_ledger.json` written by every gate and `build_verdict`, budget of fresh runs + repairs, framework requests, monitor reads it (section 0 step 9) and keeps a journal. Validated on scratch instance `-ledger-test`. 296 pass. |
+
 ## 2026-12-20
 
 | Session | Summary |
