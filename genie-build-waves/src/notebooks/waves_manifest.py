@@ -705,10 +705,30 @@ def make_verdict_task(gate_keys: list[str], notebook_path: str) -> dict:
 
 # Job parameters of both session jobs (resources/build_waves_session*.job.yml), in order.
 # run_id is the BUILD run id (the plan's parent_run_id): status files are keyed by it.
+# skip_passed_from_run (plan phase 6, D5): an earlier BUILD run id whose pass status files the
+# session job's reuse_check may copy (session committed on the branch head); empty = never.
 SESSION_JOB_PARAMS = ["session_id", "title", "wave", "run_id", "continuation", "authorizations",
-                      "branch", "build_root", "manifest_path"]
+                      "branch", "build_root", "manifest_path", "skip_passed_from_run"]
 SESSION_TASK_KEY = "session"
 SESSION_CHECK_TASK_KEY = "status_check"
+SESSION_REUSE_TASK_KEY = "reuse_check"  # notebook: copies a passed status file, never raises
+SESSION_REUSED_TASK_KEY = "reused"      # If/else on reuse_check's `reused` value
+SESSION_REUSE_TIMEOUT_MIN = 10
+# Build job parameters (setup resets their defaults; repair_run falls back to them).
+BUILD_JOB_PARAMS = ["branch", "build_root", "manifest_path", "skip_passed_from_run"]
+
+
+def build_job_parameters(m: dict, build_root: str, manifest_path: str) -> list[dict]:
+    """Job parameter defaults of the build job. skip_passed_from_run defaults to empty: a fresh
+    run sets it to reuse an earlier run's passed sessions (plan phase 6, D5)."""
+    defaults = {"branch": m.get("branch", ""), "build_root": build_root, "manifest_path": manifest_path}
+    return [{"name": p, "default": str(defaults.get(p, ""))} for p in BUILD_JOB_PARAMS]
+
+
+def reuse_notebook_path(check_notebook_path: str) -> str:
+    """session_reuse_check sits next to session_status_check, with the same extension."""
+    ext = os.path.splitext(check_notebook_path)[1]
+    return os.path.join(os.path.dirname(check_notebook_path), f"session_reuse_check{ext}")
 SESSION_CHECK_TIMEOUT_MIN = 15  # status_check's own work (reads, one status file), beyond a re-run
 SESSION_JOB_MIN_CONCURRENT_RUNS = 20  # the bundle default; setup only raises it
 
@@ -751,7 +771,8 @@ def make_session_run_task(task_key: str, session_job_id, params: dict, timeout_m
     task run, so a re-run session in status_check has the same limit. No retries: a failed
     iteration is a deliberate session verdict, and a retry would start a new session job run.
     """
-    job_params = {**params, "title": "{{input.title}}"}
+    job_params = {"skip_passed_from_run": "{{job.parameters.skip_passed_from_run}}", **params,
+                  "title": "{{input.title}}"}
     missing = [p for p in SESSION_JOB_PARAMS if p not in job_params]
     if missing:
         raise ValueError(f"{task_key}: session job parameters missing: {missing}")
@@ -777,8 +798,14 @@ def _session_runner_task(m: dict, configuration_ids: dict, retries: dict | None)
 
 
 def session_job_tasks(m: dict, configuration_ids: dict, check_notebook_path: str, session_only_job_id,
-                      retries: dict | None = None) -> list[dict]:
-    """Tasks of the session job: the runner, then status_check (run_if ALL_DONE).
+                      retries: dict | None = None, reuse_path: str | None = None) -> list[dict]:
+    """Tasks of the session job: reuse_check -> reused (If/else) -> session (outcome false), then
+    status_check (run_if ALL_DONE).
+
+    reuse_check (plan phase 6, D5) copies the session's pass status file from the run named by
+    skip_passed_from_run when its work is on the branch head, and sets `reused`; it never raises.
+    When reused, the runner is Excluded. A task whose dependencies are all Excluded is itself
+    Excluded, so status_check also depends on reuse_check (never Excluded) and still checks.
 
     status_check gets the session job's job parameters as widgets; its own parameters are this
     run's ids (repair detection) and the session-only job (re-run in a repair). No retries and no
@@ -794,13 +821,30 @@ def session_job_tasks(m: dict, configuration_ids: dict, check_notebook_path: str
             "session_job_id": str(session_only_job_id),
             "rerun_timeout_minutes": timeout,
         },
-        depends_on=[SESSION_TASK_KEY],
+        depends_on=[SESSION_REUSE_TASK_KEY, SESSION_TASK_KEY],
         run_if="ALL_DONE",
         timeout_minutes=timeout + SESSION_CHECK_TIMEOUT_MIN,
     )
     check["max_retries"] = 0
     check["disable_auto_optimization"] = True
-    return [_session_runner_task(m, configuration_ids, retries), check]
+    reuse = make_notebook_task(
+        task_key=SESSION_REUSE_TASK_KEY,
+        notebook_path=reuse_path or reuse_notebook_path(check_notebook_path),
+        params={},
+        timeout_minutes=SESSION_REUSE_TIMEOUT_MIN,
+    )
+    reused = {
+        "task_key": SESSION_REUSED_TASK_KEY,
+        "condition_task": {
+            "op": "EQUAL_TO",
+            "left": "{{" + f"tasks.{ref_ident(SESSION_REUSE_TASK_KEY)}.values.reused" + "}}",
+            "right": "true",
+        },
+        "depends_on": [{"task_key": SESSION_REUSE_TASK_KEY}],
+    }
+    runner = _session_runner_task(m, configuration_ids, retries)
+    runner["depends_on"] = [{"task_key": SESSION_REUSED_TASK_KEY, "outcome": "false"}]
+    return [reuse, reused, runner, check]
 
 
 def session_only_job_tasks(m: dict, configuration_ids: dict, retries: dict | None = None) -> list[dict]:

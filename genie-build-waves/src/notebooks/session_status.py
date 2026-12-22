@@ -421,7 +421,8 @@ def _genie(output: dict):
 
 
 def iteration_session(iteration_output: dict, get_run, get_run_output,
-                      session_key: str = "session", check_key: str = "status_check"):
+                      session_key: str = "session", check_key: str = "status_check",
+                      reuse_key: str = "reuse_check"):
     """(info, warnings) for one for_each iteration, inline runner or session job run.
 
     iteration_output: runs/get-output of the iteration. get_run / get_run_output: callables taking
@@ -445,7 +446,10 @@ def iteration_session(iteration_output: dict, get_run, get_run_output,
         warnings.append(f"session job run {child_id} unreadable ({type(e).__name__})")
         return info, warnings
     session = latest_task_attempt(tasks, session_key)
-    if session is None:
+    if session is None and latest_task_attempt(tasks, reuse_key) is not None:
+        # Skip-passed fresh run (D5): reuse_check copied a pass status, the session was Excluded.
+        info["reused"] = True
+    elif session is None:
         warnings.append(f"session job run {child_id} has no {session_key} task run")
     else:
         info["session_run_id"] = session.get("run_id")
@@ -477,3 +481,87 @@ def iteration_session(iteration_output: dict, get_run, get_run_output,
             warnings.append(f"session re-run {rerun['run_id']} unreadable ({type(e).__name__})")
         break
     return info, warnings
+
+
+# --- Skip passed sessions in a fresh run (item 7 / P1, plan phase 6, D5) --------------------------
+# When Jobs refuses a repair (setup re-patched the job), a fresh run is needed. With the build job
+# parameter skip_passed_from_run=<earlier build run id>, the session job's reuse_check task copies
+# that run's `pass` status file into this run (with reused_from) and the Genie Code session is
+# Excluded, provided the session's work is committed on the branch head and its plan has not
+# changed since. Anything else runs the session as usual: reuse is only ever an optimisation.
+
+
+def status_files(status: dict) -> list[str]:
+    """Top-level files_changed plus every attempt's files_changed, normalised and sorted."""
+    top = {norm_path(f) for f in (status.get("files_changed") or [])}
+    return sorted(top | attempt_files(status))
+
+
+def reuse_git_facts(git, files, plan_path=None, since_epoch=None) -> dict | None:
+    """What reuse_decision needs from Git, or None when Git cannot be read.
+
+    git: callable(*args) -> (returncode, stdout) running `git -C <build_root> <args>`; paths are
+    build_root-relative. A file counts as committed when HEAD has it (`cat-file -e HEAD:./<f>`)
+    and it has no uncommitted change (`status --porcelain -- <f>` empty). plan_changed: the plan
+    file's last commit (`log -1 --format=%ct`) is newer than since_epoch (the source status file's
+    mtime); None when either is unknown.
+    """
+    rc, head = git("rev-parse", "HEAD")
+    if rc != 0 or not str(head).strip():
+        return None
+    not_committed = []
+    for f in files or []:
+        rc_c, _ = git("cat-file", "-e", f"HEAD:./{f}")
+        rc_s, out = git("status", "--porcelain", "--", f)
+        if rc_c != 0 or rc_s != 0 or str(out).strip():
+            not_committed.append(f)
+    plan_changed = None
+    if plan_path and since_epoch is not None:
+        rc_l, ct = git("log", "-1", "--format=%ct", "--", plan_path)
+        try:
+            plan_changed = int(str(ct).strip()) > int(float(since_epoch)) if rc_l == 0 else None
+        except ValueError:
+            plan_changed = None
+    return {"head": str(head).strip(), "not_committed": not_committed, "plan_changed": plan_changed}
+
+
+def reuse_decision(source_run_id, run_id, continuation, source_status, source_problem=None,
+                   current_exists: bool = False, facts: dict | None = None) -> dict:
+    """{"reuse": bool, "reason": str} for one session of a skip-passed fresh run.
+
+    source_status / source_problem: read_status_file of status_dir/<source_run_id>/<sid>.json.
+    current_exists: this run already has a status file for the session (never overwritten).
+    facts: reuse_git_facts, or None when Git could not be read.
+    """
+    src = str(source_run_id or "").strip()
+    if not src:
+        return {"reuse": False, "reason": "skip_passed_from_run not set"}
+    if src == str(run_id or "").strip():
+        return {"reuse": False, "reason": "skip_passed_from_run is this run"}
+    if str(continuation or "0").strip() != "0":
+        return {"reuse": False, "reason": "continuation pass: never reused"}
+    if current_exists:
+        return {"reuse": False, "reason": "this run already has a status file for the session"}
+    if source_problem or not isinstance(source_status, dict):
+        return {"reuse": False, "reason": f"run {src}: status file {source_problem or 'unreadable'}"}
+    if source_status.get("status") != "pass":
+        return {"reuse": False, "reason": f"run {src}: status {source_status.get('status')!r}, not pass"}
+    if facts is None:
+        return {"reuse": False, "reason": "Git folder unreadable: cannot check the commit on the branch head"}
+    if facts.get("not_committed"):
+        return {"reuse": False, "reason": f"not committed on the branch head: {facts['not_committed'][:10]}"}
+    if facts.get("plan_changed"):
+        return {"reuse": False, "reason": f"plan file changed since run {src}"}
+    note = "" if facts.get("plan_changed") is False else " (plan change not checked)"
+    return {"reuse": True, "reason": f"run {src} passed and its work is on {str(facts.get('head'))[:12]}{note}"}
+
+
+def reused_status(source_status: dict, source_run_id, run_id, head, copied_at) -> dict:
+    """The status file written into this run for a reused session: the source's, with this run's
+    run_id and reused_from (run_id, original_run_id across chained reuses, head, copied_at)."""
+    prior = source_status.get("reused_from") if isinstance(source_status.get("reused_from"), dict) else {}
+    out = {**source_status, "run_id": str(run_id)}
+    out["reused_from"] = {"run_id": str(source_run_id),
+                          "original_run_id": str(prior.get("original_run_id") or prior.get("run_id") or source_run_id),
+                          "head": head, "copied_at": copied_at}
+    return out

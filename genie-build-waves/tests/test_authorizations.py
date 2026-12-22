@@ -203,11 +203,12 @@ def test_session_job_carries_authorizations_as_job_parameters():
     for t in tasks:
         if t["task_key"].endswith("_sessions"):
             assert all(i["authorizations"].startswith(az.HEADING) for i in json.loads(t["for_each_task"]["inputs"]))
-    session, check = session_job_tasks(m, cfg, "/x/session_status_check.ipynb", "10")
+    reuse, _reused, session, check = session_job_tasks(m, cfg, "/x/session_status_check.ipynb", "10")
+    assert reuse["notebook_task"].get("base_parameters", {}) == {}
     assert session["genie_task"]["parameters"]["authorizations"] == "{{job.parameters.authorizations}}"
     # Nothing in the session job holds an approval itself: it only forwards the parameter.
     assert "authorizations" not in check["notebook_task"]["base_parameters"]
-    assert az.HEADING not in json.dumps([session, check])
+    assert az.HEADING not in json.dumps([reuse, session, check])
 
 
 def test_inputs_authorizations_handles_json_and_misses():

@@ -37,6 +37,8 @@ resources:
           default: ${var.build_root}
         - name: manifest_path
           default: ${var.manifest_path}
+        - name: skip_passed_from_run
+          default: ""
       tasks:
         # Placeholder: setup replaces it with the runner genie_task
         - task_key: session

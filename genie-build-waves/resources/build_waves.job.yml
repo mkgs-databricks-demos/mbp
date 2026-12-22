@@ -31,6 +31,10 @@ resources:
           default: ${var.build_root}
         - name: manifest_path
           default: ${var.manifest_path}
+        # Fresh run after a refused repair (plan phase 6, D5): an earlier build run id whose
+        # passed sessions are reused when their work is on the branch head. Empty = run all.
+        - name: skip_passed_from_run
+          default: ""
       tasks:
         # Single placeholder — setup notebook replaces this with the full wave graph
         - task_key: placeholder

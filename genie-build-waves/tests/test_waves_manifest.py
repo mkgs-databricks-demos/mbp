@@ -664,22 +664,55 @@ def test_make_session_run_task_requires_every_session_job_parameter():
 
 def test_session_job_tasks():
     m = _manifest()
-    session, check = wm.session_job_tasks(m, CFG, CHECK_NB, SESSION_ONLY_JOB)
+    reuse, reused, session, check = wm.session_job_tasks(m, CFG, CHECK_NB, SESSION_ONLY_JOB)
     assert session["task_key"] == wm.SESSION_TASK_KEY and check["task_key"] == wm.SESSION_CHECK_TASK_KEY
+    # Phase 6 (D5): reuse_check -> reused (If/else) -> session on outcome false
+    assert reuse["task_key"] == wm.SESSION_REUSE_TASK_KEY and "depends_on" not in reuse
+    assert reuse["notebook_task"]["notebook_path"] == "/x/session_reuse_check.ipynb"
+    assert reused["condition_task"] == {"op": "EQUAL_TO", "left": "{{tasks.reuse_check.values.reused}}",
+                                        "right": "true"}
+    assert reused["depends_on"] == [{"task_key": wm.SESSION_REUSE_TASK_KEY}]
+    assert session["depends_on"] == [{"task_key": wm.SESSION_REUSED_TASK_KEY, "outcome": "false"}]
     gt = session["genie_task"]
     assert gt["configuration_id"] == CFG["runner"]
     assert gt["parameters"] == {p: "{{job.parameters." + p + "}}" for p in wm.RUNNER_PARAMS}
     assert session["max_retries"] == wm.genie_task_retries(m)["max_retries"]
     timeout = wm.max_session_timeout_minutes(m)
     assert session["timeout_seconds"] == timeout * 60
-    assert _deps(check) == [wm.SESSION_TASK_KEY] and check["run_if"] == "ALL_DONE"
+    # status_check also depends on reuse_check (never Excluded), or a reused session's check would be Excluded
+    assert _deps(check) == [wm.SESSION_REUSE_TASK_KEY, wm.SESSION_TASK_KEY] and check["run_if"] == "ALL_DONE"
     assert check["max_retries"] == 0 and check["disable_auto_optimization"] is True
     assert check["notebook_task"]["notebook_path"] == CHECK_NB
     assert check["notebook_task"]["base_parameters"] == {
         "session_run_id": "{{job.run_id}}", "task_run_id": "{{task.run_id}}",
         "session_job_id": SESSION_ONLY_JOB, "rerun_timeout_minutes": str(timeout)}
     assert check["timeout_seconds"] == (timeout + wm.SESSION_CHECK_TIMEOUT_MIN) * 60
-    assert wm.session_only_job_tasks(m, CFG) == [session]
+    assert wm.session_only_job_tasks(m, CFG) == [{k: v for k, v in session.items() if k != "depends_on"}]
+
+
+def test_build_job_parameters():
+    params = wm.build_job_parameters(_manifest(), "/b", "/b/waves.json")
+    assert [p["name"] for p in params] == wm.BUILD_JOB_PARAMS
+    assert {p["name"]: p["default"] for p in params} == {
+        "branch": "feature-x", "build_root": "/b", "manifest_path": "/b/waves.json", "skip_passed_from_run": ""}
+
+
+def test_build_job_params_match_the_bundle_resource():
+    with open(os.path.join(os.path.dirname(EXAMPLES), "resources", "build_waves.job.yml")) as f:
+        text = f.read()
+    names = [ln.split("name:", 1)[1].strip() for ln in text.splitlines() if ln.strip().startswith("- name:")]
+    assert names == wm.BUILD_JOB_PARAMS
+
+
+def test_session_run_task_forwards_skip_passed_from_run():
+    m = _manifest()
+    tasks = _by_key(wm.generate_wave_tasks(m, CFG, GATE, session_job_id=SESSION_JOB))
+    for key in ("w2-0_sessions", "w2-0_continue"):
+        jp = tasks[key]["for_each_task"]["task"]["run_job_task"]["job_parameters"]
+        assert jp["skip_passed_from_run"] == "{{job.parameters.skip_passed_from_run}}"
+    # The inline runner never gets it (not a RUNNER_PARAMS entry)
+    inline = _by_key(wm.generate_wave_tasks(m, CFG, GATE))
+    assert "skip_passed_from_run" not in inline["w2-0_sessions"]["for_each_task"]["task"]["genie_task"]["parameters"]
 
 
 def test_session_job_limits_come_from_runnable_waves():
@@ -701,7 +734,7 @@ def test_session_job_parameters():
     d = {p["name"]: p["default"] for p in params}
     assert d == {"session_id": "", "title": "", "wave": "", "run_id": "", "continuation": "0",
                  "authorizations": "", "branch": "feature-x", "build_root": "/b",
-                 "manifest_path": "/b/waves.json"}
+                 "manifest_path": "/b/waves.json", "skip_passed_from_run": ""}
 
 
 def test_session_job_params_match_the_bundle_resources():
