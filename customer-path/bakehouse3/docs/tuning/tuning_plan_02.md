@@ -20,6 +20,10 @@
 |---|---|---|
 | b-060 | For each day, show sales, the previous day's sales and the d | 4: format (DoD growth comment: clarify the measure returns a fraction, not a percentage; add format: percent) |
 
+Outcome (b-060): not changed in iteration 2 (DoD growth already has `format: percentage`; no comment edit in the iterations/02.md change list); still `unit_mismatch` in eval 01f1fdd1817c15969b17aa12fac1b793. Carried to tuning_plan_03.md.
+
+Outcomes below are from eval run 01f1fdd1817c15969b17aa12fac1b793 (benchmark version 8). `pass` means the question is not in the tuning failure list of docs/tuning/iterations/02.md.
+
 ## Actions by metric view
 
 ### mv_bakehouse_retail_sales_customer_activity
@@ -30,17 +34,17 @@ The source column `customer.gender` exists in `sales_customers` (already joined)
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| a-007 | Show customer revenue and revenue per customer by gender. | breakdown | planned | |
-| a-017 | What was the purchase frequency of female customers in Austr | filter | planned | |
-| a-025 | Compare purchase frequency for male versus female customers  | breakdown | planned | |
-| x-032 | How did customer spend split by gender at stores in Japan? | cross_view | planned | |
-| x-051 | Which suppliers serve stores where female customers spent th | cross_view | planned | |
+| a-007 | Show customer revenue and revenue per customer by gender. | breakdown | deferred | not applied: Customer Gender dimension not added in iteration 2; still no_sql; carried to tuning_plan_03.md |
+| a-017 | What was the purchase frequency of female customers in Austr | filter | deferred | not applied: Customer Gender dimension not added; still no_sql; carried to tuning_plan_03.md |
+| a-025 | Compare purchase frequency for male versus female customers  | breakdown | deferred | not applied: Customer Gender dimension not added; still no_sql; carried to tuning_plan_03.md |
+| x-032 | How did customer spend split by gender at stores in Japan? | cross_view | deferred | not applied: Customer Gender dimension not added; still no_sql; carried to tuning_plan_03.md |
+| x-051 | Which suppliers serve stores where female customers spent th | cross_view | deferred | not applied: Customer Gender dimension not added; now wrong_answer (was no_sql); carried to tuning_plan_03.md |
 
 **Comment / synonym** (ladder step 1)
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| a-028 | Which franchise stores had more than 72 active customers? Li | filter | planned | |
+| a-028 | Which franchise stores had more than 72 active customers? Li | filter | applied | pass: Active Customers comment (return value when filtering/ranking stores) fixed the regression |
 
 **Coverage gap** (ladder step 6): add questions for Repeat Customers, Repeat Customer Rate measures and Transaction ID, Customer ID, Customer Continent, Transaction Year dimensions
 
@@ -52,12 +56,12 @@ Add questions under benchmark version 8 with `version_reason` naming each gap.
 
 | Gap | Action | Status | Outcome |
 |---|---|---|---|
-| Repeat Customers measure | add 2 questions (1 filter, 1 breakdown) under v8 | planned | |
-| Repeat Customer Rate measure | add 2 questions (1 ratio, 1 filter) under v8 | planned | |
-| Transaction ID dimension | add 1 question (edge: lookup by id) under v8 | planned | |
-| Customer ID dimension | add 1 question (filter: specific customer) under v8 | planned | |
-| Customer Continent dimension | add 1 question (breakdown by continent) under v8 | planned | |
-| Transaction Year dimension | skip: source data covers only 2024-05-01 to 2024-05-17 (single year); tag benchmark_defect if needed | planned | |
+| Repeat Customers measure | add 2 questions (1 filter, 1 breakdown) under v8 | applied | a-029, a-030 added under v8 (tuning split); both pass |
+| Repeat Customer Rate measure | add 2 questions (1 ratio, 1 filter) under v8 | applied | a-031, a-032 added under v8 (tuning split); a-032 pass, a-031 wrong_answer (carried to tuning_plan_03.md) |
+| Transaction ID dimension | add 1 question (edge: lookup by id) under v8 | applied | a-033 added under v8 (tuning split); pass |
+| Customer ID dimension | add 1 question (filter: specific customer) under v8 | applied | a-034 added under v8 (tuning split); pass |
+| Customer Continent dimension | add 1 question (breakdown by continent) under v8 | applied | covered by a-030 (repeat customers by continent, v8, tuning split); pass |
+| Transaction Year dimension | skip: source data covers only 2024-05-01 to 2024-05-17 (single year); tag benchmark_defect if needed | applied (changed) | instead of skipping, a-038 added under v8 (well defined: 2024 count equals all-time count); pass; no benchmark_defect tag needed |
 
 ### mv_bakehouse_retail_sales_sales
 
@@ -65,20 +69,20 @@ Add questions under benchmark version 8 with `version_reason` naming each gap.
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| b-014 | What percentage of revenue comes from each product? | ratio | planned | |
-| b-063 | Which weekdays are busiest by number of orders? | breakdown | planned | |
-| b-023 | Which 10 stores had the highest sales? Show store id and nam | breakdown | planned | |
+| b-014 | What percentage of revenue comes from each product? | ratio | applied | pass |
+| b-063 | Which weekdays are busiest by number of orders? | breakdown | applied | still wrong_answer; carried to tuning_plan_03.md |
+| b-023 | Which 10 stores had the highest sales? Show store id and nam | breakdown | applied | pass: Revenue comment (return value when ranking stores) |
 
 **Join issue** (ladder step 7): cross-view questions where the agent fails to combine views correctly. These need better join comments or relationship hints.
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| x-047 | What's the average selling price at stores by supplier size? | cross_view | planned | |
-| x-005 | What is the average ticket at stores grouped by the size of  | cross_view | planned | |
-| x-039 | Which ten cities have the most sales among stores that have  | cross_view | planned | |
-| x-030 | Who supplies the three top-selling stores, and which ingredie | cross_view | planned | |
-| x-015 | By store country, how many franchises are there, how many so | cross_view | planned | |
-| x-008 | Which store had the most unique buyers, and in which city is | cross_view | planned | |
+| x-047 | What's the average selling price at stores by supplier size? | cross_view | applied | pass: Supplier Size comment (keep null group) |
+| x-005 | What is the average ticket at stores grouped by the size of  | cross_view | applied | pass: Supplier Size comment (keep null group) |
+| x-039 | Which ten cities have the most sales among stores that have  | cross_view | applied | still wrong_answer; carried to tuning_plan_03.md |
+| x-030 | Who supplies the three top-selling stores, and which ingredie | cross_view | applied | pass: regression fixed (Supplier Name / Ingredient comments) |
+| x-015 | By store country, how many franchises are there, how many so | cross_view | applied | still wrong_answer; carried to tuning_plan_03.md |
+| x-008 | Which store had the most unique buyers, and in which city is | cross_view | applied | still wrong_answer; carried to tuning_plan_03.md |
 
 ### mv_bakehouse_retail_sales_supplier_coverage
 
@@ -86,20 +90,20 @@ Add questions under benchmark version 8 with `version_reason` naming each gap.
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| b-046 | How many suppliers are on each continent? | breakdown | planned | |
+| b-046 | How many suppliers are on each continent? | breakdown | applied | still wrong_answer after Supplier Continent / Supplier Count comments and synonyms; carried to tuning_plan_03.md |
 
 **Join issue** (ladder step 7)
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| x-048 | For each franchise size, how many unique customers shopped a | cross_view | planned | |
-| x-040 | How much did customers from each country spend at stores gro | cross_view | planned | |
+| x-048 | For each franchise size, how many unique customers shopped a | cross_view | applied | still wrong_answer; carried to tuning_plan_03.md |
+| x-040 | How much did customers from each country spend at stores gro | cross_view | applied | pass |
 
 ### Cross-view: no_sql regressions
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| x-007 | Which five stores have the highest spend per customer, and w | cross_view | planned | |
+| x-007 | Which five stores have the highest spend per customer, and w | cross_view | applied | pass: no_sql regression fixed |
 
 ## Summary
 

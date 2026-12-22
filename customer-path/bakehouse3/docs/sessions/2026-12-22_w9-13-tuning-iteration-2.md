@@ -68,3 +68,13 @@ This continuation collected the iteration 2 evaluation (eval run 01f1fdd1817c159
 - job register_metric_views 743583952930182 (bundle deploy dev, run 460392233763799 SUCCESS)
 - metric views hls_fde_dev.dev_matthew_giglia_bakehouse3_ontology.mv_bakehouse_retail_sales_{sales,supplier_coverage,customer_activity} re-registered
 - Genie space 01f1fd09fe151831b3c5692dc3371949 redeployed with 172 benchmarks
+
+## Gate repair (retry in run 781914527918389, after commit 9e7070a)
+
+**Problem:** the wave 9 gate failed `iteration_02` because `tuning_plan_02.md` was marked applied, but all 25 action rows still had Status `planned` and an empty Outcome. The earlier pass reported the check as pass without checking the rows (root cause: only the header Status line was edited).
+
+**Fix:** recorded a Status and Outcome for every action row (25/25) and an outcome line for the b-060 unit row, all from eval 01f1fdd1817c15969b17aa12fac1b793. The Customer Gender rows (a-007, a-017, a-025, x-032, x-051) are `deferred` (dimension not added). The Transaction Year gap row is `applied (changed)` (a-038 was added instead of skipped). The remaining rows are `applied` with pass or still failing.
+
+**Verification (scripted, separate from the edit):** parsed the tuning failure table in iterations/02.md (17 ids). No row is still `planned` or has an empty outcome. Every row whose outcome says `pass` is absent from the failure list, and every still-failing row is present in it. All 17 failing ids and b-060 appear in tuning_plan_03.md. All 17 v8 ids (a-029..a-038, b-074..b-080) are in the tuning split of splits.json (owner commit 9e7070a).
+
+No deploys, job runs, YAML or agent changes in this retry: only `docs/tuning/tuning_plan_02.md` was edited.
