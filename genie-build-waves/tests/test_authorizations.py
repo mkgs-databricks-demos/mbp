@@ -190,6 +190,26 @@ def test_task_graph_carries_authorizations_in_inputs():
                         == "{{input.authorizations}}" for t in cont)
 
 
+def test_session_job_carries_authorizations_as_job_parameters():
+    """With session jobs (item 7 / P1) approvals still come from the setup-rendered inputs: the
+    Run Job task passes {{input.authorizations}}, the session job's runner reads the job parameter."""
+    from waves_manifest import session_job_tasks
+    m = _m()
+    cfg = {"runner": "r", "integrator": "i"}
+    tasks = generate_wave_tasks(m, cfg, "/x/wave_gate_check.ipynb", session_job_id="9")
+    inner = [t["for_each_task"]["task"] for t in tasks if "for_each_task" in t]
+    assert inner and all(i["run_job_task"]["job_parameters"]["authorizations"] == "{{input.authorizations}}"
+                         for i in inner)
+    for t in tasks:
+        if t["task_key"].endswith("_sessions"):
+            assert all(i["authorizations"].startswith(az.HEADING) for i in json.loads(t["for_each_task"]["inputs"]))
+    session, check = session_job_tasks(m, cfg, "/x/session_status_check.ipynb", "10")
+    assert session["genie_task"]["parameters"]["authorizations"] == "{{job.parameters.authorizations}}"
+    # Nothing in the session job holds an approval itself: it only forwards the parameter.
+    assert "authorizations" not in check["notebook_task"]["base_parameters"]
+    assert az.HEADING not in json.dumps([session, check])
+
+
 def test_inputs_authorizations_handles_json_and_misses():
     inputs = json.dumps([{"session_id": "06", "title": "t", "authorizations": "A"}])
     assert az.inputs_authorizations(inputs, "06") == "A"

@@ -108,24 +108,31 @@ def run_now(api, job_id, **body) -> dict:
     return api.do("POST", f"{JOBS_API}/run-now", body={"job_id": int(job_id), **body})
 
 
-def build_reset_settings(job: dict, new_tasks: list[dict], parameters: list[dict] | None = None) -> dict:
-    """new_settings for jobs/reset: the job's full settings with tasks (and optionally parameters) replaced."""
+def build_reset_settings(job: dict, new_tasks: list[dict], parameters: list[dict] | None = None,
+                         max_concurrent_runs: int | None = None) -> dict:
+    """new_settings for jobs/reset: the job's full settings with tasks (and optionally parameters) replaced.
+
+    max_concurrent_runs, when given, is only ever raised: a higher value set by hand is kept.
+    """
     settings = dict(job.get("settings", {}))
     settings["tasks"] = list(new_tasks)
     if parameters is not None:
         settings["parameters"] = list(parameters)
+    if max_concurrent_runs is not None:
+        settings["max_concurrent_runs"] = max(int(max_concurrent_runs), int(settings.get("max_concurrent_runs") or 1))
     for k in RESET_DROP_KEYS:
         settings.pop(k, None)
     return settings
 
 
-def reset_job_tasks(api, job_id, new_tasks: list[dict], parameters: list[dict] | None = None) -> dict:
+def reset_job_tasks(api, job_id, new_tasks: list[dict], parameters: list[dict] | None = None,
+                    max_concurrent_runs: int | None = None) -> dict:
     """Replace a job's tasks via jobs/reset (2.2, so > 100 tasks work), preserving all other settings.
 
     The current settings come from a fully paged jobs/get, so job clusters, environments
     and parameters beyond the first 100 are kept.
     """
-    settings = build_reset_settings(get_job(api, job_id), new_tasks, parameters)
+    settings = build_reset_settings(get_job(api, job_id), new_tasks, parameters, max_concurrent_runs)
     api.do("POST", f"{JOBS_API}/reset", body={"job_id": int(job_id), "new_settings": settings})
     return settings
 

@@ -142,6 +142,21 @@ def test_reset_without_parameters_keeps_existing_parameters():
     assert [p["name"] for p in fake.settings["parameters"]] == ["p0", "p1"]
 
 
+def test_reset_max_concurrent_runs_is_only_raised():
+    """Session jobs (item 7 / P1): setup raises max_concurrent_runs to the largest wave concurrency,
+    never lowers a value set by hand, and leaves it alone when not given."""
+    fake = FakeJobs(n_tasks=2, settings_extra={"max_concurrent_runs": 5})
+    jobs_api.reset_job_tasks(fake, 42, [{"task_key": "a"}], max_concurrent_runs=20)
+    assert fake.settings["max_concurrent_runs"] == 20
+    fake.settings["max_concurrent_runs"] = 50
+    jobs_api.reset_job_tasks(fake, 42, [{"task_key": "a"}], max_concurrent_runs=20)
+    assert fake.settings["max_concurrent_runs"] == 50
+    jobs_api.reset_job_tasks(fake, 42, [{"task_key": "a"}])
+    assert fake.settings["max_concurrent_runs"] == 50
+    assert jobs_api.build_reset_settings({"settings": {}}, [], max_concurrent_runs=3)["max_concurrent_runs"] == 3
+    assert "max_concurrent_runs" not in jobs_api.build_reset_settings({"settings": {}}, [])
+
+
 def test_iter_genie_configuration_ids_includes_for_each_and_late_tasks():
     fake = FakeJobs(n_tasks=0)
     fake.settings["tasks"] = [{"task_key": f"n{i}", "notebook_task": {}} for i in range(110)] + [

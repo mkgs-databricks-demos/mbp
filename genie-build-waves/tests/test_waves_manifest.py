@@ -610,3 +610,106 @@ def test_top_level_branch_checks():
         m = _manifest()
         m["branch"] = protected
         assert any("never run on main/master" in e for e in wm.validate_manifest(m)[0])
+
+
+# --- session jobs (backlog item 7 / P1, failing-iterations plan phase 3) ----------
+
+SESSION_JOB = "9"
+SESSION_ONLY_JOB = "10"
+CHECK_NB = "/x/session_status_check.ipynb"
+
+
+def test_session_job_graph_has_the_inline_shape():
+    """With a session job only the for_each inner tasks change: same keys, dependencies and count."""
+    m = _manifest()
+    inline = wm.generate_wave_tasks(m, CFG, GATE)
+    nested = wm.generate_wave_tasks(m, CFG, GATE, session_job_id=SESSION_JOB)
+    assert [t["task_key"] for t in nested] == [t["task_key"] for t in inline] == PASS1_KEYS
+    assert [_deps(t) for t in nested] == [_deps(t) for t in inline]
+    assert len(nested) == wm.job_task_count(m)
+    for a, b in zip(inline, nested):
+        if "for_each_task" in a:
+            assert {k: v for k, v in a["for_each_task"].items() if k != "task"} == \
+                   {k: v for k, v in b["for_each_task"].items() if k != "task"}
+        else:
+            assert a == b
+    # The runner lives in the session job: the build job keeps only the integrator genie_task.
+    assert sorted(t["task_key"] for t in nested if "genie_task" in t) == ["w2-0_integrate"]
+
+
+def test_session_job_inner_tasks_are_run_job_tasks():
+    m = _manifest()
+    tasks = _by_key(wm.generate_wave_tasks(m, CFG, GATE, session_job_id=SESSION_JOB))
+    timeout = (wm.session_timeout_minutes(m["waves"][1]) + wm.SESSION_CHECK_TIMEOUT_MIN) * 60
+    for key, cont in (("w2-0_sessions", "0"), ("w2-0_continue", "1")):
+        inner = tasks[key]["for_each_task"]["task"]
+        assert "genie_task" not in inner and "max_retries" not in inner
+        rj = inner["run_job_task"]
+        assert rj["job_id"] == int(SESSION_JOB)
+        assert list(rj["job_parameters"]) == wm.SESSION_JOB_PARAMS
+        jp = rj["job_parameters"]
+        assert jp["session_id"] == "{{input.session_id}}" and jp["title"] == "{{input.title}}"
+        assert jp["authorizations"] == "{{input.authorizations}}"
+        # run_id is the BUILD run: status files are keyed by it
+        assert jp["run_id"] == "{{job.run_id}}" and jp["wave"] == "2-0" and jp["continuation"] == cont
+        assert jp["branch"] == "{{job.parameters.branch}}"
+        assert inner["timeout_seconds"] == timeout
+        assert inner["description"].startswith("{{input.session_id}}: {{input.title}}")
+
+
+def test_make_session_run_task_requires_every_session_job_parameter():
+    with pytest.raises(ValueError, match="session job parameters missing"):
+        wm.make_session_run_task("w0_session", SESSION_JOB, {"session_id": "{{input.session_id}}"}, 60)
+
+
+def test_session_job_tasks():
+    m = _manifest()
+    session, check = wm.session_job_tasks(m, CFG, CHECK_NB, SESSION_ONLY_JOB)
+    assert session["task_key"] == wm.SESSION_TASK_KEY and check["task_key"] == wm.SESSION_CHECK_TASK_KEY
+    gt = session["genie_task"]
+    assert gt["configuration_id"] == CFG["runner"]
+    assert gt["parameters"] == {p: "{{job.parameters." + p + "}}" for p in wm.RUNNER_PARAMS}
+    assert session["max_retries"] == wm.genie_task_retries(m)["max_retries"]
+    timeout = wm.max_session_timeout_minutes(m)
+    assert session["timeout_seconds"] == timeout * 60
+    assert _deps(check) == [wm.SESSION_TASK_KEY] and check["run_if"] == "ALL_DONE"
+    assert check["max_retries"] == 0 and check["disable_auto_optimization"] is True
+    assert check["notebook_task"]["notebook_path"] == CHECK_NB
+    assert check["notebook_task"]["base_parameters"] == {
+        "session_run_id": "{{job.run_id}}", "task_run_id": "{{task.run_id}}",
+        "session_job_id": SESSION_ONLY_JOB, "rerun_timeout_minutes": str(timeout)}
+    assert check["timeout_seconds"] == (timeout + wm.SESSION_CHECK_TIMEOUT_MIN) * 60
+    assert wm.session_only_job_tasks(m, CFG) == [session]
+
+
+def test_session_job_limits_come_from_runnable_waves():
+    m = _manifest()  # archived wave 1-0 has a converge session (180 min): ignored
+    assert wm.max_session_timeout_minutes(m) == 60
+    assert wm.session_job_max_concurrent_runs(m) == wm.SESSION_JOB_MIN_CONCURRENT_RUNS
+    m["waves"][1]["sessions"][0]["timeout_minutes"] = 90
+    m["waves"][1]["concurrency"] = 30
+    assert wm.max_session_timeout_minutes(m) == 90
+    assert wm.session_job_max_concurrent_runs(m) == 30
+    m["waves"][0]["concurrency"] = 50  # archived: still ignored
+    assert wm.session_job_max_concurrent_runs(m) == 30
+    assert wm.max_session_timeout_minutes({"waves": []}) == 60
+
+
+def test_session_job_parameters():
+    params = wm.session_job_parameters(_manifest(), "/b", "/b/waves.json")
+    assert [p["name"] for p in params] == wm.SESSION_JOB_PARAMS
+    d = {p["name"]: p["default"] for p in params}
+    assert d == {"session_id": "", "title": "", "wave": "", "run_id": "", "continuation": "0",
+                 "authorizations": "", "branch": "feature-x", "build_root": "/b",
+                 "manifest_path": "/b/waves.json"}
+
+
+def test_session_job_params_match_the_bundle_resources():
+    """SESSION_JOB_PARAMS is the parameter list of both session job resources, in order."""
+    root = os.path.dirname(EXAMPLES)
+    for name in ("build_waves_session.job.yml", "build_waves_session_only.job.yml"):
+        with open(os.path.join(root, "resources", name)) as f:
+            text = f.read()
+        names = [ln.split("name:", 1)[1].strip() for ln in text.splitlines()
+                 if ln.strip().startswith("- name:")]
+        assert names == wm.SESSION_JOB_PARAMS, name
