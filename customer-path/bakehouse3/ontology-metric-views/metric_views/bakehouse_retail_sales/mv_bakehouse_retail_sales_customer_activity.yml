@@ -137,7 +137,7 @@ dimensions:
 measures:
   - name: Active Customers
     expr: COUNT(DISTINCT source.customerID)
-    comment: "Number of distinct customers with at least one transaction in the slice. When a question filters or ranks stores or groups by it (for example more than N active customers), also return the Active Customers value next to the listed fields"
+    comment: "Number of distinct customers with at least one transaction in the slice. When a question filters or ranks stores or groups by it (for example more than N active customers), also return the Active Customers value next to the listed fields. For 'how many customers shopped at the store with the most buyers' per group (for example per Franchise Size), return one row per group with the highest store value (MAX over stores), not every tied store"
     synonyms:
       - unique customers
       - buying customers

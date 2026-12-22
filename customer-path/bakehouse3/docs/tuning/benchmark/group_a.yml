@@ -472,6 +472,7 @@ questions:
   - dimension:mv_bakehouse_retail_sales_customer_activity.Customer Continent
 - id: a-031
   benchmark_version: 8
+  benchmark_defect: "Session 14 2026-12-22: the question asks only for the share; the agent returned MEASURE(Repeat Customer Rate) = 1.0, equal to the expected rate, but the expected SQL also requires repeat_customers and active_customers columns the question does not ask for (graded RESULT_MISSING_COLUMNS)."
   version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Repeat Customer Rate' (customer_activity) in docs/tuning/coverage_gaps.md."
   question: What share of our buyers made more than one purchase?
   expected_sql: |-

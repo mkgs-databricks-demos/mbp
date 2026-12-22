@@ -58,7 +58,7 @@ dimensions:
       - raw material
   - name: Supplier Continent
     expr: supplier.continent
-    comment: "Continent of the supplier; null without a supplier record. Group Supplier Count by it to count suppliers per continent. When grouping by it, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores with a supplier on file"
+    comment: "Continent of the supplier; null without a supplier record. Group Supplier Count by it to count suppliers per continent; for that count leave out the null group (it always has Supplier Count 0). For store measures such as Franchise Count, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores with a supplier on file"
     synonyms:
       - supplier region
       - where the supplier is based
@@ -99,7 +99,7 @@ measures:
       type: number
   - name: Supplier Count
     expr: COUNT(DISTINCT supplier.supplierID)
-    comment: "Number of distinct suppliers with a supplier record serving the stores in the slice (group by Supplier Continent for suppliers per continent)"
+    comment: "Number of distinct suppliers with a supplier record serving the stores in the slice (group by Supplier Continent for suppliers per continent). The null supplier group (stores without a supplier record) always counts 0 suppliers: when counting suppliers per supplier attribute, filter that attribute IS NOT NULL"
     synonyms:
       - suppliers
       - vendor count
@@ -135,7 +135,7 @@ measures:
       type: percentage
   - name: Franchises per Supplier
     expr: TRY_DIVIDE(MEASURE(`Supplied Franchise Count`), MEASURE(`Supplier Count`))
-    comment: "Average number of franchise stores each supplier (with a supplier record) serves in the slice, stores per supplier; null when the slice has no supplier on file"
+    comment: "Average number of franchise stores each supplier (with a supplier record) serves in the slice, stores per supplier; null when the slice has no supplier on file. It already averages over the suppliers in the slice: for 'per store country' group by Franchise Country only, never also by Supplier Name (that returns 1 per supplier)"
     synonyms:
       - stores per supplier
       - average franchises served per supplier

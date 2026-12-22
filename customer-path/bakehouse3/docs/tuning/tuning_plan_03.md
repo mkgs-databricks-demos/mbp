@@ -5,7 +5,7 @@
 **Cross-view tuning:** 77.8% (35/45)
 **Benchmark version:** 8
 **Follow-up chains:** 12.5% chains (1/8), 41.7% turns (10/24)
-**Status:** planned
+**Status:** applied (session 14, 2026-12-22; eval run 01f1fe5752e31a28aca7b34c5240c99e)
 
 ## Benchmark defects (not tuned against)
 
@@ -16,9 +16,9 @@
 
 ## Unit / format failures
 
-| ID | Question | Ladder step |
-|---|---|---|
-| b-060 | For each day, show sales, the previous day's sales and the d | 1: comment (DoD Revenue Growth already has format: percentage; add comment clarifying the measure already returns a percentage so the agent should not multiply by 100) |
+| ID | Question | Ladder step | Status / Outcome |
+|---|---|---|---|
+| b-060 | For each day, show sales, the previous day's sales and the d | 1: comment (DoD Revenue Growth already has format: percentage; add comment clarifying the measure already returns a percentage so the agent should not multiply by 100) | Status: applied. Outcome: pass (comment strengthened: format already shows 0.05 as 5%, * 100 double-scales) |
 
 ## Actions by metric view
 
@@ -32,10 +32,10 @@ Exhaustion record: no lower ladder step (1-5) can resolve a missing dimension; s
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| a-007 | Show customer revenue and revenue per customer by gender. | breakdown | planned | |
-| a-017 | What was the purchase frequency of female customers in Austr | filter | planned | |
-| a-025 | Compare purchase frequency for male versus female customers  | breakdown | planned | |
-| x-032 | How did customer spend split by gender at stores in Japan? | cross_view | planned | |
+| a-007 | Show customer revenue and revenue per customer by gender. | breakdown | deferred | still no_sql: Customer Gender not added; owner decision on gender segmentation pending (docs/research/05_domain_subdomain_proposal.md); carried to tuning_plan_04.md |
+| a-017 | What was the purchase frequency of female customers in Austr | filter | deferred | still no_sql: owner decision pending; carried to tuning_plan_04.md |
+| a-025 | Compare purchase frequency for male versus female customers  | breakdown | deferred | still no_sql: owner decision pending; carried to tuning_plan_04.md |
+| x-032 | How did customer spend split by gender at stores in Japan? | cross_view | deferred | still no_sql: owner decision pending; carried to tuning_plan_04.md |
 
 **Comment** (ladder step 1): Repeat Customer Rate
 
@@ -43,7 +43,7 @@ a-031 asks "What share of our buyers made more than one purchase?" The agent ret
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| a-031 | What share of our buyers made more than one purchase? | ratio | planned | |
+| a-031 | What share of our buyers made more than one purchase? | ratio | applied | rate matches (1.0 both); expected SQL adds 2 unrequested columns; tagged benchmark_defect (metadata only, frozen_changes []); not tuned against |
 
 ### mv_bakehouse_retail_sales_sales
 
@@ -53,7 +53,7 @@ b-063: the agent adds `RANK() OVER` and returns only the busiest weekday (rank=1
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| b-063 | Which weekdays are busiest by number of orders? | breakdown | planned | |
+| b-063 | Which weekdays are busiest by number of orders? | breakdown | applied | pass: Day of Week comment (return every weekday ordered) |
 
 ### mv_bakehouse_retail_sales_supplier_coverage
 
@@ -63,7 +63,7 @@ b-046: the agent uses `Supplier Count` grouped by `Supplier Continent`, which lo
 
 | ID | Question | Type | Status | Outcome |
 |---|---|---|---|---|
-| b-046 | How many suppliers are on each continent? | breakdown | planned | |
+| b-046 | How many suppliers are on each continent? | breakdown | applied | pass: rows differed only by a null-continent row with 0 suppliers (not a defect); Supplier Count and Supplier Continent comments (leave out null group when counting suppliers) |
 
 ### Cross-view: join and query structure issues
 
@@ -73,15 +73,15 @@ These 9 cross-view failures involve the agent combining two metric views. Many p
 
 | ID | Question | Type | Views | Status | Outcome |
 |---|---|---|---|---|---|
-| x-051 | Which suppliers serve stores where female customers spent the most? | cross_view | customer_activity, supplier_coverage | planned | (also needs Customer Gender) |
-| x-025 | By store country, how many franchises does each supplier serve on average, and what was the revenue? | cross_view | sales, supplier_coverage | planned | |
-| x-048 | For each franchise size, how many unique customers shopped at the store with the most buyers? | cross_view | customer_activity, supplier_coverage | planned | |
-| x-008 | Which store had the most unique buyers, and in which city is it? | cross_view | sales, customer_activity | planned | |
-| x-039 | Which ten cities have the most sales among stores that have a supplier on file? | cross_view | sales, supplier_coverage | planned | |
-| x-020 | Break down revenue by product and by the ingredient the store's supplier provides. | cross_view | sales, supplier_coverage | planned | |
-| x-002 | How many sales transactions happened at stores supplied with each ingredient? | cross_view | sales, supplier_coverage | planned | |
-| x-046 | What is the basket size at stores grouped by the ingredient their supplier provides? | cross_view | sales, supplier_coverage | planned | |
-| x-015 | By store country, how many franchises are there, how many sold something, and what did they sell? | cross_view | sales, supplier_coverage | planned | |
+| x-051 | Which suppliers serve stores where female customers spent the most? | cross_view | customer_activity, supplier_coverage | deferred | still wrong_answer: needs Customer Gender (owner decision pending); carried to tuning_plan_04.md |
+| x-025 | By store country, how many franchises does each supplier serve on average, and what was the revenue? | cross_view | sales, supplier_coverage | applied | pass: Franchises per Supplier comment (group by Franchise Country only) |
+| x-048 | For each franchise size, how many unique customers shopped at the store with the most buyers? | cross_view | customer_activity, supplier_coverage | applied | pass: customer_activity Active Customers comment (one row per group, MAX over stores) |
+| x-008 | Which store had the most unique buyers, and in which city is it? | cross_view | sales, customer_activity | applied | pass: sales Active Customers comment (LIMIT 1, not RANK ties) |
+| x-039 | Which ten cities have the most sales among stores that have a supplier on file? | cross_view | sales, supplier_coverage | applied | pass: Revenue comment (exactly N rows, LIMIT N) |
+| x-020 | Break down revenue by product and by the ingredient the store's supplier provides. | cross_view | sales, supplier_coverage | applied | pass: Supplier Ingredient comment (leave out null group for per-ingredient breakdowns; fixes the iteration 2 regression) |
+| x-002 | How many sales transactions happened at stores supplied with each ingredient? | cross_view | sales, supplier_coverage | applied | pass: Supplier Ingredient comment |
+| x-046 | What is the basket size at stores grouped by the ingredient their supplier provides? | cross_view | sales, supplier_coverage | applied | pass: Supplier Ingredient comment |
+| x-015 | By store country, how many franchises are there, how many sold something, and what did they sell? | cross_view | sales, supplier_coverage | not_applied | still wrong_answer: 'what did they sell' is read as a product breakdown; no lower-ladder fix chosen this iteration; carried to tuning_plan_04.md |
 
 ## Summary
 

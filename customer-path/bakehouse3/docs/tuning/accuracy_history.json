@@ -162,5 +162,63 @@
       "correct": 108,
       "n": 126
     }
+  },
+  {
+    "benchmark_version": 8,
+    "changes": [
+      "sales: Day of Week comment (return every weekday ordered, not only the top one)",
+      "sales: Supplier Ingredient comment (leave out null group for per-ingredient breakdowns)",
+      "sales: Revenue comment (top N returns exactly N rows via LIMIT, not RANK ties)",
+      "sales: Active Customers comment (store with most buyers: LIMIT 1)",
+      "sales: Revenue Growth (Day over Day) comment strengthened (format already percentage; do not * 100)",
+      "customer_activity: Active Customers comment (per-group store maximum, one row per group)",
+      "supplier_coverage: Supplier Continent and Supplier Count comments (leave out null group when counting suppliers)",
+      "supplier_coverage: Franchises per Supplier comment (group by Franchise Country only)",
+      "benchmark: a-031 tagged benchmark_defect (metadata only)"
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.8301886792452831,
+        "correct": 44,
+        "n": 53
+      },
+      "holdout": {
+        "accuracy": 0.625,
+        "correct": 5,
+        "n": 8
+      },
+      "tuning": {
+        "accuracy": 0.8666666666666667,
+        "correct": 39,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fe5752e31a28aca7b34c5240c99e",
+    "execution_mode": "chat",
+    "followup": {
+      "chains": {
+        "accuracy": 0.125,
+        "correct": 1,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.4583333333333333,
+        "correct": 11,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8292682926829268,
+      "correct": 34,
+      "n": 41
+    },
+    "iteration": 3,
+    "label": "Tuning iteration 3: MV-first (comments for ranking ties, null groups, weekday breakdown, DoD unit)",
+    "started_at": "2026-12-22T22:30:43+00:00",
+    "tuning": {
+      "accuracy": 0.916030534351145,
+      "correct": 120,
+      "n": 131
+    }
   }
 ]
