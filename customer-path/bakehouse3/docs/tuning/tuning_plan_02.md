@@ -5,7 +5,7 @@
 **Cross-view tuning:** 75.6% (34/45)
 **Benchmark version:** 7
 **Follow-up chains:** 12.5% chains (1/8), 50.0% turns (12/24)
-**Status:** planned
+**Status:** applied (session 13, wave 9, run 781914527918389; re-evaluated with eval run 01f1fdd1817c15969b17aa12fac1b793: tuning 85.7% (108/126), holdout 89.1% (41/46), cross-view tuning 77.8% (35/45), benchmark version 8)
 
 ## Benchmark defects (not tuned against)
 

@@ -165,18 +165,18 @@ dimensions:
       - customer region
   - name: Supplier Name
     expr: franchise.supplier.name
-    comment: "Supplier that serves the franchise store; null for the 21 of 48 stores whose supplier id has no supplier record"
+    comment: "Supplier that serves the franchise store; null for the 21 of 48 stores whose supplier id has no supplier record. When listing the supplier of given stores or grouping by it, keep the null rows (no supplier on file): do not add an IS NOT NULL filter"
     synonyms:
       - supplier
       - vendor
   - name: Supplier Ingredient
     expr: franchise.supplier.ingredient
-    comment: "Ingredient supplied by the franchise store's supplier (one per supplier); null when the supplier record is missing"
+    comment: "Ingredient supplied by the franchise store's supplier (one per supplier); null when the supplier record is missing. Keep the null rows when listing the ingredient of given stores: do not add an IS NOT NULL filter"
     synonyms:
       - ingredient
   - name: Supplier Continent
     expr: franchise.supplier.continent
-    comment: "Continent of the franchise store's supplier; null when the supplier record is missing. When grouping by it, keep the null group (stores without a supplier record) unless the question limits to stores that have a supplier on file"
+    comment: "Continent of the franchise store's supplier; null when the supplier record is missing. When grouping by it, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores that have a supplier on file"
   - name: Supplier Approved
     expr: franchise.supplier.approved
     comment: "Supplier approval flag ('Y' for every supplier in the data); null when the supplier record is missing"
@@ -185,7 +185,7 @@ dimensions:
       - approved flag
   - name: Supplier Size
     expr: franchise.supplier.size
-    comment: "Size band of the franchise store's supplier: S, M, L, XL or XXL; null when the supplier record is missing (keep the null group when grouping by it). Filter with exact equality (= 'L')"
+    comment: "Size band of the franchise store's supplier: S, M, L, XL or XXL; null when the supplier record is missing. When grouping by it, keep the null group: do not add an IS NOT NULL filter unless the question limits to stores with a supplier on file. Filter with exact equality (= 'L')"
     synonyms:
       - size of supplier
       - supplier size band
@@ -200,7 +200,7 @@ dimensions:
 measures:
   - name: Revenue
     expr: SUM(source.totalPrice)
-    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD"
+    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD. When ranking stores, cities or products by it (top N), also return the Revenue value next to the listed fields"
     synonyms:
       - sales
       - gross sales

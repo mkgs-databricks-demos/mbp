@@ -46,7 +46,7 @@ dimensions:
     comment: "Supplier id recorded on the franchise store (may have no supplier record)"
   - name: Supplier Name
     expr: supplier.name
-    comment: "Supplier serving the store; null when the store's supplier id has no supplier record"
+    comment: "Supplier serving the store; null when the store's supplier id has no supplier record. When listing the supplier of given stores, keep stores with a null supplier (no supplier on file): do not add an IS NOT NULL filter"
     synonyms:
       - supplier
       - vendor
@@ -58,13 +58,16 @@ dimensions:
       - raw material
   - name: Supplier Continent
     expr: supplier.continent
-    comment: "Continent of the supplier; null without a supplier record (keep the null group when grouping by it unless the question limits to stores with a supplier on file)"
+    comment: "Continent of the supplier; null without a supplier record. Group Supplier Count by it to count suppliers per continent. When grouping by it, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores with a supplier on file"
+    synonyms:
+      - supplier region
+      - where the supplier is based
   - name: Supplier City
     expr: supplier.city
     comment: "City of the supplier; null without a supplier record"
   - name: Supplier Size
     expr: supplier.size
-    comment: "Supplier size band: S, M, L, XL or XXL; null without a supplier record. 'Large suppliers' means = 'L'; filter with exact equality, never LIKE or ILIKE ('%L%' also matches XL and XXL)"
+    comment: "Supplier size band: S, M, L, XL or XXL; null without a supplier record. When grouping by it, keep the null group: do not add an IS NOT NULL filter unless the question limits to stores with a supplier on file. 'Large suppliers' means = 'L'; filter with exact equality, never LIKE or ILIKE ('%L%' also matches XL and XXL)"
     synonyms:
       - size of supplier
   - name: Supplier Approved
@@ -96,10 +99,12 @@ measures:
       type: number
   - name: Supplier Count
     expr: COUNT(DISTINCT supplier.supplierID)
-    comment: "Number of distinct suppliers with a supplier record serving the stores in the slice"
+    comment: "Number of distinct suppliers with a supplier record serving the stores in the slice (group by Supplier Continent for suppliers per continent)"
     synonyms:
       - suppliers
       - vendor count
+      - number of suppliers
+      - how many suppliers
     format:
       type: number
   - name: Supplier Record Coverage Rate
@@ -119,8 +124,8 @@ measures:
     format:
       type: number
   - name: Approved Supplier Share
-    expr: MEASURE(`Approved Supplier Count`) / MEASURE(`Supplier Count`)
-    comment: "Fraction 0-1 of distinct suppliers (with a supplier record) in the slice that are approved; return the fraction as is"
+    expr: TRY_DIVIDE(MEASURE(`Approved Supplier Count`), MEASURE(`Supplier Count`))
+    comment: "Fraction 0-1 of distinct suppliers (with a supplier record) in the slice that are approved; return the fraction as is; null when the slice has no supplier on file"
     synonyms:
       - supplier approval rate
       - approved supplier share
@@ -129,8 +134,8 @@ measures:
     format:
       type: percentage
   - name: Franchises per Supplier
-    expr: MEASURE(`Supplied Franchise Count`) / MEASURE(`Supplier Count`)
-    comment: "Average number of franchise stores each supplier (with a supplier record) serves in the slice, stores per supplier"
+    expr: TRY_DIVIDE(MEASURE(`Supplied Franchise Count`), MEASURE(`Supplier Count`))
+    comment: "Average number of franchise stores each supplier (with a supplier record) serves in the slice, stores per supplier; null when the slice has no supplier on file"
     synonyms:
       - stores per supplier
       - average franchises served per supplier

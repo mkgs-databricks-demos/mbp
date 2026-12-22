@@ -22,3 +22,4 @@
 |---|---|---|---|---|
 | 6 | copied from `bakehouse2` (frozen) | 147 | n/a | none |
 | 7 | session 10b (wave 6) | `b-058` to `b-073` (16) | sales time comparison, hour, weekday, district, customer country and continent, supplier name and approval; supplier_coverage franchise city, supplier city, supplier id | `b-058`, `b-059`, `b-069`, `b-070`, `b-071`, `b-072` |
+| 8 | session 13 (wave 9, iteration 2) | `a-029` to `a-038` (10, `group_a.yml`), `b-074` to `b-080` (7, `group_b.yml`) | every gap in `coverage_gaps.md` after iteration 1: customer_activity Repeat Customers, Repeat Customer Rate, Transaction ID, Customer ID, Customer Continent, Franchise Size, Has Supplier Record, Supplier Name, Transaction Week, Transaction Year; sales Active Customers, Revenue per Customer, Units per Customer, Purchase Frequency, Customer State, Supplier Size, Has Supplier Record; supplier_coverage Approved Supplier Count, Approved Supplier Share, Franchises per Supplier | none |

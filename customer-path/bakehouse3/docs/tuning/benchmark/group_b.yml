@@ -1419,3 +1419,130 @@
   - measure:mv_bakehouse_retail_sales_sales.Transaction Count
   - dimension:mv_bakehouse_retail_sales_sales.Transaction Hour
   - dimension:mv_bakehouse_retail_sales_sales.Day of Week
+# ---------- benchmark version 8 (session 13, wave 9, run 781914527918389): coverage gaps ----------
+# Each expected_sql ran read-only on warehouse 24087b85239cacac with state SUCCEEDED on 2026-12-22 and
+# returned the same rows as the matching MEASURE() query over the deployed metric view.
+- id: b-074
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gaps 'measures never asked about: Active Customers' and 'dimensions never asked about: Customer State' (sales) in docs/tuning/coverage_gaps.md."
+  question: How many different buyers came from each state in Japan?
+  expected_sql: |-
+    SELECT
+      customer.state AS `Customer State`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_customers AS customer ON source.customerID = customer.customerID
+    WHERE customer.country = 'Japan'
+    GROUP BY ALL
+    ORDER BY active_customers DESC, `Customer State`
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Active Customers
+  - dimension:mv_bakehouse_retail_sales_sales.Customer State
+  - dimension:mv_bakehouse_retail_sales_sales.Customer Country
+- id: b-075
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Revenue per Customer, Units per Customer' (sales) in docs/tuning/coverage_gaps.md."
+  question: For each store country, how much did each buying customer spend and how many units did they take home on average?
+  expected_sql: |-
+    SELECT
+      franchise.country AS `Franchise Country`,
+      SUM(source.totalPrice) / COUNT(DISTINCT source.customerID) AS revenue_per_customer,
+      SUM(source.quantity) / COUNT(DISTINCT source.customerID) AS units_per_customer
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise ON source.franchiseID = franchise.franchiseID
+    GROUP BY ALL
+    ORDER BY `Franchise Country`
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue per Customer
+  - measure:mv_bakehouse_retail_sales_sales.Units per Customer
+  - dimension:mv_bakehouse_retail_sales_sales.Franchise Country
+- id: b-076
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Purchase Frequency' (sales) in docs/tuning/coverage_gaps.md."
+  question: On average, how many times did a customer pay with each card network?
+  expected_sql: |-
+    SELECT
+      source.paymentMethod AS `Payment Method`,
+      COUNT(DISTINCT source.transactionID) / COUNT(DISTINCT source.customerID) AS purchase_frequency
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY `Payment Method`
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Purchase Frequency
+  - dimension:mv_bakehouse_retail_sales_sales.Payment Method
+- id: b-077
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'dimensions never asked about: Supplier Size, Has Supplier Record' (sales) in docs/tuning/coverage_gaps.md."
+  question: Among stores with a supplier on file, what were sales for each supplier size band?
+  expected_sql: |-
+    SELECT
+      supplier.size AS `Supplier Size`,
+      SUM(source.totalPrice) AS revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise ON source.franchiseID = franchise.franchiseID
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier ON franchise.supplierID = supplier.supplierID
+    WHERE supplier.supplierID IS NOT NULL
+    GROUP BY ALL
+    ORDER BY `Supplier Size`
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_sales
+  - measure:mv_bakehouse_retail_sales_sales.Revenue
+  - dimension:mv_bakehouse_retail_sales_sales.Supplier Size
+  - dimension:mv_bakehouse_retail_sales_sales.Has Supplier Record
+- id: b-078
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Approved Supplier Count' (supplier_coverage) in docs/tuning/coverage_gaps.md."
+  question: How many approved vendors serve the stores in each store country?
+  expected_sql: |-
+    SELECT
+      source.country AS `Franchise Country`,
+      COUNT(DISTINCT supplier.supplierID) FILTER (WHERE supplier.approved = 'Y') AS approved_supplier_count
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier ON source.supplierID = supplier.supplierID
+    GROUP BY ALL
+    ORDER BY `Franchise Country`
+  tags:
+  - type:synonym
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Count
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+- id: b-079
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Approved Supplier Share' (supplier_coverage) in docs/tuning/coverage_gaps.md."
+  question: What fraction of the suppliers serving XL stores are approved?
+  expected_sql: |-
+    SELECT
+      TRY_DIVIDE(COUNT(DISTINCT supplier.supplierID) FILTER (WHERE supplier.approved = 'Y'), COUNT(DISTINCT supplier.supplierID)) AS approved_supplier_share
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier ON source.supplierID = supplier.supplierID
+    WHERE source.size = 'XL'
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Approved Supplier Share
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Size
+- id: b-080
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Franchises per Supplier' (supplier_coverage) in docs/tuning/coverage_gaps.md. Countries without a supplier on file return null (try_divide)."
+  question: On average, how many stores does each supplier serve in each store country?
+  expected_sql: |-
+    SELECT
+      source.country AS `Franchise Country`,
+      TRY_DIVIDE(COUNT(1) FILTER (WHERE supplier.supplierID IS NOT NULL), COUNT(DISTINCT supplier.supplierID)) AS franchises_per_supplier
+    FROM samples.bakehouse.sales_franchises AS source
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier ON source.supplierID = supplier.supplierID
+    GROUP BY ALL
+    ORDER BY `Franchise Country`
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_supplier_coverage
+  - measure:mv_bakehouse_retail_sales_supplier_coverage.Franchises per Supplier
+  - dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise Country
+  - edge:no_supplier_record

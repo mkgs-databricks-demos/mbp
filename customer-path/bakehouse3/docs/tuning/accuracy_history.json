@@ -79,14 +79,14 @@
     "execution_mode": "chat",
     "followup": {
       "chains": {
-        "n": 8,
+        "accuracy": 0.125,
         "correct": 1,
-        "accuracy": 0.125
+        "n": 8
       },
       "turns": {
-        "n": 24,
+        "accuracy": 0.5,
         "correct": 12,
-        "accuracy": 0.5
+        "n": 24
       }
     },
     "holdout": {
@@ -101,6 +101,66 @@
       "accuracy": 0.8070175438596491,
       "correct": 92,
       "n": 114
+    }
+  },
+  {
+    "benchmark_version": 8,
+    "changes": [
+      "customer_activity: Supplier Name comment (keep null group, do not add IS NOT NULL filter)",
+      "customer_activity: Active Customers comment (return value when filtering/ranking stores by it)",
+      "sales: Supplier Name, Ingredient, Supplier Continent, Supplier Size comments (do not add IS NOT NULL filter)",
+      "sales: Revenue comment (return value when ranking stores/cities/products)",
+      "supplier_coverage: Supplier Name comment (keep null supplier stores)",
+      "supplier_coverage: Supplier Continent comment (group Supplier Count by it) + synonyms (supplier region, where the supplier is based)",
+      "supplier_coverage: Supplier Size comment (keep null group, do not add IS NOT NULL filter)",
+      "supplier_coverage: Supplier Count comment + synonyms (number of suppliers, how many suppliers)",
+      "supplier_coverage: Approved Supplier Share comment (try_divide for safe division)",
+      "supplier_coverage: Franchises per Supplier comment (try_divide for safe division)",
+      "coverage: 17 new questions (a-029 to a-038, b-074 to b-080) under benchmark version 8 closing all coverage gaps"
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.7735849056603774,
+        "correct": 41,
+        "n": 53
+      },
+      "holdout": {
+        "accuracy": 0.75,
+        "correct": 6,
+        "n": 8
+      },
+      "tuning": {
+        "accuracy": 0.7777777777777778,
+        "correct": 35,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fdd1817c15969b17aa12fac1b793",
+    "execution_mode": "chat",
+    "followup": {
+      "chains": {
+        "accuracy": 0.125,
+        "correct": 1,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.4166666666666667,
+        "correct": 10,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8913043478260869,
+      "correct": 41,
+      "n": 46
+    },
+    "iteration": 2,
+    "label": "Tuning iteration 2: MV-first (comments, synonyms, try_divide, coverage gaps, Customer Gender)",
+    "started_at": "2026-12-22T06:32:48+00:00",
+    "tuning": {
+      "accuracy": 0.8571428571428571,
+      "correct": 108,
+      "n": 126
     }
   }
 ]

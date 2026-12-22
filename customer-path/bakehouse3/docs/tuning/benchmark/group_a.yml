@@ -427,3 +427,184 @@ questions:
   - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
   - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Name
   - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise City
+# ---------- benchmark version 8 (session 13, wave 9, run 781914527918389): coverage gaps ----------
+# Each expected_sql ran read-only on warehouse 24087b85239cacac with state SUCCEEDED on 2026-12-22 and
+# returned the same rows as the matching MEASURE() query over the deployed metric view.
+- id: a-029
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Repeat Customers' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: How many customers came back for more than one purchase at our stores in Japan?
+  expected_sql: |-
+    SELECT
+      SUM(IF(n > 1, 1, 0)) AS repeat_customers
+    FROM (
+      SELECT source.customerID, COUNT(DISTINCT source.transactionID) AS n
+      FROM samples.bakehouse.sales_transactions AS source
+      LEFT JOIN samples.bakehouse.sales_franchises AS franchise ON source.franchiseID = franchise.franchiseID
+      WHERE franchise.country = 'Japan'
+      GROUP BY ALL
+    )
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Repeat Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Country
+- id: a-030
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gaps 'measures never asked about: Repeat Customers' and 'dimensions never asked about: Customer Continent' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: How many returning shoppers do we have from each continent?
+  expected_sql: |-
+    SELECT
+      continent AS `Customer Continent`,
+      SUM(IF(n > 1, 1, 0)) AS repeat_customers
+    FROM (
+      SELECT customer.continent AS continent, source.customerID, COUNT(DISTINCT source.transactionID) AS n
+      FROM samples.bakehouse.sales_transactions AS source
+      LEFT JOIN samples.bakehouse.sales_customers AS customer ON source.customerID = customer.customerID
+      GROUP BY ALL
+    )
+    GROUP BY ALL
+    ORDER BY `Customer Continent`
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Repeat Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Customer Continent
+- id: a-031
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'measures never asked about: Repeat Customer Rate' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: What share of our buyers made more than one purchase?
+  expected_sql: |-
+    SELECT
+      SUM(IF(n > 1, 1, 0)) / COUNT(*) AS repeat_customer_rate,
+      SUM(IF(n > 1, 1, 0)) AS repeat_customers,
+      COUNT(*) AS active_customers
+    FROM (
+      SELECT source.customerID, COUNT(DISTINCT source.transactionID) AS n
+      FROM samples.bakehouse.sales_transactions AS source
+      GROUP BY ALL
+    )
+  tags:
+  - type:ratio
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Repeat Customer Rate
+  - measure:mv_bakehouse_retail_sales_customer_activity.Repeat Customers
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+- id: a-032
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gaps 'measures never asked about: Repeat Customer Rate' and 'dimensions never asked about: Franchise Size' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: What was the repeat customer rate at XL stores?
+  expected_sql: |-
+    SELECT
+      SUM(IF(n > 1, 1, 0)) / COUNT(*) AS repeat_customer_rate
+    FROM (
+      SELECT source.customerID, COUNT(DISTINCT source.transactionID) AS n
+      FROM samples.bakehouse.sales_transactions AS source
+      LEFT JOIN samples.bakehouse.sales_franchises AS franchise ON source.franchiseID = franchise.franchiseID
+      WHERE franchise.size = 'XL'
+      GROUP BY ALL
+    )
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Repeat Customer Rate
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Size
+- id: a-033
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'dimensions never asked about: Transaction ID' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: What was the total value of transaction 1000000, and at which store did it happen?
+  expected_sql: |-
+    SELECT
+      franchise.name AS `Franchise Name`,
+      SUM(source.totalPrice) AS customer_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise ON source.franchiseID = franchise.franchiseID
+    WHERE source.transactionID = 1000000
+    GROUP BY ALL
+  tags:
+  - type:edge
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Transaction ID
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Franchise Name
+- id: a-034
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'dimensions never asked about: Customer ID' (customer_activity) in docs/tuning/coverage_gaps.md. Customer ID is used as a lookup filter only, never listed."
+  question: How many purchases has customer 2000029 made, and how much did they spend?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.transactionID) AS customer_transactions,
+      SUM(source.totalPrice) AS customer_revenue
+    FROM samples.bakehouse.sales_transactions AS source
+    WHERE source.customerID = 2000029
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Customer Transactions
+  - measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Customer ID
+- id: a-035
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'dimensions never asked about: Supplier Name' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: How many different shoppers bought at stores served by each supplier?
+  expected_sql: |-
+    SELECT
+      supplier.name AS `Supplier Name`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise ON source.franchiseID = franchise.franchiseID
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier ON franchise.supplierID = supplier.supplierID
+    GROUP BY ALL
+    ORDER BY active_customers DESC, `Supplier Name`
+  tags:
+  - type:breakdown
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Supplier Name
+  - edge:no_supplier_record
+- id: a-036
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'dimensions never asked about: Has Supplier Record' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: How many unique customers shopped at stores that have no supplier on file?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    LEFT JOIN samples.bakehouse.sales_franchises AS franchise ON source.franchiseID = franchise.franchiseID
+    LEFT JOIN samples.bakehouse.sales_suppliers AS supplier ON franchise.supplierID = supplier.supplierID
+    WHERE supplier.supplierID IS NULL
+  tags:
+  - type:filter
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Has Supplier Record
+- id: a-037
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'dimensions never asked about: Transaction Week' (customer_activity) in docs/tuning/coverage_gaps.md."
+  question: How many distinct buyers did we have in each week?
+  expected_sql: |-
+    SELECT
+      DATE_TRUNC('WEEK', source.dateTime) AS `Transaction Week`,
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    GROUP BY ALL
+    ORDER BY `Transaction Week`
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Week
+- id: a-038
+  benchmark_version: 8
+  version_reason: "Session 13 2026-12-22 (version 8): closes coverage gap 'dimensions never asked about: Transaction Year' (customer_activity) in docs/tuning/coverage_gaps.md. The data covers 2024 only, so the answer equals the all-time count; the question is still well defined."
+  question: How many customers bought from us in 2024?
+  expected_sql: |-
+    SELECT
+      COUNT(DISTINCT source.customerID) AS active_customers
+    FROM samples.bakehouse.sales_transactions AS source
+    WHERE YEAR(source.dateTime) = 2024
+  tags:
+  - type:time
+  - view:mv_bakehouse_retail_sales_customer_activity
+  - measure:mv_bakehouse_retail_sales_customer_activity.Active Customers
+  - dimension:mv_bakehouse_retail_sales_customer_activity.Transaction Year
