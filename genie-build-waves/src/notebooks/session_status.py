@@ -383,3 +383,97 @@ def in_repair_attempt(repair_history, task_run_id) -> bool:
 def driver_action(repair_history, task_run_id) -> str:
     """'rerun_session' in a repair attempt, else 'check_only'."""
     return "rerun_session" if in_repair_attempt(repair_history, task_run_id) else "check_only"
+
+
+# --- Reading a session through its child run (item 7 / P1, plan phase 4, D4) ---------------------
+# With session jobs, a for_each iteration is a Run Job task: its runs/get-output has no
+# genie_task_output, only run_job_output.run_id (the session job run). The Genie Code task is that
+# run's `session` task. In a repair, status_check re-ran the session through the session-only job
+# and recorded it in its exit value (session_rerun.run_id); that re-run is the latest conversation.
+
+_DRIVER_LOG_MARK = ' | {"session_id"'
+
+
+def driver_log(output: dict):
+    """status_check's log from its runs/get-output: the exit value, or (failed check) the JSON
+    after ' | ' in the error. None when neither parses."""
+    raw = ((output or {}).get("notebook_output") or {}).get("result")
+    if not raw:
+        text = str((output or {}).get("error") or "") + "\n" + str((output or {}).get("error_trace") or "")
+        i = text.find(_DRIVER_LOG_MARK)
+        if i < 0:
+            return None
+        raw = text[i + 3:]
+        try:
+            return json.JSONDecoder().raw_decode(raw)[0]
+        except ValueError:
+            return None
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def _genie(output: dict):
+    g = (output or {}).get("genie_task_output") or {}
+    return g.get("conversation_id"), (g.get("agent_output") or {}).get("response")
+
+
+def iteration_session(iteration_output: dict, get_run, get_run_output,
+                      session_key: str = "session", check_key: str = "status_check"):
+    """(info, warnings) for one for_each iteration, inline runner or session job run.
+
+    iteration_output: runs/get-output of the iteration. get_run / get_run_output: callables taking
+    a run id (the Jobs API reads, paged). info has conversation_id, response (the agent reply, for
+    the step-limit check), child_run_id (session job run, None inline) and session_run_id (the run
+    of the Genie Code task the conversation belongs to: the iteration, the child's session task,
+    or the session-only re-run). API errors become warnings; the status file still decides.
+    """
+    conv, resp = _genie(iteration_output)
+    run_id = ((iteration_output or {}).get("metadata") or {}).get("run_id")
+    info = {"conversation_id": conv, "response": resp, "child_run_id": None, "session_run_id": run_id}
+    warnings = []
+    child_id = ((iteration_output or {}).get("run_job_output") or {}).get("run_id")
+    if not child_id:  # inline runner (or an iteration with no session job run)
+        return info, warnings
+    info["child_run_id"] = child_id
+    info["session_run_id"] = None
+    try:
+        tasks = get_run(child_id).get("tasks") or []
+    except Exception as e:
+        warnings.append(f"session job run {child_id} unreadable ({type(e).__name__})")
+        return info, warnings
+    session = latest_task_attempt(tasks, session_key)
+    if session is None:
+        warnings.append(f"session job run {child_id} has no {session_key} task run")
+    else:
+        info["session_run_id"] = session.get("run_id")
+        try:
+            info["conversation_id"], info["response"] = _genie(get_run_output(session["run_id"]))
+        except Exception as e:
+            warnings.append(f"{session_key} task run {session['run_id']} output unreadable ({type(e).__name__})")
+    # The latest status_check attempt that re-ran the session (repair) wins over the original.
+    checks = sorted((t for t in tasks if t.get("task_key") == check_key),
+                    key=lambda t: (int(t.get("attempt_number") or 0), int(t.get("start_time") or 0)),
+                    reverse=True)
+    for t in checks:
+        try:
+            log = driver_log(get_run_output(t["run_id"]))
+        except Exception as e:
+            warnings.append(f"{check_key} run {t['run_id']} output unreadable ({type(e).__name__})")
+            continue
+        rerun = (log or {}).get("session_rerun") or {}
+        if not rerun.get("run_id"):
+            continue
+        info["session_run_id"], info["conversation_id"] = rerun["run_id"], rerun.get("conversation_id")
+        info["response"] = None
+        try:
+            rr = next(iter(get_run(rerun["run_id"]).get("tasks") or []), None)
+            if rr:
+                c, info["response"] = _genie(get_run_output(rr["run_id"]))
+                info["conversation_id"] = info["conversation_id"] or c
+        except Exception as e:
+            warnings.append(f"session re-run {rerun['run_id']} unreadable ({type(e).__name__})")
+        break
+    return info, warnings
