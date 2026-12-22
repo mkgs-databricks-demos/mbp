@@ -61,23 +61,18 @@ In the UI: choose **Repair run** and select the failed wave's tasks **and** ever
 | What failed | `rerun_tasks` |
 |---|---|
 | The branch sync (`branch sync failed` in the verdict), or a fix was pushed to the build branch from outside the `build_root` Git folder | `w[wave_number]_sync` (its dependents re-run the whole wave) |
-| A session that ended `fail` or `blocked` and must run again (code, plan, or manifest fixed) | None: a repair keeps that session's SUCCESS iteration and re-runs nothing. Start a **fresh run** from `w[wave_number]_sync` (Step 3, `only` = this wave's tasks, every later wave's tasks and `build_verdict`). First read **Keep the run when it holds fresh evidence** below |
-| A session that ended `error`, timed out or crashed (its iteration FAILED) | `w[wave_number]_sessions`, `w[wave_number]_integrate`, `w[wave_number]_gate` |
+| A session that ended `fail`, `blocked` or `error`, timed out or crashed, and must run again (cause fixed) | `w[wave_number]_sessions`, `w[wave_number]_integrate`, `w[wave_number]_gate`; `w[wave_number]_sync` instead when the fix was pushed to the build branch. Instance without session jobs: see below |
 | An owner decision, no session needs to run again (the owner set the session's status file to `pass` with an `owner_note`) | `w[wave_number]_integrate`, `w[wave_number]_gate` |
 | Only the integrator (sessions passed) | `w[wave_number]_integrate`, `w[wave_number]_gate` |
 | Only the gate verdict (e.g. stray files, runtime soak) | `w[wave_number]_gate` |
 
 Keep `rerun_dependent_tasks=True` in every case. Without it, nothing after the named tasks runs.
 
-Why the split: a session that writes `fail` or `blocked` still ends its `for_each` iteration SUCCESS, and a repair keeps SUCCESS iterations (backlog item 7 in `docs/plans/2026-11-15_framework-backlog.md`). Repairing `w[wave_number]_sessions` then re-reads the same status file, and the wave fails again. When item 7 ships, the first row goes back to a plain repair.
+Why a plain repair works: each iteration runs the session job, whose `status_check` task fails the iteration when the session's status file says `fail`, `error` or `blocked` (backlog item 7). A repair keeps SUCCESS iterations and re-runs failed ones, so it re-runs exactly the sessions that must run again, and `status_check` re-runs the session through the session-only job. Evidence the run already holds stays fresh, because the run (and its start time) is kept. The verdict says `rerun_by: repair`.
+
+Instance without session jobs (set up before item 7, or `session_job_id` empty; the verdict says `rerun_by: fresh_run`): a session that writes `fail` or `blocked` still ends its iteration SUCCESS, so a repair re-runs nothing. Start a **fresh run** from `w[wave_number]_sync` (Step 3, `only` = this wave's tasks, every later wave's tasks and `build_verdict`), or re-run setup from this framework version first so repairs work.
 
 Describe the outcome you want, not the mechanism ("session 23 must run again with the fixed test"). A monitor following `src/skills/genie-build-monitor/SKILL.md` ("Goal over mechanism") picks the path that reaches it.
-
-#### Keep the run when it holds fresh evidence
-
-A fresh run measures freshness from its own start. Before starting one, check whether the failed wave already holds finished evidence that a freshness rule ties to this run: gate text such as "an evaluation started after the build run started", or a `require_fresh_deployment` runtime target that this run deployed or wrote. A fresh run throws that evidence away, and the session repeats the work (a long evaluation can take hours). It can also repeat one-time side effects such as a release.
-
-If the wave holds such evidence, prefer keeping the run: set the blocked session's status file to `status: "in_progress"` with `progress.next` naming the remaining step (and `progress.wait_id` for the finished run or eval), then repair from `w[wave_number]_sync`. The repaired `w[wave_number]_find_incomplete` lists the session and `w[wave_number]_continue` resumes it in the same run. This needs `continuation_passes` of 1 or more. **This path is untested**: try it on a scratch instance before relying on it in a real build, and name the evidence and the trade-off when you ask the owner to choose.
 
 In `git` / `hybrid` workflows each wave starts with `w[wave_number]_sync`, which pulls the build branch into the Git folder before the sessions (see Branch Sync in `docs/manifest-schema.md`). The integrator never pulls, so a fix committed from another clone is only picked up when the repair starts at `w[wave_number]_sync`; otherwise the integrator's push is rejected. Push such fixes only while no run is active. A sync that fails on conflicting files means the fix touched a file that a session left uncommitted in the folder: commit or discard that file in the Git folder first, or move the fix out of the session's `owned_paths`.
 
@@ -150,7 +145,7 @@ Before you repair the cancelled run or start a fresh one:
 
 ### External monitor
 
-An external monitor following `src/skills/genie-build-monitor/SKILL.md` applies these same steps. Up to level 3 it repairs only the cases its decision table allows and escalates the rest to you. At level 4 (act for the owner) it does Steps 1-3 itself: it may push a small fix and repair from `w[wave_number]_sync`, or, when the fix is in the failed session's own `owned_paths` (allowed when it can quote the cause), start a fresh run from that wave, because a repair keeps the session's SUCCESS iteration. It also starts one fresh run after a refused repair, within `max_repairs` (default 3) and 2 attempts at the same failure. It escalates on its stop conditions: fixes outside bundle source, the manifest or plans, permissions, grants, IP lists or job settings, a repeated failure, infrastructure failures, anything that destroys or recreates a resource or touches prod, and sessions that need a person. It never runs setup or deploys. See `docs/plans/2026-11-03_devin-monitor-requirements.md`.
+An external monitor following `src/skills/genie-build-monitor/SKILL.md` applies these same steps. Up to level 3 it repairs only the cases its decision table allows and escalates the rest to you. At level 4 (act for the owner) it does Steps 1-3 itself: it may push a small fix, also in the failed session's own `owned_paths` (allowed when it can quote the cause), and repair from `w[wave_number]_sync`; the failed session's iteration failed, so the repair re-runs it. On an instance without session jobs (verdict `rerun_by: fresh_run`) it starts a fresh run from that wave instead. It also starts one fresh run after a refused repair, within `max_repairs` (default 3) and 2 attempts at the same failure. It escalates on its stop conditions: fixes outside bundle source, the manifest or plans, permissions, grants, IP lists or job settings, a repeated failure, infrastructure failures, anything that destroys or recreates a resource or touches prod, and sessions that need a person. It never runs setup or deploys. See `docs/plans/2026-11-03_devin-monitor-requirements.md`.
 
 ---
 

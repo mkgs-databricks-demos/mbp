@@ -194,9 +194,12 @@ Path: `build_root/<status_dir>/<run_id>/<session_id>.json`. Exactly this shape:
   "attempts": [{"n": 1, "target": "app", "deployment_id": "", "result": "deploy_failed | build_failed | crashed | unhealthy | stable | interrupted", "errors": ["server/x.ts(12,3): TS2345 ..."], "fix": "", "files_changed": []}],
   "runtime": {"app": {"deployment_id": "", "state": "RUNNING"}},
   "progress": {"done": ["migrations written", "attempt 1 deployed"], "next": "", "attempt": null, "wait_id": ""},
-  "blocking": ""
+  "blocking": "",
+  "blocked_on": ""
 }
 ```
+
+`blocked_on` (only with `status: "blocked"`, else `""`): what has to happen before your session can run again. Exactly one of `manual_prereq` (an owner step: a grant, a secret, a manual setup), `unowned_path` (a change in a file outside your `owned_paths`; also add `"blocked_paths": [...]` with those paths), `request` (another session's scope must change; the `requests` entry with `priority: "high"` says which), `external_fix` (a fix outside the project: a library release, a platform issue). It is for reports and the build ledger; with session jobs every `blocked` fails the iteration whatever its `blocked_on`, so a repair after the fix re-runs you.
 
 `requests`: one object per change you need outside your `owned_paths`, with exactly these keys (plus `component` for framework requests, below). `from` is your `session_id`. `to` is the session whose `owned_paths` cover `path` (look it up in the manifest), or `owner` for a person (files no session may edit, manual steps, grants). `priority` is `high` when the request is why you stopped `blocked`, otherwise `normal`. Every request is an object: never a plain string, and no other shapes (`ask`, `what`, `text`). A request to a later session reaches it only if its plan is updated, so say in your summary what that session needs.
 

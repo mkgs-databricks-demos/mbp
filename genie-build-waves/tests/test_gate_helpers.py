@@ -81,6 +81,33 @@ def test_verdict_keeps_repair_advice_for_error_sessions_or_passing_waves():
     assert "repair from w2_integrate" in gh.verdict_message(v)
 
 
+def test_verdict_advises_repair_with_session_jobs():
+    """Item 7: with session jobs a blocked / fail / error iteration failed, so a repair re-runs it."""
+    states = {"w1_gate": "SUCCESS", "w1_sync": "SUCCESS", "w2_gate": "EXCLUDED"}
+    results = {"1": {"status": "fail", "problems": ["session 02: status='blocked'"]}}
+    statuses = {"1": {"02": "blocked", "03": "pass", "04": "fail", "05": "error", "06": None}}
+    v = gh.build_verdict(["1", "2"], states, results, None, statuses, session_jobs=True)
+    assert v["waves"][0]["rerun_sessions"] == [["02", "blocked"], ["04", "fail"], ["05", "error"]]
+    assert v["waves"][0]["rerun_by"] == "repair"
+    msg = gh.verdict_message(v)
+    assert "Session(s) 02 (blocked), 04 (fail), 05 (error) must run again" in msg
+    assert "repair from w1_sync (a fix pushed to the branch) or w1_sessions" in msg
+    assert "fresh run" not in msg
+    inline = gh.build_verdict(["1", "2"], states, results, None, statuses)
+    assert inline["waves"][0]["rerun_by"] == "fresh_run" and "fresh run" in gh.verdict_message(inline)
+
+
+def test_uses_session_jobs_reads_the_for_each_inner_task():
+    run_job = {"tasks": [{"task_key": "w1_sync", "notebook_task": {}},
+                         {"task_key": "w1_sessions", "for_each_task": {"task": {
+                             "task_key": "w1_session", "run_job_task": {"job_id": 271609560370308}}}}]}
+    inline = {"tasks": [{"task_key": "w1_sessions", "for_each_task": {"task": {
+        "task_key": "w1_session", "genie_task": {}}}}]}
+    assert gh.uses_session_jobs(run_job) is True
+    assert gh.uses_session_jobs(inline) is False
+    assert gh.uses_session_jobs(None) is False and gh.uses_session_jobs({}) is False
+
+
 def test_verdict_sync_failure_advice_wins_over_fresh_run():
     states = {"w1_sync": "FAILED", "w1_gate": "EXCLUDED"}
     v = gh.build_verdict(["1"], states, {}, {"1": {"ok": False, "error": "conflict"}}, {"1": {"02": "blocked"}})

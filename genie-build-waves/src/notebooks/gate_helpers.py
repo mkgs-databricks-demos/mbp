@@ -99,13 +99,28 @@ def _sync_problem(wid: str, task_states, sync) -> str | None:
     return None
 
 
-# A session that wrote one of these still ends its for_each iteration SUCCESS, and a repair keeps
-# SUCCESS iterations, so a repair does not run the session again (backlog item 7). The verdict then
-# advises a fresh run instead of a repair. Empty this set when the item 7 session driver ships.
+# Inline runner (no session jobs): a session that wrote one of these still ends its for_each
+# iteration SUCCESS, and a repair keeps SUCCESS iterations, so a repair does not run the session
+# again (backlog item 7). The verdict then advises a fresh run instead of a repair.
 FRESH_RUN_STATUSES = ("blocked", "fail")
+# Session jobs (item 7): status_check fails the iteration for these (session_status.iteration_verdict),
+# so a repair re-runs the session. The verdict then advises a repair.
+REPAIR_RERUN_STATUSES = ("blocked", "fail", "error")
 
 
-def build_verdict(wave_ids, task_states, results, sync_results=None, session_statuses=None) -> dict:
+def uses_session_jobs(run) -> bool:
+    """True when this run's for_each sessions tasks start a session job (a Run Job inner task).
+
+    run: runs/get of the build run, or None (API not readable): False, the conservative advice.
+    """
+    for t in (run or {}).get("tasks") or []:
+        if ((t.get("for_each_task") or {}).get("task") or {}).get("run_job_task"):
+            return True
+    return False
+
+
+def build_verdict(wave_ids, task_states, results, sync_results=None, session_statuses=None,
+                  session_jobs=False) -> dict:
     """Run verdict from every runnable wave's gate.
 
     wave_ids: runnable wave ids in manifest order.
@@ -117,6 +132,9 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
     session_statuses: {wave_id: {session_id: status value or None}} from this run's status files.
         A failed wave lists its blocked / fail sessions as rerun_sessions [[session_id, status]],
         which verdict_message turns into fresh-run advice (a repair would not re-run them).
+    session_jobs: the run's sessions run as session jobs (uses_session_jobs). Then blocked / fail /
+        error sessions are listed and rerun_by is "repair" (their iterations failed); otherwise
+        blocked / fail sessions are listed and rerun_by is "fresh_run".
 
     Per wave: gate task not in this run (`only` subset) -> not_in_run; EXCLUDED (an earlier wave
     failed) -> excluded; DISABLED (task disabled in the job) -> disabled; SUCCESS -> the result
@@ -157,10 +175,12 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
             entry.update(result="pass" if res.get("status") == "pass" else "fail",
                          problems=list(res.get("problems") or []))
         if entry["result"] == "fail":
+            statuses = REPAIR_RERUN_STATUSES if session_jobs else FRESH_RUN_STATUSES
             rerun = [[str(sid), st] for sid, st in ((session_statuses or {}).get(wid) or {}).items()
-                     if st in FRESH_RUN_STATUSES]
+                     if st in statuses]
             if rerun:
                 entry["rerun_sessions"] = rerun
+                entry["rerun_by"] = "repair" if session_jobs else "fresh_run"
             failed.append(entry)
         waves.append(entry)
     checked = [e for e in waves if e["result"] in ("pass", "fail")]
@@ -202,6 +222,11 @@ def verdict_message(verdict: dict, per_wave: int = 5) -> str:
     if first_entry.get("sync_failed"):
         lines.append(f"Fix the cause (see wave_{first}_sync.json), then repair from w{first}_sync "
                      f"with rerun_dependent_tasks; see docs/prompts/repair-failed-wave.md")
+    elif first_entry.get("rerun_sessions") and first_entry.get("rerun_by") == "repair":
+        names = ", ".join(f"{sid} ({st})" for sid, st in first_entry["rerun_sessions"])
+        lines.append(f"Session(s) {names} must run again; their iterations failed, so a repair re-runs them. "
+                     f"Fix the cause, then repair from w{first}_sync (a fix pushed to the branch) or "
+                     f"w{first}_sessions with rerun_dependent_tasks; see docs/prompts/repair-failed-wave.md")
     elif first_entry.get("rerun_sessions"):
         names = ", ".join(f"{sid} ({st})" for sid, st in first_entry["rerun_sessions"])
         lines.append(f"Session(s) {names} must run again, and a repair would not re-run them (their "
