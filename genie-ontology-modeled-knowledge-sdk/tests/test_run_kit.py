@@ -260,6 +260,35 @@ def test_asymptote_gate_has_owner_acceptance_path(manifest):
     assert "docs/tuning/owner_acceptance.md" in plan and "never writes that file" in plan
 
 
+def test_coverage_is_a_tuning_target(manifest):
+    """Build 2 observations 33 and 35: coverage gaps are listed at wave 6 and closed during tuning.
+
+    A frozen benchmark copied from another child cannot cover renamed or added fields at wave 6, and
+    tuning adds fields of its own, so wave 6 lists gaps, tuning closes them under one rule, and the
+    last tuning wave requires them closed.
+    """
+    by_id = {w["wave_id"]: w for w in manifest["waves"]}
+    cov = next(g for g in by_id["6"]["gate"] if "check 'benchmark_coverage'" in g)
+    assert "docs/tuning/coverage_gaps.md" in cov and "not a wave 6 blocker" in cov
+    s10c = next(s for s in by_id["6"]["sessions"] if s["session_id"] == "10c")
+    assert "docs/tuning/coverage_gaps.md" in s10c["owned_paths"]
+    last = next(w for w in manifest["waves"] if "asymptote" in w.get("required_checks", []))
+    assert "coverage_closed" in last["required_checks"]
+    assert any("check 'coverage_closed'" in g for g in last["gate"])
+    for wid in ["8", "9", "10", "11", "12", "13"]:
+        frozen = next(g for g in by_id[wid]["gate"] if "check 'benchmark_frozen'" in g)
+        assert "tuning split of docs/tuning/splits.json" in frozen, wid
+        assert "none in iteration 6" in frozen, wid
+    for wid in ["11", "12", "13"]:
+        it = next(g for g in by_id[wid]["gate"] if f"check 'iteration_0{int(wid) - 7}'" in g)
+        assert "coverage_gaps.md lists no gaps" in it, wid
+    plan12 = (RUN_DIR / "plans" / "12_tuning_iteration.md").read_text()
+    for needle in ["Coverage rule", "tuning split of `docs/tuning/splits.json`", "none in iteration 6", "Identifier dimensions", "separately"]:
+        assert needle in plan12, needle
+    plan10 = (RUN_DIR / "plans" / "10_benchmark_authoring.md").read_text()
+    assert "tags are not frozen edits" in plan10 and "never adds questions at a new version" in plan10
+
+
 def test_registration_wave_has_wheel_prereq(manifest):
     reg = next(w for w in manifest["waves"] if w["name"] == "Metric View Registration")
     assert any(p["session_id"] == "P-wheel" and "0.1.0" in p["title"] for p in reg["manual_prereqs"])

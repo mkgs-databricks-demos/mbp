@@ -354,7 +354,7 @@
       "continuation_passes": 2,
       "gate": [
         "All session status files have status pass",
-        "genie_ontology_modeled_knowledge_sdk.benchmark.coverage over docs/tuning/benchmark/*.yml and ontology-metric-views/metric_views/*.yml passes: 100-498 questions, at least 12 per metric view, every measure and dimension at least once, at least 25% cross-view; report as check 'benchmark_coverage'",
+        "genie_ontology_modeled_knowledge_sdk.benchmark.coverage over docs/tuning/benchmark/*.yml and ontology-metric-views/metric_views/*.yml has 100-498 questions, at least 12 per metric view and at least 25% cross-view; every other coverage problem (a measure or dimension never asked, or a tag that names no field of this child's metric views) is listed in docs/tuning/coverage_gaps.md, one line per problem as benchmark.coverage reports it, and is closed during tuning under the coverage rule in plans/12_tuning_iteration.md (coverage is a tuning target, not a wave 6 blocker); a tag whose field exists here under another name is retagged first (tags are not frozen edits); report as check 'benchmark_coverage'",
         "Every question has expected_sql, and each authoring session's notes file lists every question id with statement state SUCCEEDED; report as check 'expected_sql_runs'",
         "docs/tuning/benchmark/followups.yml has at least one follow-up chain per persona report theme, and every turn's expected_sql ran SUCCEEDED (followups_notes.md); chains are scored outside the gate and the coverage totals",
         "When docs/previews/subagents.md plans a router: docs/tuning/benchmark/routing.yml has single-subagent, multi-subagent and negative (expected_subagents: []) questions and benchmark.routing_coverage returns no problems (routing_notes.md); skip without a router; report as check 'routing_benchmark'",
@@ -389,7 +389,7 @@
           "mode": "edit",
           "allow_execute": true,
           "scope": "All tasks in plan 10 for cross-view questions (two or more metric views), the follow-up chains (followups.yml) and, when docs/previews/subagents.md plans a router, the routing questions (routing.yml) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout), with expected_sql run read-only. No Git commands.",
-          "owned_paths": ["docs/tuning/benchmark/cross_view.yml", "docs/tuning/benchmark/cross_view_notes.md", "docs/tuning/benchmark/followups.yml", "docs/tuning/benchmark/followups_notes.md", "docs/tuning/benchmark/routing.yml", "docs/tuning/benchmark/routing_notes.md"],
+          "owned_paths": ["docs/tuning/coverage_gaps.md", "docs/tuning/benchmark/cross_view.yml", "docs/tuning/benchmark/cross_view_notes.md", "docs/tuning/benchmark/followups.yml", "docs/tuning/benchmark/followups_notes.md", "docs/tuning/benchmark/routing.yml", "docs/tuning/benchmark/routing_notes.md"],
           "depends_on": ["09"]
         }
       ]
@@ -440,7 +440,7 @@
         "docs/tuning/tuning_plan_01.md is marked applied, with an outcome for every action; docs/tuning/iterations/01.md and a new accuracy_history.json entry exist from an evaluation that started after this build run started; report as check 'iteration_01'",
         "docs/tuning/tuning_plan_02.md exists; report as check 'next_plan'",
         "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans (all metric view and UC semantic ladder steps tried for that failure); report as check 'mv_first'",
-        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; questions a tuning plan adds for gaps listed in docs/tuning/coverage_gaps.md follow the coverage rule in plans/12_tuning_iteration.md and need no owner entry: under the next benchmark_version with a version_reason naming the gap, at most one such version per iteration and none in iteration 6, a row in the docs/tuning/benchmark_review.md version log, and every added id in the tuning split of docs/tuning/splits.json at that version (holdout ids unchanged); report as check 'benchmark_frozen'",
         "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
       ],
       "validate_bundles": [
@@ -478,7 +478,7 @@
         "docs/tuning/tuning_plan_02.md is marked applied, with an outcome for every action; docs/tuning/iterations/02.md and a new accuracy_history.json entry exist from an evaluation that started after this build run started; report as check 'iteration_02'",
         "docs/tuning/tuning_plan_03.md exists; report as check 'next_plan'",
         "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
-        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; questions a tuning plan adds for gaps listed in docs/tuning/coverage_gaps.md follow the coverage rule in plans/12_tuning_iteration.md and need no owner entry: under the next benchmark_version with a version_reason naming the gap, at most one such version per iteration and none in iteration 6, a row in the docs/tuning/benchmark_review.md version log, and every added id in the tuning split of docs/tuning/splits.json at that version (holdout ids unchanged); report as check 'benchmark_frozen'",
         "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
       ],
       "validate_bundles": [
@@ -514,9 +514,9 @@
       "gate": [
         "All session status files have status pass",
         "docs/tuning/tuning_plan_03.md is marked applied, with an outcome for every action; docs/tuning/iterations/03.md and a new accuracy_history.json entry exist from an evaluation that started after this build run started; report as check 'iteration_03'",
-        "docs/tuning/tuning_plan_04.md exists unless benchmark.asymptote already returns reached=true; report as check 'next_plan'",
+        "docs/tuning/tuning_plan_04.md exists unless benchmark.asymptote already returns reached=true and docs/tuning/coverage_gaps.md lists no gaps; report as check 'next_plan'",
         "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
-        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; questions a tuning plan adds for gaps listed in docs/tuning/coverage_gaps.md follow the coverage rule in plans/12_tuning_iteration.md and need no owner entry: under the next benchmark_version with a version_reason naming the gap, at most one such version per iteration and none in iteration 6, a row in the docs/tuning/benchmark_review.md version log, and every added id in the tuning split of docs/tuning/splits.json at that version (holdout ids unchanged); report as check 'benchmark_frozen'",
         "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
       ],
       "validate_bundles": [
@@ -551,9 +551,9 @@
       "continuation_passes": 3,
       "gate": [
         "All session status files have status pass",
-        "Either docs/tuning/iterations/04.md records a full iteration (tuning_plan_04.md applied, new accuracy_history.json entry from an evaluation after this build run started, tuning_plan_05.md written unless the asymptote rule is met), or iterations/04.md records 'converged at iteration <j>' with the benchmark.asymptote output and no file outside docs/tuning changed; report as check 'iteration_04'",
+        "Either docs/tuning/iterations/04.md records a full iteration (tuning_plan_04.md applied, new accuracy_history.json entry from an evaluation after this build run started, tuning_plan_05.md written unless the asymptote rule is met), or iterations/04.md records 'converged at iteration <j>' (only when docs/tuning/coverage_gaps.md lists no gaps) with the benchmark.asymptote output and no file outside docs/tuning changed; report as check 'iteration_04'",
         "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
-        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; questions a tuning plan adds for gaps listed in docs/tuning/coverage_gaps.md follow the coverage rule in plans/12_tuning_iteration.md and need no owner entry: under the next benchmark_version with a version_reason naming the gap, at most one such version per iteration and none in iteration 6, a row in the docs/tuning/benchmark_review.md version log, and every added id in the tuning split of docs/tuning/splits.json at that version (holdout ids unchanged); report as check 'benchmark_frozen'",
         "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
       ],
       "validate_bundles": [
@@ -588,9 +588,9 @@
       "continuation_passes": 3,
       "gate": [
         "All session status files have status pass",
-        "Either docs/tuning/iterations/05.md records a full iteration (tuning_plan_05.md applied, new accuracy_history.json entry from an evaluation after this build run started, tuning_plan_06.md written unless the asymptote rule is met), or iterations/05.md records 'converged at iteration <j>' with the benchmark.asymptote output and no file outside docs/tuning changed; report as check 'iteration_05'",
+        "Either docs/tuning/iterations/05.md records a full iteration (tuning_plan_05.md applied, new accuracy_history.json entry from an evaluation after this build run started, tuning_plan_06.md written unless the asymptote rule is met), or iterations/05.md records 'converged at iteration <j>' (only when docs/tuning/coverage_gaps.md lists no gaps) with the benchmark.asymptote output and no file outside docs/tuning changed; report as check 'iteration_05'",
         "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'",
-        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'",
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; questions a tuning plan adds for gaps listed in docs/tuning/coverage_gaps.md follow the coverage rule in plans/12_tuning_iteration.md and need no owner entry: under the next benchmark_version with a version_reason naming the gap, at most one such version per iteration and none in iteration 6, a row in the docs/tuning/benchmark_review.md version log, and every added id in the tuning split of docs/tuning/splits.json at that version (holdout ids unchanged); report as check 'benchmark_frozen'",
         "If any metric view YAML changed, the register_metric_views job has a SUCCESS run that started after the change; python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate ontology-metric-views/metric_views exits 0"
       ],
       "validate_bundles": [
@@ -625,17 +625,18 @@
       "continuation_passes": 3,
       "gate": [
         "All session status files have status pass",
-        "Either docs/tuning/iterations/06.md records a full iteration (tuning_plan_06.md applied, new accuracy_history.json entry from an evaluation after this build run started) or 'converged at iteration <j>'; report as check 'iteration_06'",
+        "Either docs/tuning/iterations/06.md records a full iteration (tuning_plan_06.md applied, new accuracy_history.json entry from an evaluation after this build run started) or 'converged at iteration <j>' (only when docs/tuning/coverage_gaps.md lists no gaps); report as check 'iteration_06'",
+        "benchmark.coverage over docs/tuning/benchmark/*.yml and ontology-metric-views/metric_views/*.yml returns no problems and docs/tuning/coverage_gaps.md lists no gaps (every gap closed by a tuning addition logged in docs/tuning/benchmark_review.md, or by a metric view change or a benchmark_defect tag recorded in a tuning plan); report as check 'coverage_closed'",
         "benchmark.asymptote over docs/tuning/accuracy_history.json returns reached=true with at least 3 completed fix iterations (tuning plans 01-03 applied); report as check 'asymptote'. If it is not reached after iteration 6, the check passes only when docs/tuning/owner_acceptance.md exists and records the owner's decision to accept the curve (date, the benchmark.asymptote output it accepts, and why); report that path and the asymptote output in the check detail. Without that file the check fails and the owner decides whether to append iterations or accept the curve by committing docs/tuning/owner_acceptance.md",
         "docs/tuning/tuning_summary.md has the accuracy curve (tuning and holdout per iteration), every change by ladder step, and every remaining failure with its category and exhausted ladder steps; report as check 'tuning_summary'",
         "Every change to an agent instruction or example SQL since the baseline has an exhaustion record in the tuning plans; report as check 'mv_first'. Accuracy targets are recorded in tuning_summary.md, not gated",
-        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; report as check 'benchmark_frozen'"
+        "Frozen benchmark (B39): benchmark.frozen_changes over docs/tuning/benchmark against the current benchmark_version returns [] (suspected defects are only tagged benchmark_defect); a version change is accepted only with the owner's decision in docs/tuning/benchmark_review.md; questions a tuning plan adds for gaps listed in docs/tuning/coverage_gaps.md follow the coverage rule in plans/12_tuning_iteration.md and need no owner entry: under the next benchmark_version with a version_reason naming the gap, at most one such version per iteration and none in iteration 6, a row in the docs/tuning/benchmark_review.md version log, and every added id in the tuning split of docs/tuning/splits.json at that version (holdout ids unchanged); report as check 'benchmark_frozen'"
       ],
       "validate_bundles": [
         {"root": "ontology-metric-views", "target": "{{bundle_target}}"},
         {"root": "ontology-genie-agents", "target": "{{bundle_target}}"}
       ],
-      "required_checks": ["iteration_06", "asymptote", "tuning_summary", "mv_first", "benchmark_frozen"],
+      "required_checks": ["iteration_06", "asymptote", "tuning_summary", "coverage_closed", "mv_first", "benchmark_frozen"],
       "sessions": [
         {
           "session_id": "17",
