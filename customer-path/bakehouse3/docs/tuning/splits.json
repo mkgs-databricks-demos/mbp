@@ -1,8 +1,8 @@
 {
-  "benchmark_version": 7,
+  "benchmark_version": 8,
   "holdout_share": 0.2,
   "counts": {
-    "tuning": 122,
+    "tuning": 139,
     "holdout": 41
   },
   "splits": {
@@ -168,6 +168,23 @@
     "b-070": "tuning",
     "b-071": "holdout",
     "b-072": "tuning",
-    "b-073": "holdout"
+    "b-073": "holdout",
+    "a-029": "tuning",
+    "a-030": "tuning",
+    "a-031": "tuning",
+    "a-032": "tuning",
+    "a-033": "tuning",
+    "a-034": "tuning",
+    "a-035": "tuning",
+    "a-036": "tuning",
+    "a-037": "tuning",
+    "a-038": "tuning",
+    "b-074": "tuning",
+    "b-075": "tuning",
+    "b-076": "tuning",
+    "b-077": "tuning",
+    "b-078": "tuning",
+    "b-079": "tuning",
+    "b-080": "tuning"
   }
 }

@@ -3,6 +3,7 @@
 **Date:** 2026-12-21
 **Decided by:** the owner (Matt Giglia)
 **Accepted benchmark version:** 7
+**Amended:** 2026-12-22 by the owner (decision 4 split, version, field and identifier rules; decision 6 reporting; observation 35)
 
 ## Decision
 
@@ -11,10 +12,15 @@
 3. **Six version 7 questions are tagged `benchmark_defect`** and are not tuned against: `b-058`, `b-059` (no prior month or quarter in the 17-day source window), `b-069`, `b-070`, `b-071` (top-ten answers are arbitrary picks among ties), `b-072` (asks for a split, but only one value exists). Each question's `benchmark_defect` holds the reason.
 4. **Coverage is a tuning target, not a wave 6 blocker.** This child's metric views differ from `bakehouse2`'s (previews-on synthesis renamed, added and dropped fields), so a frozen benchmark from another child cannot cover them at wave 6. Remaining gaps are listed in `docs/tuning/coverage_gaps.md` and closed during tuning:
    * A tuning plan may add questions only for gaps listed in `coverage_gaps.md`, each under the next `benchmark_version` with a `version_reason` naming the gap. No existing question is edited or removed.
+   * Every added id goes in the tuning split: the same session adds it to `docs/tuning/splits.json` as `tuning` and sets `benchmark_version` there to the new version. Holdout ids never change.
+   * At most one new benchmark version per tuning iteration, and none in iteration 6 (session 17).
+   * A tuning plan that adds a measure or dimension to a metric view names, in the same or the next plan, the coverage question or the metric view change that covers it.
+   * Identifier dimensions (a key such as a transaction or customer id that no natural question asks for) close by a metric view change recorded in the tuning plan (remove the dimension, or cover it with a count measure), not by an unnatural question.
    * Each accepted addition is recorded below (version, ids, gaps closed). This file is the owner decision the frozen-benchmark gate checks; a version change not covered by this rule still needs a new owner entry.
    * The final tuning iteration must leave `coverage_gaps.md` empty (`benchmark.coverage` returns no problems).
 5. **Accuracy and the asymptote are per version.** Every `accuracy_history.json` entry records its `benchmark_version`; `benchmark.asymptote` only windows entries of the latest version, so a version bump restarts the window and may need more iterations.
-6. **Like-for-like comparison with `bakehouse2`.** The tuning summary reports accuracy twice: on the full current set, and on the version 6 questions whose tags all resolve to this child's fields (the like-for-like number for P2-5).
+6. **Like-for-like comparison with `bakehouse2`.** The tuning summary reports accuracy twice: on the full current set, and on the version 6 questions whose tags all resolve to this child's fields (the like-for-like number for P2-5). It also reports the questions added for coverage gaps during tuning (version 8 onward) separately from the score on the questions that existed before tuning, because the tuning sessions wrote them for fields they added.
+7. **Version 8 splits (owner correction, 2026-12-22).** Session 13 added version 8 without split entries. The owner added the 17 version 8 ids to `splits.json` as `tuning` (holdout unchanged at 41) and set its `benchmark_version` to 8. Iterations 1 and 2 results in `accuracy_history.json` stay as recorded.
 
 ## Version log
 
