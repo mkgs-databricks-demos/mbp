@@ -390,7 +390,7 @@
           "mode": "edit",
           "allow_execute": true,
           "scope": "All tasks in plan 10 for cross-view questions (two or more metric views), the follow-up chains (followups.yml) and, when docs/previews/subagents.md plans a router, the routing questions (routing.yml) using the ontology-tuning skill (load it by its Unity Catalog id from sdk_config.json skills; fallback: skills/ontology-tuning/SKILL.md in the SDK checkout), with expected_sql run read-only. No Git commands.",
-          "owned_paths": ["docs/tuning/benchmark/cross_view.yml", "docs/tuning/benchmark/cross_view_notes.md", "docs/tuning/benchmark/followups.yml", "docs/tuning/benchmark/followups_notes.md", "docs/tuning/benchmark/routing.yml", "docs/tuning/benchmark/routing_notes.md"],
+          "owned_paths": ["docs/tuning/coverage_gaps.md", "docs/tuning/benchmark/cross_view.yml", "docs/tuning/benchmark/cross_view_notes.md", "docs/tuning/benchmark/followups.yml", "docs/tuning/benchmark/followups_notes.md", "docs/tuning/benchmark/routing.yml", "docs/tuning/benchmark/routing_notes.md"],
           "depends_on": ["09"]
         }
       ]
