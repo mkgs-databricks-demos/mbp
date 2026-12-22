@@ -1,0 +1,191 @@
+"""Protected resources and blackout windows (P6): manifest validation helpers.
+
+Pure functions (no Databricks imports) so the tests can import them directly.
+
+Manifest fields (see docs/manifest-schema.md):
+
+* `protected_resources`: list of `{type, name_pattern, reason}`. `type` is one of
+  RESOURCE_TYPES; `name_pattern` is a shell glob (fnmatch), case-insensitive for `uc_object`.
+  Sessions see the list in their prompt (owner rule, never change); the gate flags a session that
+  reports changing one.
+* `blackout_windows`: list of `{start, end, tz, reason}`; `start` / `end` are local wall-clock
+  times `YYYY-MM-DDTHH:MM[:SS]` (no offset) in IANA time zone `tz`. No wave starts inside a window
+  or within `blackout_margin_minutes` before it; the monitor starts and repairs nothing then.
+* `blackout_margin_minutes`: non-negative integer, default DEFAULT_MARGIN_MINUTES.
+
+Later phases add the gate hit check and the active-window check here.
+"""
+
+import fnmatch
+import re
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+# Owner decision 2026-12-22 (plan Q5): keep all eight types.
+RESOURCE_TYPES = ("uc_object", "volume_path", "clean_room", "job", "pipeline", "app",
+                  "workspace_path", "serving_endpoint")
+RESOURCE_KEYS = {"type", "name_pattern", "reason"}
+WINDOW_KEYS = {"start", "end", "tz", "reason"}
+DEFAULT_MARGIN_MINUTES = 30
+
+# runtime_targets types that name the same kind of object as a protected type.
+TARGET_TYPE_TO_PROTECTED = {"app": "app", "job": "job", "pipeline": "pipeline", "table": "uc_object"}
+
+_LOCAL_TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$")
+
+
+def _nonempty_str(v) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def pattern_matches(rtype: str, name: str, pattern: str) -> bool:
+    """True when `name` matches the protected `pattern` (glob; case-insensitive for uc_object)."""
+    if not isinstance(name, str) or not isinstance(pattern, str):
+        return False
+    if rtype == "uc_object":
+        return fnmatch.fnmatchcase(name.lower(), pattern.lower())
+    return fnmatch.fnmatchcase(name, pattern)
+
+
+def parse_local(value: str, tz: str):
+    """Aware datetime for a window bound, or None when the text or time zone is invalid."""
+    if not isinstance(value, str) or not _LOCAL_TIME_RE.match(value):
+        return None
+    try:
+        zone = ZoneInfo(tz)
+        return datetime.fromisoformat(value).replace(tzinfo=zone)
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return None
+
+
+def margin_minutes(m: dict) -> int:
+    """The manifest's blackout margin (default when unset or invalid; validation reports invalid)."""
+    v = m.get("blackout_margin_minutes", DEFAULT_MARGIN_MINUTES)
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else DEFAULT_MARGIN_MINUTES
+
+
+def _validate_resources(m: dict, errors: list, warnings: list) -> list[dict]:
+    """Check protected_resources; return the valid entries (for the overlap warnings)."""
+    if "protected_resources" not in m:
+        return []
+    pr = m.get("protected_resources")
+    if not isinstance(pr, list):
+        errors.append(f"protected_resources must be a list of {{type, name_pattern, reason}} (got {type(pr).__name__})")
+        return []
+    valid, seen = [], set()
+    for i, e in enumerate(pr):
+        where = f"protected_resources[{i}]"
+        if not isinstance(e, dict):
+            errors.append(f"{where}: must be an object with type, name_pattern and reason")
+            continue
+        ok = True
+        if e.get("type") not in RESOURCE_TYPES:
+            errors.append(f"{where}: type must be one of {list(RESOURCE_TYPES)} (got {e.get('type')!r})")
+            ok = False
+        pat = e.get("name_pattern")
+        if not _nonempty_str(pat):
+            errors.append(f"{where}: name_pattern must be a non-empty string")
+            ok = False
+        elif pat != pat.strip():
+            errors.append(f"{where}: name_pattern {pat!r} has leading or trailing whitespace")
+            ok = False
+        elif pat.strip("*?") == "" or pat in ("*.*", "*.*.*", "/*"):
+            warnings.append(f"{where}: name_pattern {pat!r} matches every {e.get('type')}; sessions will treat all of them as protected")
+        if not _nonempty_str(e.get("reason")):
+            errors.append(f"{where}: reason must be a non-empty string (sessions and the monitor quote it)")
+            ok = False
+        extra = sorted(set(e) - RESOURCE_KEYS)
+        if extra:
+            warnings.append(f"{where}: unknown keys {extra} are ignored")
+        if ok:
+            key = (e["type"], pat.lower() if e["type"] == "uc_object" else pat)
+            if key in seen:
+                warnings.append(f"{where}: duplicate of an earlier entry ({e['type']} {pat!r})")
+            seen.add(key)
+            valid.append(e)
+    return valid
+
+
+def _validate_windows(m: dict, now: datetime, errors: list, warnings: list) -> None:
+    if "blackout_margin_minutes" in m:
+        v = m["blackout_margin_minutes"]
+        if not (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+            errors.append(f"blackout_margin_minutes must be a non-negative integer (got {v!r})")
+        elif not m.get("blackout_windows"):
+            warnings.append("blackout_margin_minutes is set but there are no blackout_windows")
+    if "blackout_windows" not in m:
+        return
+    bw = m.get("blackout_windows")
+    if not isinstance(bw, list):
+        errors.append(f"blackout_windows must be a list of {{start, end, tz, reason}} (got {type(bw).__name__})")
+        return
+    for i, w in enumerate(bw):
+        where = f"blackout_windows[{i}]"
+        if not isinstance(w, dict):
+            errors.append(f"{where}: must be an object with start, end, tz and reason")
+            continue
+        tz = w.get("tz")
+        tz_ok = _nonempty_str(tz) and parse_local("2000-01-01T00:00", tz) is not None
+        if not tz_ok:
+            errors.append(f"{where}: tz must be an IANA time zone such as America/New_York (got {tz!r})")
+        bounds = {}
+        for k in ("start", "end"):
+            v = w.get(k)
+            if not isinstance(v, str) or not _LOCAL_TIME_RE.match(v):
+                errors.append(f"{where}: {k} must be local time YYYY-MM-DDTHH:MM (no offset; tz gives the zone) (got {v!r})")
+            elif tz_ok:
+                bounds[k] = parse_local(v, tz)
+                if bounds[k] is None:
+                    errors.append(f"{where}: {k} {v!r} is not a valid date and time")
+        if not _nonempty_str(w.get("reason")):
+            errors.append(f"{where}: reason must be a non-empty string (BLACKOUT messages quote it)")
+        extra = sorted(set(w) - WINDOW_KEYS)
+        if extra:
+            warnings.append(f"{where}: unknown keys {extra} are ignored")
+        s, e = bounds.get("start"), bounds.get("end")
+        if s and e:
+            if e <= s:
+                errors.append(f"{where}: end {w['end']} must be after start {w['start']}")
+            elif e <= now:
+                warnings.append(f"{where}: window ended {w['end']} {tz}; it no longer blocks anything (remove it)")
+
+
+def _overlap_warnings(m: dict, entries: list[dict], warnings: list) -> None:
+    """Warn when the build itself owns or targets something it says is protected."""
+    if not entries:
+        return
+    ws = [e for e in entries if e["type"] == "workspace_path"]
+    for wv in m.get("waves") or []:
+        if not isinstance(wv, dict) or wv.get("archived") is True:
+            continue
+        for s in wv.get("sessions") or []:
+            if not isinstance(s, dict):
+                continue
+            for p in s.get("owned_paths") or []:
+                for e in ws:
+                    if isinstance(p, str) and (pattern_matches("workspace_path", p, e["name_pattern"])
+                                               or pattern_matches("workspace_path", e["name_pattern"], p)):
+                        warnings.append(f"session {s.get('session_id')}: owned path {p!r} matches protected "
+                                        f"workspace_path {e['name_pattern']!r} ({e['reason']}); the session "
+                                        f"will stop blocked instead of editing it")
+    for tname, t in (m.get("runtime_targets") or {}).items():
+        if not isinstance(t, dict):
+            continue
+        ptype = TARGET_TYPE_TO_PROTECTED.get(t.get("type"))
+        name = t.get("name")
+        if not ptype or not isinstance(name, str):
+            continue
+        for e in entries:
+            if e["type"] == ptype and pattern_matches(ptype, name, e["name_pattern"]):
+                warnings.append(f"runtime_targets.{tname}: {t.get('type')} {name!r} matches protected {ptype} "
+                                f"{e['name_pattern']!r} ({e['reason']}); sessions may read it but not change it")
+
+
+def validate_protection(m: dict, now: datetime | None = None) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for protected_resources, blackout_windows and blackout_margin_minutes."""
+    errors, warnings = [], []
+    now = now or datetime.now(timezone.utc)
+    entries = _validate_resources(m, errors, warnings)
+    _validate_windows(m, now, errors, warnings)
+    _overlap_warnings(m, entries, warnings)
+    return errors, warnings

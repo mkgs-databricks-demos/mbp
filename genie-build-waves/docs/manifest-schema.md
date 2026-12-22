@@ -49,6 +49,36 @@ The manifest supports three workflow modes that control how sessions operate and
 | `authorization_policy` | object | No | Tiered approvals (see Authorizations): `implied` (default `true`), `monitor_may_authorize` (`[{"action", "scope"}]`), `project_schema` (`catalog.schema`, for the `project_schema` scope), `monitor_grants_file` (relative to `build_root`, default `<plans_dir>/authorizations.monitor.json`). |
 | `defaults` | object | No | `defaults.authorizations`: approvals added to every session (tier 2). |
 | `waves` | Wave[] | Yes | Ordered list of waves. Executed sequentially; sessions within a wave run in parallel. |
+| `protected_resources` | object[] | No | Resources no session may change: `[{"type", "name_pattern", "reason"}]`. See Protected Resources and Blackout Windows. |
+| `blackout_windows` | object[] | No | Times no wave may start and the monitor acts on nothing: `[{"start", "end", "tz", "reason"}]`. See Protected Resources and Blackout Windows. |
+| `blackout_margin_minutes` | integer | No | Minutes before a window that already count as inside it. Non-negative, default `30`. |
+
+## Protected Resources and Blackout Windows
+
+P6 (`docs/plans/2026-12-22_protected-resources-and-monitor-read-plan.md`). Owner constraints as manifest data, checked by setup (`protection.py`, called from `validate_manifest`).
+
+```json
+"protected_resources": [
+  {"type": "uc_object", "name_pattern": "hls_fde.demo_*.*", "reason": "customer demo Monday"},
+  {"type": "clean_room", "name_pattern": "demo-room-*", "reason": "pre-staged rooms"}
+],
+"blackout_windows": [
+  {"start": "2027-01-04T08:00", "end": "2027-01-04T10:30", "tz": "America/New_York", "reason": "customer demo"}
+],
+"blackout_margin_minutes": 30
+```
+
+| Field | Rules |
+|---|---|
+| `type` | One of `uc_object`, `volume_path`, `clean_room`, `job`, `pipeline`, `app`, `workspace_path`, `serving_endpoint` (error otherwise). |
+| `name_pattern` | Non-empty shell glob (`*`, `?`, `[...]`), no leading or trailing spaces. Case-insensitive for `uc_object`, case-sensitive for the rest. A pattern that matches everything (`*`, `*.*`) is a warning. |
+| `reason` | Non-empty string; sessions, the gate and the monitor quote it. |
+| `start`, `end` | Local wall-clock time `YYYY-MM-DDTHH:MM` (seconds optional), no UTC offset: `tz` gives the zone, so DST is handled. `end` must be after `start`. |
+| `tz` | IANA time zone name (`America/New_York`, `UTC`). |
+
+Errors stop setup; warnings are printed: unknown keys, duplicate entries, a window that has already ended, `blackout_margin_minutes` without windows, an `owned_paths` entry of a runnable wave that matches a protected `workspace_path`, and a `runtime_targets` entry whose name matches a protected entry of the same kind (`app`, `job`, `pipeline`; `table` targets against `uc_object`). Those last two mean the build plans to own or deploy something it says is protected; sessions may read a protected resource but stop `blocked` (`blocked_on: request`) instead of changing it.
+
+How the build uses them (later phases of the plan): each session's prompt lists the protected resources in its `authorizations` block; the gate fails a wave whose session status reports changing one (`files_changed`, `assets_changed`, `attempts[].files_changed`); `w<w>_sync` fails with `BLACKOUT: <reason>` inside a window, and the monitor starts and repairs nothing inside one or within the margin before it. Protection is by instruction and report, not by permissions: a session that changes a protected resource without reporting it is not caught.
 
 ## Continuation Passes
 

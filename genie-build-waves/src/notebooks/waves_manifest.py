@@ -28,6 +28,7 @@ import re
 
 from app_probes import validate_probe, validate_probe_auth
 from authorizations import render_authorizations, validate_authorizations
+from protection import validate_protection
 from session_status import is_owned, matches_any, norm_path
 
 VALID_MODES = {"edit", "execute", "configure", "converge"}
@@ -391,7 +392,8 @@ def validate_manifest(m: dict) -> tuple[list[str], list[str]]:
             warnings.append(f"wave {wid}: concurrency forced to 1 (deploying wave)")
 
     a_err, a_warn = validate_authorizations(m)
-    return errors + a_err, warnings + a_warn
+    p_err, p_warn = validate_protection(m)  # P6: protected_resources, blackout_windows
+    return errors + a_err + p_err, warnings + a_warn + p_warn
 
 
 # --- Test ownership (setup warnings only) ---------------------------------------
