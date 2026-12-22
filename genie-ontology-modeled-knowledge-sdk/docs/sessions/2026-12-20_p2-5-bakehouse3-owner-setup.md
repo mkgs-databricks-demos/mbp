@@ -57,7 +57,7 @@ Owner steps for the second build-2 P2-5 customer-path child, `bakehouse3`: the s
 8. **Skipped required check fails the gate.** Gate lines in the run kit say "skip" for not-triggered required checks; the gate accepts only `pass`, so the integrator's wording decides the build (observation 31; 8 such clauses in `templates/run/waves.json`).
 9. **Fresh run after a deploy fails freshness.** "Deployed after this build run started" cannot hold when a fresh run restarts a wave whose deploy already succeeded: the redeploy is a no-op (observation 32; same wording in the template wave 5 gate and plan 09, and 10 more run-start lines in the template).
 10. **Frozen benchmark from another child fails coverage.** The version 6 tags name `bakehouse2`'s fields; previews-on synthesis renamed, added and dropped fields here, so the template's "every measure and dimension at least once" failed wave 6 and a session added a new version without an owner decision (observation 33). Plans 10 and 12 also treated retagging as a frozen change; the SDK does not.
-11. **Integrator push blocked intermittently.** Wave 5 integrator commits in runs 4 and 5 stayed local while later pushes worked; genie-build-waves has no push guard, so the agent's approval policy is the likely cause (Devin investigating, unverified).
+11. **Integrator push blocked intermittently.** Wave 5 integrator commits in runs 4 and 5 stayed local while later pushes worked; genie-build-waves has no push guard, so the agent's approval policy is the likely cause (Devin's analysis; I checked the code: the integrator prompt has no `authorizations` parameter and no push action exists, so the push is approved only in a skill file. Likely cause, not proven: other integrator pushes worked; observation 34, genie-build-waves backlog item 34).
 
 ## Findings (for the P2-5 report)
 1. The SDK scaffold writes no `customer-path/<child>/.gitignore` for `.build-status/`; `bakehouse2` only got one during its build (commit `0826642`).
@@ -77,10 +77,11 @@ Owner steps for the second build-2 P2-5 customer-path child, `bakehouse3`: the s
 
 ## Next
 * Repair of run 5 from `w6_sessions`: check 10c writes `coverage_gaps.md`, the wave 6 gate passes, then the tuning gates for both RELATIONSHIP constraints, gap closure per iteration and `coverage_closed` in wave 13.
-* Devin's integrator push-block findings (problem 11).
+* Owner decision on genie-build-waves backlog item 34 (integrator push approval; problem 11).
 * At the end: preview verdict per feature, shadow table, then message main Devin with both roots (`bakehouse2` baseline, `bakehouse3` previews on).
 
 ## Files modified
 * `mbp-bakehouse3`: `customer-path/bakehouse3/**` (scaffold, benchmark v6, `.gitignore`); owner fixes `ae81ddc` (`docs/plans/plans/07_uc_pages.md`, `docs/plans/waves.json`, `docs/previews/capabilities.json`, `docs/inputs_report.md`) and `92de975` (`ontology-genie-agents/resources/dashboards.yml`, `ontology-genie-agents/databricks.yml`, `docs/plans/plans/12_tuning_iteration.md`) and `deca687` (`docs/plans/waves.json` gate lines) and `f37b4c4` (`docs/plans/waves.json` wave 5 freshness, `docs/plans/plans/09_agent_deployment.md`) and `5f03afc` (`docs/tuning/benchmark_review.md`, `docs/tuning/benchmark/group_b.yml`, `docs/plans/waves.json` coverage in tuning, `docs/plans/plans/10_benchmark_authoring.md`, `docs/plans/plans/12_tuning_iteration.md`)
 * `mbp-bakehouse3` (not in Git): `ontology-metric-views/.databricks/bundle/dev/variable-overrides.json` (`enable_mv_relationships`)
-* SDK repo: `docs/build-2-observations.md` (rows 26-33), this summary and `INDEX.md`
+* SDK repo: `docs/build-2-observations.md` (rows 26-34), this summary and `INDEX.md`
+* `genie-build-waves/docs/plans/2026-11-15_framework-backlog.md`: item 34 (integrator `git push` not approved in its prompt; observation 34)
