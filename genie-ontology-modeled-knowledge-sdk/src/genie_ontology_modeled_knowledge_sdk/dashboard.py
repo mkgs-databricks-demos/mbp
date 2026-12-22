@@ -100,6 +100,7 @@ __all__ = [
     "write_semantic_model_notes",
     "render_params",
     "bundle_resource",
+    "SYNC_EXCLUDE",
     "main",
 ]
 
@@ -125,6 +126,9 @@ MAX_WIDGET_NAME = 63
 _NAME_HASH_LEN = 8
 LOCAL_MV_BACKLOG = "docs/recommendations/local_mv_backlog.md"
 LOCAL_MV_PREVIEW = "docs/previews/local_metric_views.md"
+# For sync.exclude in resources/dashboards.yml, not databricks.yml: the CLI resolves
+# patterns relative to the declaring file. Add only once a dashboard file exists.
+SYNC_EXCLUDE = "../**/*.lvdash.json"
 # Semantic model handling (B22): apply = in the file (default), suggest = docs/dashboards/ only.
 RELATIONSHIP_MODES = ("off", "suggest", "apply")
 DEFAULT_RELATIONSHIP_MODE = "apply"

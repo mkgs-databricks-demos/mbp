@@ -26,7 +26,8 @@ def pyproject_version() -> str:
 def test_pyproject_version_is_0_2_3():
     # Build-2 release (plan build-2/80, B1, B14); 0.2.1 = P2-5 dashboard patch; 0.2.2 = P2-5 chain-token patch;
     # 0.2.3 = P2-5 benchmark run-mode pinning (observation 19).
-    assert pyproject_version() == "0.2.3"
+    # 0.2.4 = P2-5 run kit fixes from the bakehouse3 child (observations 15-16, 28-33, 35).
+    assert pyproject_version() == "0.2.4"
 
 
 def test_dunder_version_matches_pyproject():

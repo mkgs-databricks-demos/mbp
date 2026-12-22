@@ -463,7 +463,33 @@ def scaffold_project(
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(content)
         report.written.append(key)
+    _ensure_gitignore(target, report)
     return report
+
+
+BUILD_STATUS_IGNORE = ".build-status/"
+_BUILD_STATUS_FORMS = {".build-status", ".build-status/", "/.build-status", "/.build-status/"}
+
+
+def _ensure_gitignore(target: Path, report: ScaffoldReport) -> None:
+    """Make the project-root ``.gitignore`` ignore ``.build-status/`` (build-2 observation 16).
+
+    The per-run status files are build output, never commits. A missing file is created; an existing
+    one is never rewritten, only appended to when it lacks the line (reported as ``overwritten``).
+    """
+    path = target / ".gitignore"
+    if not path.exists():
+        target.mkdir(parents=True, exist_ok=True)
+        path.write_text(BUILD_STATUS_IGNORE + "\n", encoding="utf-8")
+        report.written.append(".gitignore")
+        return
+    text = path.read_text(encoding="utf-8")
+    if any(line.strip() in _BUILD_STATUS_FORMS for line in text.splitlines()):
+        report.unchanged.append(".gitignore")
+        return
+    sep = "" if not text or text.endswith("\n") else "\n"
+    path.write_text(text + sep + BUILD_STATUS_IGNORE + "\n", encoding="utf-8")
+    report.overwritten.append(".gitignore")
 
 
 def _read_json_object(path: Path) -> dict[str, Any] | None:

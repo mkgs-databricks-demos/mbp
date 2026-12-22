@@ -241,6 +241,23 @@ def test_existing_overrides_untouched_on_fresh_scaffold(tmp_path):
     assert not any(".databricks" in p for p in report.written)
 
 
+def test_gitignore_ignores_build_status(project):
+    # Build 2 observation 16: per-run status files are never committed.
+    target, report = project
+    assert (target / ".gitignore").read_text().splitlines() == [".build-status/"]
+    assert ".gitignore" in report.written
+    assert ".gitignore" in scaffold_project(CONFIG, target, SDK_ROOT).unchanged
+
+
+def test_gitignore_appends_without_rewriting(tmp_path):
+    target = tmp_path / "proj"
+    target.mkdir()
+    (target / ".gitignore").write_text("*.pyc")
+    report = scaffold_project(CONFIG, target, SDK_ROOT)
+    assert (target / ".gitignore").read_text() == "*.pyc\n.build-status/\n"
+    assert ".gitignore" in report.overwritten
+
+
 def test_invalid_config_raises(tmp_path):
     bad = dict(CONFIG)
     del bad["target_catalog"]

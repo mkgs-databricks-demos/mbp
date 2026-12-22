@@ -12,8 +12,8 @@ Declarative Automation Bundle that deploys the Genie Agents of a Genie Ontology 
 |---|---|
 | `databricks.yml` | Bundle, variables, targets |
 | `resources/genie_agents.yml` | One `genie_spaces` entry per agent; an empty map until agent curation writes the entries |
-| `resources/dashboards.yml` | One `dashboards` entry for the domain's companion dashboard; an empty map until dashboard curation writes `dashboards/<domain>.lvdash.json` |
-| `dashboards/<domain>.lvdash.json` | Committed, **tokenized** companion AI/BI dashboard (B20). When the first one is written, add `sync: exclude: ["**/*.lvdash.json"]` to `databricks.yml` (commented there) so it does not become a second dashboard object; strict validate rejects the pattern while no such file exists |
+| `resources/dashboards.yml` | One `dashboards` entry and the top-level `sync.exclude` for the companion dashboard, written together by session 08b; an empty map and no sync mapping until curation writes the dashboard file |
+| `dashboards/<domain>.lvdash.json` | Committed, **tokenized** companion AI/BI dashboard (B20). Session 08b adds `sync.exclude: ["../**/*.lvdash.json"]` (`dashboard.SYNC_EXCLUDE`) to the included `resources/dashboards.yml`, not `databricks.yml`, so file sync does not create a second dashboard object. Patterns are relative to the declaring file; strict validate rejects the pattern while no such file exists |
 | `agents/*.geniespace.json` | Committed, **tokenized** space files (`${target_catalog}.${target_schema}.<metric_view>`) |
 | `.rendered/` | Rendered space and dashboard files with real names. Gitignored; produced by the render step |
 | `.databricks/bundle/<target>/variable-overrides.json` | Your workspace-specific variable values. Gitignored |

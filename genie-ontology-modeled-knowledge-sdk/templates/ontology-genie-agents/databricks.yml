@@ -12,12 +12,9 @@ bundle:
 include:
   - resources/*.yml
 
-# When dashboards/<domain>.lvdash.json exists, add (a .lvdash.json synced as a workspace file becomes a
-# second dashboard object; the dashboards resource reads its file_path locally, B17 C16):
-#   sync:
-#     exclude:
-#       - "**/*.lvdash.json"
-# It is not set here because `bundle validate --strict` fails on an exclude pattern that matches no file.
+# Session 08b adds the dashboard resource AND sync.exclude in resources/dashboards.yml only after
+# writing dashboards/<domain>.lvdash.json. Its pattern is relative to that included file (see its
+# header); no owner edit here is needed. Strict validate rejects an exclude matching no file.
 
 variables:
   warehouse_id:

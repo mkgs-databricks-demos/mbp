@@ -16,16 +16,19 @@ Generate the companion AI/BI dashboard for `{{domain_name}}`: exactly one `ontol
 1. Run `gos-render-dashboards build` into `ontology-genie-agents/dashboards/` (add `--seed` / `--seed-rename` when a seed exists; `--local-mv-mode` and `--project-dir .` per `local_mv_mode`).
 2. Run `gos-render-dashboards validate <file> --metric-views ontology-metric-views/metric_views`: 0 errors.
 3. `EXPLAIN` every dataset from `dataset_queries(d, {"target_catalog": ..., "target_schema": ...})` on the warehouse; fix failures by regenerating, never by editing metric views here.
-4. Record skipped relationships, the seed mapping and local metric view decisions in the session summary.
+4. After writing the dashboard file, write `ontology-genie-agents/resources/dashboards.yml` with `resources.dashboards` equal to `dashboard.bundle_resource("{{domain_name}}")` and a top-level `sync.exclude` equal to `[dashboard.SYNC_EXCLUDE]` (keep the comment header). `dashboard.SYNC_EXCLUDE` is `../**/*.lvdash.json`: included-file patterns are relative to `resources/`, so this becomes `**/*.lvdash.json` at the bundle root (build-2 observation 36). Without the entry no dashboard is deployed; without the exclude file sync creates a second dashboard object (observations 15 and 30). Do not edit `ontology-genie-agents/databricks.yml`; no owner prerequisite is needed. When the feature is off on a fresh scaffold, leave the empty dashboards map and no active sync mapping: strict validation rejects an exclude that matches no file.
+5. Record skipped relationships, the seed mapping and local metric view decisions in the session summary.
 
 ## Acceptance Criteria
 - [ ] Exactly one dashboard file for the domain, with datasets from every subdomain (gate check `dashboard_file`).
 - [ ] `validate_dashboard` returns no errors and every dataset query `EXPLAIN`s.
 - [ ] No literal catalog, schema or warehouse id; no publish, run-as or companion Genie settings.
+- [ ] `resources/dashboards.yml` holds exactly the `dashboard.bundle_resource("{{domain_name}}")` entry and `sync.exclude: ["../**/*.lvdash.json"]` (`dashboard.SYNC_EXCLUDE`); no edit to `databricks.yml` and no owner sync request. With the feature off on a fresh scaffold, the dashboards map stays empty and no sync mapping is added.
 - [ ] `suggest` / `off`: no local metric views in the file; `apply_extend`: each is listed in `docs/recommendations/local_mv_backlog.md`.
 
 ## Owned Paths
 - `ontology-genie-agents/dashboards/**`
+- `ontology-genie-agents/resources/dashboards.yml`
 - `docs/previews/local_metric_views.md`
 - `docs/recommendations/local_mv_backlog.md`
 

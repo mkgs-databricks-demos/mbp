@@ -1,6 +1,14 @@
 # Companion AI/BI dashboard (B20, B21): exactly one entry per domain once dashboard curation (run kit
 # session 08b) has written dashboards/<domain>.lvdash.json. Until then the map is empty, so a freshly
-# scaffolded bundle validates (B34).
+# scaffolded bundle validates (B34). Session 08b also adds the top-level sync block below
+# ONLY after writing the dashboard file (strict validate rejects a pattern that matches nothing):
+#
+# sync:
+#   exclude:
+#     - "../**/*.lvdash.json"  # dashboard.SYNC_EXCLUDE; relative to this included file, not the root
+#
+# This prevents file sync from creating a second dashboard object; the dashboards resource
+# reads its file_path locally. No edit to databricks.yml or owner sync step is needed (observation 36).
 #
 # Shape of the entry (dashboard.bundle_resource("<domain>") returns it):
 #

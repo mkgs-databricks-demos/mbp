@@ -2,6 +2,18 @@
 
 All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has one source, `pyproject.toml`; `genie_ontology_modeled_knowledge_sdk.__version__` reads it (see `tests/test_version.py`).
 
+## 0.2.4 (build 2, P2-5, 2026-12-22)
+
+Run kit fixes found by the customer-path child build (`bakehouse3`), released as a patch so new and re-scaffolded children get them. Each fix has a run kit or unit test that fails on the 0.2.3 templates.
+
+* Coverage is a tuning target (observations 33 and 35): wave 6 lists coverage gaps in `docs/tuning/coverage_gaps.md` (session 10c owns it, not a wave 6 blocker); tuning closes them under one rule (new questions in the tuning split, one `benchmark_version` per iteration, none in iteration 6); waves 10-13 converge only with no gaps; wave 13 requires `coverage_closed`.
+* Not-triggered required checks (observation 31): a required gate check whose condition does not apply (no router, no dashboard, relationships off) reports `pass` with detail `not triggered: <reason>`, never `skip`, because the gate accepts only `pass`.
+* Deploy freshness (observation 32): a no-op deploy counts as fresh when this run's `bundle plan` lists the agent or dashboard as unchanged; the probes still run in this run (wave 5 gate, plan 09).
+* Owned paths (observation 28): session 03 owns `docs/previews/bi_import.md` and session 08 owns `docs/previews/query_time_joins.md`, as their plans already said. A run kit test checks that every plan's Owned Paths is owned in `waves.json`.
+* Companion dashboard wiring (observations 15, 30 and 36): session 08b writes `resources/dashboards.yml` with `dashboard.bundle_resource(<domain>)` and `sync.exclude: ["../**/*.lvdash.json"]` (`dashboard.SYNC_EXCLUDE`), and owns that file (session 08 now owns only `resources/genie_agents.yml`). The included-file pattern is relative to `resources/`; the CLI merges it as `**/*.lvdash.json` at the bundle root. The wave 4 `dashboard_file` check requires both; plan 09 checks the merged config after rendering and stops before deploying if either is missing. No owner sync prerequisite or edit to the agents `databricks.yml` is needed. Fresh scaffolds keep the dashboard map empty and no sync mapping until the dashboard file exists, avoiding an unmatched-pattern strict-validation error.
+* Metric view relationships on every deploy (observation 29): new `setup_project.enable_mv_relationships(project_dir)` and `setup_project.metric_views_deploy_args(project_dir)`. Plans 06 and 12 pass the same `--var` from the helper, so a tuning deploy no longer resets the job parameter and drops the relationships; plan 12 checks the constraints after each registration run.
+* Scaffold `.gitignore` (observation 16): `scaffold_project` creates the project-root `.gitignore` with `.build-status/`, or appends the line to an existing file without rewriting it.
+
 ## 0.2.3 (build 2, P2-5, 2026-12-20)
 
 Benchmark run mode (build-2 observation 19), released as a patch so the customer-path preview run (`bakehouse3`) records the mode of every evaluation. Genie runs benchmarks in Agent mode, Flash (Agent mode with less reasoning) or Chat mode; `run_eval` sent no mode, so every evaluation used the server default (Chat, as the UI shows for every build-2 run) and the history did not say which. On 2026-12-20 the eval-runs API refused Agent and Flash ("not yet supported for benchmark evaluation runs"): Chat is the only mode a build can run.

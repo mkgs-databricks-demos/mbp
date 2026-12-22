@@ -721,6 +721,41 @@ CREATE_ONLY_PLAN = {
 OWN = ["schemas.ontology", "resources.jobs.register_metric_views"]
 
 
+def _mv_project(tmp_path: Path, mode: str | None, relationship_file: bool) -> Path:
+    root = tmp_path / "proj"
+    (root / "docs" / "previews").mkdir(parents=True)
+    (root / "ontology-metric-views" / "relationships").mkdir(parents=True)
+    if mode is not None:
+        caps = {"modes": {"mv_relationships": mode}}
+        (root / "docs" / "previews" / "capabilities.json").write_text(json.dumps(caps))
+    if relationship_file:
+        (root / "ontology-metric-views" / "relationships" / "d.yml").write_text("relationships: []\n")
+    return root
+
+
+@pytest.mark.parametrize(
+    ("mode", "relationship_file", "expected"),
+    [
+        ("apply", True, "true"),
+        ("apply", False, "false"),
+        ("suggest", True, "false"),
+        ("off", True, "false"),
+        (None, True, "false"),
+    ],
+)
+def test_metric_views_deploy_args(tmp_path, mode, relationship_file, expected):
+    # Build 2 observation 29: one helper decides the variable for every metric view deploy.
+    root = _mv_project(tmp_path, mode, relationship_file)
+    assert sp.enable_mv_relationships(root) is (expected == "true")
+    assert sp.metric_views_deploy_args(root) == ["--var", f"enable_mv_relationships={expected}"]
+
+
+def test_metric_views_deploy_args_bad_capabilities(tmp_path):
+    root = _mv_project(tmp_path, None, True)
+    (root / "docs" / "previews" / "capabilities.json").write_text("not json")
+    assert sp.metric_views_deploy_args(root) == ["--var", "enable_mv_relationships=false"]
+
+
 def test_deploy_guard_b7():
     assert sp.deploy_guard(CREATE_ONLY_PLAN, []) == []  # creates always pass
     assert sp.deploy_guard(json.dumps(CREATE_ONLY_PLAN), OWN) == []  # JSON text

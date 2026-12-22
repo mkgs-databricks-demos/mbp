@@ -312,7 +312,10 @@ def test_dashboard_variables(bundle_dir: Path):
     if list((bundle_dir / "dashboards").glob("*.lvdash.json")):
         assert "**/*.lvdash.json" in doc["sync"]["exclude"]
     else:  # strict validate fails on an exclude pattern that matches nothing
-        assert "sync" not in doc and '"**/*.lvdash.json"' in texts[0]
+        assert "sync" not in doc
+        resource_doc = _load(bundle_dir / "resources" / "dashboards.yml")
+        assert "sync" not in resource_doc
+        assert f'"{dashboard.SYNC_EXCLUDE}"' in (bundle_dir / "resources" / "dashboards.yml").read_text()
 
 
 def test_dashboard_variables_match_between_template_and_tpch():
@@ -357,24 +360,35 @@ def _curate_dashboard(bundle_dir: Path) -> dict:
     dashboard.write(dashboard.render(result.dashboard, params), bundle_dir / RENDERED_DIR / src.name)
     spec = dashboard.bundle_resource("shop")
     (bundle_dir / "resources" / "dashboards.yml").write_text(
-        yaml.safe_dump({"resources": {"dashboards": spec}}, sort_keys=False), encoding="utf-8"
+        yaml.safe_dump(
+            {"resources": {"dashboards": spec}, "sync": {"exclude": [dashboard.SYNC_EXCLUDE]}},
+            sort_keys=False,
+        ),
+        encoding="utf-8",
     )
-    yml = bundle_dir / "databricks.yml"
-    doc = _load(yml)
-    doc["sync"] = {"exclude": ["**/*.lvdash.json"]}  # what the README asks for once a file exists
-    yml.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     return spec["shop"]
 
 
 @pytest.mark.parametrize("mode", [None, "owner"], ids=["default", "owner_override"])
 def test_curated_dashboard_embed_credentials(fresh_bundle: Path, mode):
     """Default viewer renders embed_credentials false; a dashboard_data_access owner override renders true."""
+    root_config_before = (fresh_bundle / "databricks.yml").read_bytes()
     spec = _curate_dashboard(fresh_bundle)
+    assert (fresh_bundle / "databricks.yml").read_bytes() == root_config_before
     overrides = {} if mode is None else {"dashboard_data_access": sp.dashboard_data_access(mode)}
     assert _embed_credentials(fresh_bundle, spec, overrides) is (mode == "owner")
     rendered = json.loads((fresh_bundle / RENDERED_DIR / "shop.lvdash.json").read_text(encoding="utf-8"))
     assert "${" not in json.dumps(rendered["datasets"])
-    assert "**/*.lvdash.json" in _load(fresh_bundle / "databricks.yml")["sync"]["exclude"]
+    assert "sync" not in _load(fresh_bundle / "databricks.yml")
+    sync = _load(fresh_bundle / "resources" / "dashboards.yml")["sync"]
+    assert dashboard.SYNC_EXCLUDE == "../**/*.lvdash.json"
+    assert sync == {"exclude": [dashboard.SYNC_EXCLUDE]}
+    # Independently check the declaring-folder offset and that the pattern covers the source.
+    import posixpath
+
+    root_pattern = posixpath.normpath("resources/" + sync["exclude"][0])
+    assert root_pattern == "**/*.lvdash.json"
+    assert (fresh_bundle / "dashboards" / "shop.lvdash.json") in fresh_bundle.glob(root_pattern)
 
 
 @pytest.mark.skipif(
@@ -399,5 +413,8 @@ def test_curated_dashboard_validates_with_cli(fresh_bundle: Path, mode):
         check=False,
     )
     assert proc.returncode == 0, proc.stderr[-2000:]
-    resource = json.loads(proc.stdout)["resources"]["dashboards"]["shop"]
+    merged = json.loads(proc.stdout)
+    resource = merged["resources"]["dashboards"]["shop"]
     assert resource["embed_credentials"] is (mode == "owner")
+    assert "**/*.lvdash.json" in merged["sync"]["exclude"]
+    assert "resources/**/*.lvdash.json" not in merged["sync"]["exclude"]

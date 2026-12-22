@@ -1067,6 +1067,34 @@ def deploy_guard(plan_json: Any, project_resources: Iterable[str]) -> list[str]:
     return problems
 
 
+def enable_mv_relationships(project_dir: str | Path) -> bool:
+    """Whether a deploy of ``ontology-metric-views`` must register metric view relationships.
+
+    ``True`` only when ``docs/previews/capabilities.json`` resolves ``modes.mv_relationships`` to
+    ``apply`` and ``ontology-metric-views/relationships/*.yml`` exists. A missing or unreadable
+    capabilities file means ``False``.
+    """
+    root = Path(project_dir)
+    try:
+        caps = json.loads((root / "docs" / "previews" / "capabilities.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    modes = caps.get("modes") if isinstance(caps, dict) else None
+    if not isinstance(modes, dict) or modes.get("mv_relationships") != "apply":
+        return False
+    return any((root / "ontology-metric-views" / "relationships").glob("*.yml"))
+
+
+def metric_views_deploy_args(project_dir: str | Path) -> list[str]:
+    """The ``--var`` arguments every ``bundle plan`` / ``bundle deploy`` of ``ontology-metric-views`` takes.
+
+    Every session that deploys that bundle (plan 06, plan 12) passes exactly these, so a later deploy
+    never resets the job parameter to its default and drops the relationships (build-2 observation 29).
+    """
+    value = "true" if enable_mv_relationships(project_dir) else "false"
+    return ["--var", f"enable_mv_relationships={value}"]
+
+
 def _default_git(args: list[str]) -> tuple[int, str]:
     try:
         res = subprocess.run(["git", *args], capture_output=True, text=True, timeout=60, check=False)

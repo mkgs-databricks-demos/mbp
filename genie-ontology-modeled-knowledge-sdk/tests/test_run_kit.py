@@ -283,10 +283,116 @@ def test_coverage_is_a_tuning_target(manifest):
         it = next(g for g in by_id[wid]["gate"] if f"check 'iteration_0{int(wid) - 7}'" in g)
         assert "coverage_gaps.md lists no gaps" in it, wid
     plan12 = (RUN_DIR / "plans" / "12_tuning_iteration.md").read_text()
-    for needle in ["Coverage rule", "tuning split of `docs/tuning/splits.json`", "none in iteration 6", "Identifier dimensions", "separately"]:
+    for needle in [
+        "Coverage rule",
+        "tuning split of `docs/tuning/splits.json`",
+        "none in iteration 6",
+        "Identifier dimensions",
+        "separately",
+    ]:
         assert needle in plan12, needle
     plan10 = (RUN_DIR / "plans" / "10_benchmark_authoring.md").read_text()
     assert "tags are not frozen edits" in plan10 and "never adds questions at a new version" in plan10
+
+
+_BARE_SKIP_RE = re.compile(r"\bskip (without|when|in off|with a note)\b|\bskip note\b")
+
+
+def test_not_triggered_required_checks_report_pass(manifest):
+    """Build 2 observation 31: the gate accepts only 'pass' for a required check, so a check whose
+    condition is not triggered reports pass with detail 'not triggered: <reason>', never 'skip'."""
+    for w in manifest["waves"]:
+        for g in w["gate"]:
+            if not any(f"check '{c}'" in g for c in w.get("required_checks", [])):
+                continue
+            if _BARE_SKIP_RE.search(g):
+                assert "report result 'pass' with detail 'not triggered" in g, (w["wave_id"], g[:120])
+                assert "never 'skipped'" in g, (w["wave_id"], g[:120])
+
+
+def test_deploy_freshness_accepts_no_op(manifest):
+    """Build 2 observation 32: a no-op deploy of unchanged resources is fresh when this run's
+    bundle plan lists them unchanged; the probes still run in this run."""
+    by_id = {w["wave_id"]: w for w in manifest["waves"]}
+    fresh = [g for g in by_id["5"]["gate"] if "deployed after this build run started" in g]
+    assert len(fresh) == 1
+    dash = next(g for g in by_id["5"]["gate"] if "check 'dashboard_probe'" in g)
+    for line in [*fresh, dash]:
+        assert "unchanged in this run's bundle plan" in line, line[:120]
+        assert "in this run" in line
+    plan09 = (RUN_DIR / "plans" / "09_agent_deployment.md").read_text()
+    assert plan09.count("fresh: unchanged in this run's bundle plan") == 2
+
+
+def _plan_owned_paths(text: str) -> list[str]:
+    start = text.find("## Owned Paths")
+    if start < 0:
+        return []
+    section = text[start + len("## Owned Paths") :]
+    end = section.find("\n## ")
+    section = section if end < 0 else section[:end]
+    return [p for p in re.findall(r"`([^`]+)`", section) if " " not in p and not p.startswith("#")]
+
+
+def _covered(path: str, patterns: list[str]) -> bool:
+    import fnmatch
+
+    for pat in patterns:
+        if path == pat or fnmatch.fnmatch(path, pat):
+            return True
+        if pat.endswith("/**") and path.startswith(pat[:-2]):
+            return True
+    return False
+
+
+def test_plan_owned_paths_are_in_manifest(manifest):
+    """Build 2 observation 28: every path a plan lists under Owned Paths is owned in waves.json by a
+    session that runs that plan (an unowned path is an ownership violation at the gate)."""
+    owned: dict[str, list[str]] = {}
+    for w in manifest["waves"]:
+        for s in w["sessions"]:
+            owned.setdefault(s["plan_file"], []).extend(s.get("owned_paths", []))
+    missing = []
+    for plan_file, patterns in owned.items():
+        for path in _plan_owned_paths((RUN_DIR / plan_file).read_text()):
+            if not _covered(path, patterns):
+                missing.append(f"{plan_file}: {path}")
+    assert missing == []
+
+
+def test_dashboard_wiring_is_owned(manifest):
+    """Build 2 observations 15, 30 and 36: session 08b owns resource AND included sync exclude;
+    the wave 4 gate and deployment plan check both, with no owner sync prerequisite."""
+    by_id = {w["wave_id"]: w for w in manifest["waves"]}
+    s08 = next(s for s in by_id["4"]["sessions"] if s["session_id"] == "08")
+    s08b = next(s for s in by_id["4"]["sessions"] if s["session_id"] == "08b")
+    assert "ontology-genie-agents/resources/dashboards.yml" in s08b["owned_paths"]
+    assert not any(_covered("ontology-genie-agents/resources/dashboards.yml", [p]) for p in s08["owned_paths"])
+    assert "dashboard.bundle_resource" in s08b["scope"]
+    dash = next(g for g in by_id["4"]["gate"] if "check 'dashboard_file'" in g)
+    assert "resources/dashboards.yml" in dash and "bundle_resource" in dash
+    assert "dashboard.SYNC_EXCLUDE" in s08b["scope"]
+    assert "../**/*.lvdash.json" in s08b["scope"]
+    assert "dashboard.SYNC_EXCLUDE" in dash and "merged sync.exclude" in dash
+    assert not any(p["session_id"] == "P-dashboard-sync" for p in by_id["5"].get("manual_prereqs", []))
+    plan08b = (RUN_DIR / "plans" / "08b_dashboard_curation.md").read_text()
+    assert "dashboard.bundle_resource" in plan08b and "dashboard.SYNC_EXCLUDE" in plan08b
+    assert "../**/*.lvdash.json" in plan08b and "no active sync mapping" in plan08b
+    plan09 = (RUN_DIR / "plans" / "09_agent_deployment.md").read_text()
+    assert "Dashboard wiring check" in plan09 and "merged `sync.exclude`" in plan09
+    assert "After rendering (task 1)" in plan09
+    assert "P-dashboard-sync" not in json.dumps(manifest) + plan08b + plan09
+
+
+def test_metric_view_deploys_share_relationship_args(manifest):
+    """Build 2 observation 29: every deploy of ontology-metric-views takes
+    setup_project.metric_views_deploy_args, and no plan types the variable itself."""
+    for f in plan_paths():
+        assert "--var enable_mv_relationships" not in f.read_text(), f.name
+    for name in ["06_metric_view_registration.md", "12_tuning_iteration.md"]:
+        assert "setup_project.metric_views_deploy_args('.')" in (RUN_DIR / "plans" / name).read_text(), name
+    s06 = next(s for w in manifest["waves"] for s in w["sessions"] if s["session_id"] == "06")
+    assert "metric_views_deploy_args" in s06["scope"]
 
 
 def test_registration_wave_has_wheel_prereq(manifest):

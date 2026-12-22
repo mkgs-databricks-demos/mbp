@@ -14,7 +14,7 @@ Organize the registered `{{domain_name}}` metric views into Genie Agents. Use on
 ## Tasks
 1. Build the metric view list from the manifest, keeping only registered views, and call `plan_agents`.
 2. For each plan, run `build_space` and write `ontology-genie-agents/agents/<agent>.geniespace.json`. Each file must pass `validate_space`.
-3. Add one `genie_spaces` resource entry per agent under `ontology-genie-agents/resources/`, following the template's existing entry. Remove the template placeholder agent once real agents replace it.
+3. Add one `genie_spaces` resource entry per agent in `ontology-genie-agents/resources/genie_agents.yml` (`resources/dashboards.yml` is session 08b's), following the template's existing entry. Remove the template placeholder agent once real agents replace it.
 4. Run `write_domain_manifest(plans, 'docs/domain_manifest.yml')`.
 4b. Always run `benchmark.write_query_time_joins_md('.', examples, '{{domain_name}}')` (writes `docs/previews/query_time_joins.md`, also when it lists nothing). Only when `query_time_joins` is `apply`, pass `benchmark.to_space_example_sqls(examples, mvs)` into `build_space(example_sqls=...)` for the agent holding both views.
 5. From `ontology-genie-agents/`, run the README's render step (if any), then `bundle validate --strict --target {{bundle_target}}`. Validate only; do not deploy.
@@ -28,7 +28,7 @@ Organize the registered `{{domain_name}}` metric views into Genie Agents. Use on
 
 ## Owned Paths
 - `ontology-genie-agents/agents/**`
-- `ontology-genie-agents/resources/**`
+- `ontology-genie-agents/resources/genie_agents.yml`
 - `docs/domain_manifest.yml`
 - `docs/previews/query_time_joins.md`
 
