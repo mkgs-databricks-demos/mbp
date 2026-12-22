@@ -37,7 +37,8 @@ Public API:
 * ``upsert_pages(terms, client, *, domain_id=None, dry_run=True, status="DRAFT", only_ids=None)
   -> list[PageResult]``
 * ``title_collisions(client, domain_id, terms, *, only_ids=None) -> list[str]`` (preflight)
-* ``source_tables(term) -> list[str]`` and
+* ``source_tables(term) -> list[str]``,
+  ``registered_view_map(mv_bundle_dir, params, registered=None) -> dict`` and
   ``link_metric_views(terms, registered) -> list[Term]`` (Data usage links)
 * ``created_ids(results)`` and ``format_registration_table(results)``
 * ``publish_mode(mode, *, pages_status=None, probe=None) -> dict``,
@@ -68,6 +69,7 @@ certifies a page.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
@@ -76,6 +78,8 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 import yaml
+
+from .mv_yaml import iter_mv_files, referenced_tables
 
 __all__ = [
     "Term",
@@ -91,6 +95,7 @@ __all__ = [
     "title_collisions",
     "source_tables",
     "link_metric_views",
+    "registered_view_map",
     "created_ids",
     "format_registration_table",
     "PublishPlan",
@@ -1075,6 +1080,56 @@ _CERTIFY_NOTE = (
     "Curator suggestion, never applied by the SDK: once published, a curator (`MANAGE DOMAIN` or "
     "`MANAGE DISCOVER`) may review and certify these pages. Certification is a human governance step."
 )
+
+
+def registered_view_map(
+    mv_bundle_dir: str | Path,
+    params: Mapping[str, Any],
+    *,
+    registered: Iterable[str] | None = None,
+) -> dict[str, list[str]]:
+    """Source table -> full names of the metric views that read it, for ``link_metric_views``.
+
+    ``mv_bundle_dir`` is the metric views bundle (``ontology-metric-views/``). The views
+    come from ``metric_views/manifest.json`` (``name`` and ``yaml_path``), or, without a
+    manifest, from every YAML file under ``metric_views/`` (file stem as the name). Each
+    view's tables come from ``mv_yaml.referenced_tables``: its ``source`` and every join
+    ``source`` at any nesting depth (build 2 observation 27), with tokens substituted
+    from ``params``. ``params`` takes the four metric view tokens (``source_catalog``,
+    ``source_schema``, ``target_catalog``, ``target_schema``); ``catalog`` / ``schema``
+    (the keys of ``docs/registration/resolved_target.json``) stand in for the target
+    pair. A view's full name is ``<target_catalog>.<target_schema>.<name>``.
+    ``registered`` (short or full view names) keeps only those views, for example the
+    ones ``docs/registration/registration_results.md`` lists as registered. Raises
+    ``ValueError`` when the target pair is missing or a token cannot be resolved.
+    """
+    p = {k: v for k, v in params.items() if isinstance(v, str)}
+    for token, key in (("target_catalog", "catalog"), ("target_schema", "schema")):
+        if not p.get(token) and p.get(key):
+            p[token] = p[key]
+    missing = [t for t in ("target_catalog", "target_schema") if not p.get(t)]
+    if missing:
+        raise ValueError("registered_view_map needs params: " + ", ".join(missing))
+    root = Path(mv_bundle_dir)
+    mv_dir = root / "metric_views"
+    manifest = mv_dir / "manifest.json"
+    if manifest.is_file():
+        entries = [(str(e["name"]), root / e["yaml_path"]) for e in json.loads(manifest.read_text(encoding="utf-8"))]
+    else:
+        entries = [(f.stem, f) for f in iter_mv_files(mv_dir)]
+    keep = None
+    if registered is not None:
+        keep = {str(v).strip().rsplit(".", 1)[-1].strip("`").casefold() for v in registered}
+    out: dict[str, list[str]] = {}
+    for name, path in entries:
+        if keep is not None and name.casefold() not in keep:
+            continue
+        view = f"{p['target_catalog']}.{p['target_schema']}.{name}"
+        for table in referenced_tables(path.read_text(encoding="utf-8"), p):
+            bucket = out.setdefault(table, [])
+            if view not in bucket:
+                bucket.append(view)
+    return out
 
 
 def _is_permission_error(e: Exception) -> bool:

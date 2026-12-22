@@ -56,6 +56,7 @@ __all__ = [
     "render_ddl",
     "strip_sdk_only_keys",
     "iter_mv_files",
+    "referenced_tables",
     "main",
 ]
 
@@ -706,6 +707,36 @@ def validate_file(path: str | Path) -> list[Finding]:
     except OSError as exc:
         return [_err("MV001", f"cannot read file: {exc}")]
     return validate_mv(text, name=p.stem)
+
+
+def referenced_tables(mv: Mapping[str, Any] | str, params: Mapping[str, str] | None = None) -> list[str]:
+    """Every table a metric view reads: its ``source`` and each join ``source`` at any depth.
+
+    ``mv`` is a loaded metric view mapping or its YAML text. Nested (snowflake) joins are
+    walked, so a table reached only through ``joins[i].joins[j]`` is listed (build 2
+    observation 27). A SQL ``source`` contributes the tables it reads (CTE names skipped).
+    With ``params`` the ``${...}`` tokens in each name are substituted (``substitute``
+    rules: an unresolved token or an unsafe value raises ``ValueError``); without it the
+    names keep their tokens. First-seen order; duplicates (case insensitive, backticks
+    ignored) dropped.
+    """
+    doc = load_mv_text(mv) if isinstance(mv, str) else mv
+    if not isinstance(doc, Mapping):
+        raise ValueError("metric view must be a mapping")
+    sources = [doc.get("source")]
+    sources += [j.get("source") for _, j in _iter_joins(doc.get("joins")) if isinstance(j, Mapping)]
+    out: list[str] = []
+    seen: set[str] = set()
+    for src in sources:
+        if not isinstance(src, str) or not src.strip():
+            continue
+        for ref in _table_refs(src):
+            name = substitute(ref, params) if params is not None else ref
+            key = ".".join(part.strip().strip("`") for part in name.split(".")).casefold()
+            if key not in seen:
+                seen.add(key)
+                out.append(name)
+    return out
 
 
 def iter_mv_files(root: str | Path) -> list[Path]:

@@ -2,6 +2,15 @@
 
 All notable changes to the Genie Ontology Modeled Knowledge SDK. The version has one source, `pyproject.toml`; `genie_ontology_modeled_knowledge_sdk.__version__` reads it (see `tests/test_version.py`).
 
+## 0.2.5 (build 2, P2-5, 2026-12-22)
+
+Nested joins in the UC page Data usage links (observation 27). Plan 07 task 2 built the source table to metric view map from "each metric view YAML `source` and `joins`", which sessions read as top-level joins only; in `bakehouse3` the terms on a table reached only through `franchise.supplier` lost their sales view link and the wave 4 check `pages_data_usage` failed.
+
+* New `mv_yaml.referenced_tables(mv, params=None)`: the `source` and every join `source` at any nesting depth (built on the recursive join walk the validator already used), SQL sources included, tokens substituted when `params` is given.
+* New `pages.registered_view_map(mv_bundle_dir, params, *, registered=None)`: the `{table: [view full names]}` map for `link_metric_views`, read from `metric_views/manifest.json` (or the YAML files), accepting `resolved_target.json` keys (`catalog`, `schema`) for the target pair.
+* Plan 07 task 2 calls `registered_view_map` instead of describing the walk, and says nested joins count; the wave 4 `pages_data_usage` gate names the helper.
+* Tests: a fixture metric view whose nested join reaches a table no top-level join does; `link_metric_views` lists both views for that table; plan 07 wording.
+
 ## 0.2.4 (build 2, P2-5, 2026-12-22)
 
 Run kit fixes found by the customer-path child build (`bakehouse3`), released as a patch so new and re-scaffolded children get them. Each fix has a run kit or unit test that fails on the 0.2.3 templates.
