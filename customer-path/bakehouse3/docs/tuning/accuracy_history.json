@@ -273,5 +273,56 @@
       "correct": 123,
       "n": 131
     }
+  },
+  {
+    "benchmark_version": 8,
+    "changes": [
+      "sales: Revenue comment strengthened: 'ten'/'five'/'top N' always means LIMIT N, never RANK/DENSE_RANK; 'what they sold' keeps only the named grouping, never adds Product unless the question names a product or says 'by product'",
+      "sales: Revenue synonym added: 'what stores sold'"
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.8679245283018868,
+        "correct": 46,
+        "n": 53
+      },
+      "holdout": {
+        "accuracy": 0.75,
+        "correct": 6,
+        "n": 8
+      },
+      "tuning": {
+        "accuracy": 0.8888888888888888,
+        "correct": 40,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fe694edf16898a0a12c34d73248d",
+    "execution_mode": "chat",
+    "followup": {
+      "chains": {
+        "accuracy": 0.125,
+        "correct": 1,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.4166666666666667,
+        "correct": 10,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8536585365853658,
+      "correct": 35,
+      "n": 41
+    },
+    "iteration": 5,
+    "label": "Tuning iteration 5: MV-first (Revenue comment: LIMIT not RANK, no Product unless named; synonym 'what stores sold')",
+    "started_at": "2026-12-23T00:39:26+00:00",
+    "tuning": {
+      "accuracy": 0.9236641221374046,
+      "correct": 121,
+      "n": 131
+    }
   }
 ]

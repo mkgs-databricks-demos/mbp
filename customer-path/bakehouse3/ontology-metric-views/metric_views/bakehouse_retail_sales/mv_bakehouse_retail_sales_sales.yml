@@ -200,12 +200,13 @@ dimensions:
 measures:
   - name: Revenue
     expr: SUM(source.totalPrice)
-    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD. When ranking stores, cities or products by it (top N), also return the Revenue value next to the listed fields, and return exactly N rows with ORDER BY Revenue DESC LIMIT N (not RANK, which adds tied rows). In a per-group question such as 'by store country, ... what did those stores sell' or 'what did they sell', 'what they sold' means Revenue per group: do not break it down by Product unless the question names products"
+    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD. When ranking stores, cities or products by it (top N), also return the Revenue value next to the listed fields, and return exactly N rows with ORDER BY Revenue DESC LIMIT N (not RANK, which adds tied rows). A count word such as 'ten', 'five' or 'top N' always means LIMIT N; never use RANK() or DENSE_RANK() for it. In a per-group question such as 'by store country, ... what did those stores sell' or 'what did they sell', 'what they sold' means Revenue per group: keep only the grouping the question names and never add Product to the grouping unless the question names a product or says 'by product'"
     synonyms:
       - sales
       - gross sales
       - total sales
       - turnover
+      - what stores sold
     format:
       type: currency
       currency_code: USD

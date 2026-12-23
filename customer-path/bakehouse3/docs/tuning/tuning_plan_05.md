@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | planned |
+| Status | applied |
 | From iteration | 4 |
 | Benchmark version | 8 |
 | Tuning accuracy at start | 93.9% (123/131) |
