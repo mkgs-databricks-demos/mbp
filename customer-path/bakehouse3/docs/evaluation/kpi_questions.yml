@@ -1,0 +1,14 @@
+# KPI agreement questions (session 18, wave 14). One question per KPI (counter) tile of the dev
+# dashboard 01f1fd0deb251ffa99619cd986bcca00, tagged tile:<widget name>. Asked of the SDK's own
+# agent (01f1fd09fe151831b3c5692dc3371949) by benchmark.kpi_agreement; never the dashboard's Genie.
+# Written by this session; not copied from docs/tuning/** or agent instructions.
+questions:
+  - id: kpi_total_revenue
+    question: What is total revenue across all transactions? Return a single number.
+    tags: ["tile:kpi_bakehouse_retail_sales_sales", "type:kpi"]
+  - id: kpi_active_customers
+    question: How many active customers are there in total? Return a single number.
+    tags: ["tile:kpi_bakehouse_retail_sales_customer_activity", "type:kpi"]
+  - id: kpi_supplier_coverage_franchise_count
+    question: In supplier coverage, how many franchises are there in total? Return a single number.
+    tags: ["tile:kpi_bakehouse_retail_sales_supplier_coverage", "type:kpi"]
