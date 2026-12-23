@@ -88,7 +88,7 @@ questions:
     GROUP BY ALL
     ORDER BY
       customer.gender
-  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'measure:Revenue per Customer', 'unmodeled:customer_gender']
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Customer Revenue', 'measure:Revenue per Customer', 'dimension:Customer Gender']
 - id: a-008
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -235,7 +235,7 @@ questions:
       ON source.customerID = customer.customerID
     WHERE
       customer.country = 'Australia' AND customer.gender = 'female'
-  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'unmodeled:customer_gender']
+  tags: ['type:filter', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'dimension:Customer Gender']
 - id: a-018
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -365,7 +365,7 @@ questions:
     ORDER BY
       customer.country,
       customer.gender
-  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'unmodeled:customer_gender']
+  tags: ['type:breakdown', 'view:mv_bakehouse_retail_sales_customer_activity', 'measure:Purchase Frequency', 'dimension:Customer Country', 'dimension:Customer Gender']
 - id: a-026
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."

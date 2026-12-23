@@ -759,7 +759,7 @@
     ORDER BY
       s.store_size,
       c.gender
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transactions, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, unmodeled:customer_gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Size, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Transactions, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Size, persona:marketing]
 - id: x-024
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1117,7 +1117,7 @@
       c.gender
     ORDER BY
       c.gender
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, unmodeled:customer_gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_sales, view:mv_bakehouse_retail_sales_customer_activity, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Gender, dimension:mv_bakehouse_retail_sales_sales.Franchise ID, dimension:mv_bakehouse_retail_sales_sales.Franchise Country, persona:marketing]
 - id: x-033
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
@@ -1784,7 +1784,7 @@
       female_customer_revenue DESC,
       f.supplier
     LIMIT 3
-  tags: [type:cross_view, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, unmodeled:customer_gender, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:marketing]
+  tags: [type:cross_view, view:mv_bakehouse_retail_sales_customer_activity, view:mv_bakehouse_retail_sales_supplier_coverage, measure:mv_bakehouse_retail_sales_customer_activity.Customer Revenue, dimension:mv_bakehouse_retail_sales_customer_activity.Franchise ID, dimension:mv_bakehouse_retail_sales_customer_activity.Customer Gender, dimension:mv_bakehouse_retail_sales_supplier_coverage.Franchise ID, dimension:mv_bakehouse_retail_sales_supplier_coverage.Supplier Name, persona:marketing]
 - id: x-052
   benchmark_version: 6
   version_reason: "Owner decision 2026-12-20 (version 6): expected SQL rewritten against the source tables in samples.bakehouse instead of the project's metric views, so the benchmark does not depend on one child's views and can score another child, preview setting or SDK version (observation 25). Accepted only because every statement returns the same rows, in the same order, as version 5 on bakehouse2. Questions are unchanged."
