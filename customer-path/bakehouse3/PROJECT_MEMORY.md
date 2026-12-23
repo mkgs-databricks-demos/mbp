@@ -56,7 +56,15 @@ This project stands up modeled knowledge for `bakehouse_retail_sales`. It takes 
 
 Written by session 19 from `docs/previews/RECOMMENDATIONS.md`: one line per feature (`mv_relationships`, `query_time_joins`, `wikis`, `pages_publish`, `domain_creation`, `subagents_mode`, `local_mv_mode`) with the requested mode, the effective mode and the date. Downgrades and owner actions are in `docs/previews/RECOMMENDATIONS.md`.
 
-(No build run yet.)
+* `mv_relationships`: requested apply, effective apply (2026-12-23)
+* `query_time_joins`: requested apply, effective apply (2026-12-23)
+* `wikis`: requested apply, effective apply (2026-12-23); the 3 metric view wikis need re-applying after the tuning re-registrations
+* `pages_publish`: requested apply, effective apply (2026-12-23)
+* `domain_creation`: requested apply, effective suggest, probe unknown (2026-12-23): downgraded
+* `subagents_mode`: requested suggest, effective suggest (2026-12-23)
+* `local_mv_mode`: requested suggest, effective suggest (2026-12-23); 0 local metric views
+
+Details and 5 owner actions: `docs/previews/RECOMMENDATIONS.md` (session 19, build run 780404945425020).
 
 ## Findings
 
