@@ -22,6 +22,13 @@ The monitor also needs to read the build Git folder (manifest, plans, `.build-st
 item 33: `git_folder_of` finds the Git folder that holds `build_root`, `repo_read_held` reads its
 ACL and `repo_grant_body` / `repo_grant_command` add CAN_READ (Permissions API object type
 `repos`; PATCH adds one entry and keeps the others).
+
+`monitor_principal` can be a service principal (application ID), a user (user name) or a group
+(display name), owner decision 2026-12-23. `principal_kind` tells them apart; the ACL field the
+Permissions API uses for each is `acl_principal_key`, and `principal_groups_query` says how setup
+looks up the principal's groups (a group's own entry counts directly; nested groups are not
+followed, so setup adds a direct entry, which is harmless). The Grants API takes all three as
+`principal` unchanged.
 """
 
 import json
@@ -75,6 +82,43 @@ def missing_grants(plan, held_by_securable: dict) -> list[tuple[str, str, str]]:
     return [g for g in plan if not has_privilege(held_by_securable.get(g[:2], set()), g[2])]
 
 
+def principal_kind(principal: str) -> str:
+    """"service_principal" (application ID, a UUID), "user" (has '@') or "group" (anything else)."""
+    p = (principal or "").strip()
+    if "@" in p:
+        return "user"
+    parts = p.split("-")
+    if [len(x) for x in parts] == [8, 4, 4, 4, 12] and all(c in "0123456789abcdefABCDEF" for c in "".join(parts)):
+        return "service_principal"
+    return "group"
+
+
+def acl_principal_key(principal: str) -> str:
+    """Permissions API ACL field for `principal`: service_principal_name, user_name or group_name."""
+    return {"service_principal": "service_principal_name", "user": "user_name"}.get(
+        principal_kind(principal), "group_name")
+
+
+def principal_groups_query(principal: str):
+    """("service_principals" | "users", SCIM filter) to list the principal's groups, or None for a
+    group (its own ACL entry is matched directly)."""
+    kind = principal_kind(principal)
+    if kind == "service_principal":
+        return "service_principals", f'applicationId eq "{principal}"'
+    if kind == "user":
+        return "users", f'userName eq "{principal}"'
+    return None
+
+
+def acl_entry_matches(entry: dict, principal: str, groups=()) -> bool:
+    """True when a Permissions API ACL entry is the principal's own (by its ACL field) or one of
+    `groups` (group display names the principal belongs to)."""
+    if entry.get(acl_principal_key(principal)) == principal:
+        return True
+    group = entry.get("group_name")
+    return bool(group and group in set(groups or ()))
+
+
 def principal_problem(principal: str) -> str:
     """Why `principal` cannot be used, or "". Accepts a service principal application ID,
     a user name or a group name; rejects values that look like unresolved placeholders."""
@@ -96,8 +140,6 @@ def monitor_var_problems(variables: dict) -> list[str]:
     level = variables.get("monitor_job_level", "CAN_VIEW")
     if principal and principal_problem(principal):
         problems.append(principal_problem(principal))
-    if "@" in principal:
-        problems.append("monitor_principal must be a service principal application ID, not a user name")
     if level not in MONITOR_JOB_LEVELS:
         problems.append(f"monitor_job_level {level!r} must be one of {', '.join(MONITOR_JOB_LEVELS)}")
     return problems
@@ -144,15 +186,12 @@ def repo_read_held(acl: dict, principal: str, principal_groups=()) -> str:
     """The read-or-higher level `principal` holds on a Git folder ACL, or "".
 
     `acl` is the `GET /api/2.0/permissions/repos/<id>` body. Entries for the principal itself
-    (service principal application id or user name) and for groups in `principal_groups` count,
+    (service principal application id, user name or group name) and for groups in `principal_groups` count,
     and so do inherited entries (`inherited: true`, from a parent directory).
     """
-    groups = set(principal_groups or ())
     best = ""
     for entry in (acl or {}).get("access_control_list") or []:
-        who = entry.get("service_principal_name") or entry.get("user_name")
-        group = entry.get("group_name")
-        if who != principal and not (group and group in groups):
+        if not acl_entry_matches(entry, principal, principal_groups):
             continue
         for perm in entry.get("all_permissions") or []:
             level = perm.get("permission_level")
@@ -163,8 +202,8 @@ def repo_read_held(acl: dict, principal: str, principal_groups=()) -> str:
 
 
 def repo_grant_body(principal: str) -> dict:
-    """PATCH body that adds CAN_READ for the monitor service principal (other entries stay)."""
-    return {"access_control_list": [{"service_principal_name": principal, "permission_level": "CAN_READ"}]}
+    """PATCH body that adds CAN_READ for the monitor principal (other entries stay)."""
+    return {"access_control_list": [{acl_principal_key(principal): principal, "permission_level": "CAN_READ"}]}
 
 
 def repo_grant_command(repo_id: str, principal: str) -> str:
@@ -198,12 +237,9 @@ def monitor_job_plan(job_ids: dict, level: str) -> list[tuple[str, str, str]]:
 def job_level_held(acl: dict, principal: str, principal_groups=()) -> str:
     """The highest job level `principal` holds on a job ACL (`GET /api/2.0/permissions/jobs/<id>`),
     or "". Direct entries, entries for groups in `principal_groups` and inherited ones count."""
-    groups = set(principal_groups or ())
     best = -1
     for entry in (acl or {}).get("access_control_list") or []:
-        who = entry.get("service_principal_name") or entry.get("user_name")
-        group = entry.get("group_name")
-        if who != principal and not (group and group in groups):
+        if not acl_entry_matches(entry, principal, principal_groups):
             continue
         for perm in entry.get("all_permissions") or []:
             lvl = perm.get("permission_level")
@@ -217,8 +253,8 @@ def job_level_covers(held: str, wanted: str) -> bool:
 
 
 def job_grant_body(principal: str, level: str) -> dict:
-    """PATCH body that adds one entry for the monitor service principal (other entries stay)."""
-    return {"access_control_list": [{"service_principal_name": principal, "permission_level": level}]}
+    """PATCH body that adds one entry for the monitor principal (other entries stay)."""
+    return {"access_control_list": [{acl_principal_key(principal): principal, "permission_level": level}]}
 
 
 def job_grant_command(job_id: str, principal: str, level: str) -> str:

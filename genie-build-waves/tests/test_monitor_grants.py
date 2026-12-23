@@ -75,7 +75,9 @@ def test_monitor_var_problems():
     assert monitor_var_problems({"monitor_principal": spn, "monitor_job_level": "CAN_MANAGE_RUN"}) == []
     assert any("monitor_job_level" in p for p in monitor_var_problems({"monitor_job_level": "CAN_MANAGE"}))
     assert any("monitor_job_level" in p for p in monitor_var_problems({"monitor_job_level": "IS_OWNER"}))
-    assert any("service principal" in p for p in monitor_var_problems({"monitor_principal": "someone@example.com"}))
+    # A user or a group is a valid monitor principal (owner decision 2026-12-23).
+    assert monitor_var_problems({"monitor_principal": "someone@example.com"}) == []
+    assert monitor_var_problems({"monitor_principal": "build-monitors"}) == []
     assert any("placeholder" in p for p in monitor_var_problems({"monitor_principal": "<application id>"}))
 
 

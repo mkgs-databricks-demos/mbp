@@ -69,7 +69,7 @@ variables:
   #   CAN_READ on the Git folder that holds build_root. All additive (README: "External monitor").
   # Empty (default): no grants.
   monitor_principal:
-    description: "Service principal application ID of an external monitoring agent; empty = no grants"
+    description: "External monitoring agent principal: service principal application ID, user name or group name; empty = no grants"
     default: ""
   # CAN_VIEW: report only (level 1). CAN_MANAGE_RUN: repair runs (levels 2-3). Never CAN_MANAGE.
   monitor_job_level:
@@ -102,7 +102,7 @@ targets:
       skills_catalog: hls_fde_dev
       skills_schema: dev_build_waves
       # Uncomment to grant an external monitor the build job and the monitor skill (or pass --var):
-      # monitor_principal: 00000000-0000-0000-0000-000000000000  # monitor SPN application ID
+      # monitor_principal: 00000000-0000-0000-0000-000000000000  # monitor SPN application ID, user name or group name
       # monitor_job_level: CAN_MANAGE_RUN  # default CAN_VIEW (report only)
 
   prod:
