@@ -1,0 +1,19 @@
+# Bundle skeleton for scratch-mon-e2e-app (session 01, wave 0). Never deployed.
+bundle:
+  name: scratch_mon_e2e_app
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for the scratch tables.
+    default: hls_fde_dev
+  schema:
+    description: Unity Catalog schema for the scratch tables.
+    default: scratch_gbw_mon_e2e
+
+targets:
+  dev:
+    mode: development
+    default: true
