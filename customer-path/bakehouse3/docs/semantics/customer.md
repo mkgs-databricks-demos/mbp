@@ -13,7 +13,7 @@ The party that acquires goods at the point of sale in exchange for value ([GS1 G
 
 ## Business context
 
-Customer attributes (city, state, country, continent, gender) support segmentation; names, email, phone and address are personal data and should not be exposed in reporting.
+Customer attributes (city, state, country, continent, gender) support segmentation; names, email, phone and address are personal data and should not be exposed in reporting. The owner approved gender as a segmentation dimension on 2026-12-23 (Customer Gender in the customer activity view, recorded values 'female' and 'male').
 
 ## Data usage
 

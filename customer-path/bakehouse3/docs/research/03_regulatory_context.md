@@ -26,7 +26,7 @@ not found: no regulation in the sources above prescribes specific retail sales K
 | FTC Item 19 | `sales_franchises` + `sales_transactions.totalPrice` | context on the Franchise Sales per Location page |
 
 ## Open questions
-* Owner to confirm whether `gender` may be used as a segmentation dimension.
+* Owner to confirm whether `gender` may be used as a segmentation dimension. Approved by the owner on 2026-12-23: aggregate segmentation only (Customer Gender in the customer activity view); customer-level personal data stays excluded.
 * Owner to confirm the masking policy for `cardNumber` and customer PII if this model is reused on real data.
 
 ## Sources

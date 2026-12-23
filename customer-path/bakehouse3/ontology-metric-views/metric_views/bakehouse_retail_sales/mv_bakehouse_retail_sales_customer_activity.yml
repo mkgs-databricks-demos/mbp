@@ -1,6 +1,6 @@
 # subdomain: customer
 # Customer purchase activity at transaction grain. One row of source = one sales transaction; customer KPIs count distinct customerID.
-# Customer gender is not exposed: owner decision pending (docs/research/05_domain_subdomain_proposal.md). Customer name, contact, address, city and postal code are sensitive and excluded.
+# Customer gender is exposed as Customer Gender: owner approved 2026-12-23 (docs/research/05_domain_subdomain_proposal.md, docs/tuning/tuning_plan_07.md). Customer name, contact, address, city and postal code are sensitive and excluded.
 version: 1.1
 comment: "Customer purchase activity of bakehouse franchise stores, one row per sales transaction: active (buying) customers, purchase frequency and repeat customer rate by customer geography, franchise and time. A customer is active in a slice when they have at least one transaction in it. The observed data covers 2024-05-01 to 2024-05-17 only."
 
@@ -55,6 +55,12 @@ dimensions:
     synonyms:
       - state
       - region
+  - name: Customer Gender
+    expr: customer.gender
+    comment: "Gender of the customer as recorded: 'female' or 'male' (lowercase); filter with exact equality, for example Customer Gender = 'female'"
+    synonyms:
+      - gender
+      - sex
   - name: Franchise ID
     expr: source.franchiseID
     comment: "Id of the franchise store where the customer bought; use it to group stores because franchise names are not unique"

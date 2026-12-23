@@ -27,7 +27,7 @@ The split follows the stakeholder groups in [01 Domain Overview](01_domain_overv
 
 ## Owner decisions needed
 * [ ] Create the domain and subdomains in UC (opt-in)
-* [ ] Confirm `customer` subdomain may use `gender` as a dimension (see 03)
+* [x] Confirm `customer` subdomain may use `gender` as a dimension (see 03): approved by the owner on 2026-12-23 (Customer Gender, `docs/tuning/tuning_plan_07.md`)
 
 ## Sources
 1. [Leveraging Data Analytics for Franchise Growth](https://tour.franchisebusinessreview.com/posts/leveraging-data-analytics-for-franchise-growth/) — Franchise Business Review

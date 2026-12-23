@@ -4,6 +4,7 @@
 **Decided by:** the owner (Matt Giglia)
 **Accepted benchmark version:** 7
 **Amended:** 2026-12-22 by the owner (decision 4 split, version, field and identifier rules; decision 6 reporting; observation 35)
+**Amended:** 2026-12-23 by the owner (decision 8 Customer Gender and iteration 7)
 
 ## Decision
 
@@ -21,6 +22,7 @@
 5. **Accuracy and the asymptote are per version.** Every `accuracy_history.json` entry records its `benchmark_version`; `benchmark.asymptote` only windows entries of the latest version, so a version bump restarts the window and may need more iterations.
 6. **Like-for-like comparison with `bakehouse2`.** The tuning summary reports accuracy twice: on the full current set, and on the version 6 questions whose tags all resolve to this child's fields (the like-for-like number for P2-5). It also reports the questions added for coverage gaps during tuning (version 8 onward) separately from the score on the questions that existed before tuning, because the tuning sessions wrote them for fields they added.
 7. **Version 8 splits (owner correction, 2026-12-22).** Session 13 added version 8 without split entries. The owner added the 17 version 8 ids to `splits.json` as `tuning` (holdout unchanged at 41) and set its `benchmark_version` to 8. Iterations 1 and 2 results in `accuracy_history.json` stay as recorded.
+8. **Customer Gender approved; one owner-planned iteration 7 (2026-12-23).** The owner approved customer gender as an aggregate segmentation dimension and added `Customer Gender` to `mv_bakehouse_retail_sales_customer_activity` (owner change). The existing questions `a-007`, `a-017`, `a-025`, `x-032`, `x-051` (tuning) and `x-023` (holdout) cover it; no question is added or edited and the benchmark stays at version 8. `docs/tuning/tuning_plan_07.md` is an owner-planned iteration 7 run in the wave 13 repair after iteration 6: register the metric views, re-evaluate both splits and the follow-up chains, append iteration 7 to `accuracy_history.json`, write `iterations/07.md`, and update `tuning_summary.md`. Iteration 7 exceeds `MAX_FIX_ITERATIONS`, so the `asymptote` check passes only with an owner-committed `docs/tuning/owner_acceptance.md`, written after iteration 7 from its results.
 
 ## Version log
 
