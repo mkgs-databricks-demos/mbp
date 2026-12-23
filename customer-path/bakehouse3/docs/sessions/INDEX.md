@@ -2,6 +2,7 @@
 
 Reverse-chronological index of build session summaries (written by the wave integrator).
 
+* 2026-12-23 | wave 16 | session 20 | [Cross-domain Router](2026-12-23_w16-20-cross-domain-router.md) | edit | pass (run 780404945425020; not triggered: cross_domain_agents empty, no deploy)
 * 2026-12-23 | wave 15 | session 19 | [Preview Recommendations](2026-12-23_w15-19-preview-recommendations.md) | edit | pass (run 780404945425020; 1 downgrade domain_creation apply->suggest, 6 owner requests, 0 local MVs)
 * 2026-12-23 | wave 14 | session 18 | [Independent Report Simulation](2026-12-23_w14-18-report-simulation.md) | edit | pass (run 780404945425020; 36/36 turns, KPI agreement 100%)
 * 2026-12-23 | wave 13 | session 17 | [Tuning Iteration 6 (Conditional) & Tuning Summary](2026-12-23_w13-17-tuning-iteration-6.md) | edit | pass (run 780404945425020; iterations 6-7, wave gate fail: asymptote, coverage_closed)
