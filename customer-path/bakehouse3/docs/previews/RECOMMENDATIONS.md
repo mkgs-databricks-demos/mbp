@@ -2,6 +2,8 @@
 
 Written by session 19 (wave 15, build run 780404945425020, 2026-12-23). Modes resolved with `genie_ontology_modeled_knowledge_sdk.config.resolve_modes(sdk_config.json, capabilities.json["probes"])` (SDK 0.2.3, installed wheel), over the probes `previews.check_previews` wrote to `docs/previews/capabilities.json` (generated 2026-12-21T05:34:39Z). The result equals `capabilities.json` `modes` for every feature. No feature was re-probed.
 
+SDK version note (owner, 2026-12-23): 0.2.3 is the version this child pins (`sdk_config.json` `sdk_version`), and the session summaries that name a version record that wheel (sessions 18 and 19 included). Session 17 (tuning iterations 6 and 7) ran SDK 0.2.5 from the SDK checkout, so `docs/tuning/tuning_summary.md` reports 0.2.5. The owner checked that these modes do not depend on the version: `config.resolve_modes` has identical source in the 0.2.3 wheel and in 0.2.5, and 0.2.5 over the same `capabilities.json` probes gives the same mode for all 7 features.
+
 Note: passing the whole `capabilities.json` object (instead of its `probes`) makes `resolve_modes` report every probe as `unknown` and drop every `apply` to `suggest`. This report uses the probes, as session 07b did (`docs/wikis/wikis_results.md`).
 
 ## Feature modes
