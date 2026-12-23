@@ -565,3 +565,61 @@ def reused_status(source_status: dict, source_run_id, run_id, head, copied_at) -
                           "original_run_id": str(prior.get("original_run_id") or prior.get("run_id") or source_run_id),
                           "head": head, "copied_at": copied_at}
     return out
+
+
+# --- Prior status seed (backlog item 21) ---------------------------------------------------------
+# A skip-passed fresh run reuses only `pass` status files. A session that ended blocked / fail /
+# error / in_progress in the earlier run runs again, and its progress.done would be lost, so a
+# one-time side effect (publish, deploy, register) could be repeated. reuse_check therefore copies
+# that earlier status file to status_dir/<run_id>/<session_id>.prior.json (with prior_from); the
+# runner reads it before its provisional status file and checks each done step against its
+# target before skipping it (runner skill, "Prior status seed"). The seed is a hint, never a
+# status: readers of status files only match <session_id>.json, so the gate, ledger and
+# find_incomplete_sessions never see it.
+
+PRIOR_SEED_STATUSES = ("blocked", "fail", "error", "in_progress")
+PRIOR_SEED_SUFFIX = ".prior.json"
+
+
+def prior_seed_path(status_root: str, run_id, session_id) -> str:
+    """status_root/<run_id>/<session_id>.prior.json"""
+    return os.path.join(status_root, str(run_id), f"{session_id}{PRIOR_SEED_SUFFIX}")
+
+
+def prior_seed_decision(source_run_id, run_id, continuation, source_status, source_problem=None,
+                        current_exists: bool = False, seed_exists: bool = False) -> dict:
+    """{"seed": bool, "reason": str}: copy the earlier non-pass status as a seed for this run?
+
+    Called only when reuse_decision said no. Same inputs as reuse_decision, plus seed_exists
+    (this run already has a seed: never overwritten, so a status_check re-run sees the same one).
+    No Git facts: the runner re-checks every step itself.
+    """
+    src = str(source_run_id or "").strip()
+    if not src:
+        return {"seed": False, "reason": "skip_passed_from_run not set"}
+    if src == str(run_id or "").strip():
+        return {"seed": False, "reason": "skip_passed_from_run is this run"}
+    if str(continuation or "0").strip() != "0":
+        return {"seed": False, "reason": "continuation pass: the run's own status file is the record"}
+    if current_exists:
+        return {"seed": False, "reason": "this run already has a status file for the session"}
+    if seed_exists:
+        return {"seed": False, "reason": "this run already has a prior status seed"}
+    if source_problem or not isinstance(source_status, dict):
+        return {"seed": False, "reason": f"run {src}: status file {source_problem or 'unreadable'}"}
+    st = source_status.get("status")
+    if st not in PRIOR_SEED_STATUSES:
+        return {"seed": False, "reason": f"run {src}: status {st!r} is not one of {list(PRIOR_SEED_STATUSES)}"}
+    return {"seed": True, "reason": f"run {src} ended {st!r}: seeding its progress for the re-run"}
+
+
+def prior_seed(source_status: dict, source_run_id, run_id, copied_at) -> dict:
+    """The seed written for this run: the earlier status file plus prior_from (run_id, status,
+    original_run_id across chained seeds, copied_at). run_id stays the earlier run's, so the seed
+    can never pass for this run's status file."""
+    prior = source_status.get("prior_from") if isinstance(source_status.get("prior_from"), dict) else {}
+    out = dict(source_status)
+    out["prior_from"] = {"run_id": str(source_run_id), "status": source_status.get("status"),
+                         "original_run_id": str(prior.get("original_run_id") or prior.get("run_id") or source_run_id),
+                         "for_run_id": str(run_id), "copied_at": copied_at}
+    return out

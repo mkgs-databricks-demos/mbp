@@ -87,6 +87,13 @@ If the session is not found, stop with `status: "error"`. If its wave has `"arch
 - For `converge` sessions, `max_attempts` covers all runs together. If `progress.attempt` is not null, that attempt was cut off: append it to `attempts` with `result: "interrupted"`, the files it touched (`files_changed` minus earlier attempts' files and minus files inherited from an earlier run of this session, i.e. files a status file of this session from another `run_id` lists; inherited files stay in top-level `files_changed` only) and what `progress.done` says it did, and count it. Continue at the next attempt number; stop with `status: "fail"` if none are left.
 - Steps are limited again in this run, so reach step 7 (final status) before anything optional. If you cannot finish, write `status: "in_progress"` with an accurate `progress.next` rather than nothing.
 
+**Prior status seed.** If `build_root/<status_dir>/<run_id>/<session_id>.prior.json` exists and your status file for this `run_id` does not, this is a fresh build run (`skip_passed_from_run`) and an earlier run of your session ended `blocked`, `fail`, `error` or `in_progress` (`prior_from.status`; `prior_from.run_id` is that run). Read it before step 4. It is a hint, never your status file: never edit, rename or delete it, and never copy its `status`, `run_id` or `checks` into your own.
+- `progress.done` lists steps that may already hold their result. Before skipping one, check its target as in **All modes: one-time side effects** (step 4): reuse it only when the target holds the expected result; otherwise do the step again. Record what you reused in your own `progress.done` ("reused from run <prior_from.run_id>: <step>, checked <evidence>").
+- Its `blocking`, `requests` and last `attempts` entry say why it stopped. Do not repeat what failed unchanged: start from the cause (the plan or code may have been fixed since; read them), and if the same cause still applies, stop the same way.
+- Files in its `files_changed` that are on the branch head are inherited work: list the ones you keep in your top-level `files_changed`, as for files inherited after a failed gate.
+- `max_attempts` for `converge` sessions counts this run's attempts only; earlier attempts are context.
+- Write your provisional status file (step 4) as usual, with `prior_from` copied from the seed so the gate and the monitor can see the hand-over.
+
 ### 2. Check the branch (git/hybrid only)
 
 If `workflow_mode` is `git` or `hybrid`:

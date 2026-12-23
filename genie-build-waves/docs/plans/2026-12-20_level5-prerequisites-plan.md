@@ -39,7 +39,7 @@ The branches are stacked: `mg-genie-build-waves-setup-checks`, `mg-genie-build-w
 |---|---|---|---|---|
 | 1 | Ledger phases 2 and 3 (gate `checked_at`, `build_verdict` writes the ledger, `jobs_api.list_runs`) | No (notebook code only) | Now | Done 2026-12-21 |
 | 2 | Item 7 phases 2-5 (session job, Run Job nested tasks, gate reads through the child run, runner `blocked_on`, monitor and repair-guide rows) | Yes | After the running consumer builds finish (plan decision Q4) | Started as code and tests only (owner, 2026-12-22): phase 2 done (`resources/build_waves_session.job.yml`, `resources/build_waves_session_only.job.yml`, setup job ids; `bundle validate --strict` OK); phases 3-5 next. Not deployed |
-| 3 | Item 7 phase 6 = item 21 `prior_status` (D5 skip-passed fresh-run mode) | Session job pre-check | With step 2 | Not started |
+| 3 | Item 7 phase 6 = item 21 `prior_status` (D5 skip-passed fresh-run mode) | Session job pre-check | With step 2 | Done: pass reuse (phase 6) and non-pass prior status seed `<session_id>.prior.json` (2026-12-23) |
 | 4 | W1 owner decisions file (item 10) | No (integrator, gate, validator) | Now, on the new branch | Not started |
 | 5 | W2 preconditions (item 11, item 22 `requires_release`) | Yes (`w<w>_preconditions` task) | With step 2, one graph change instead of two | Not started |
 | 6 | W3 `protected_resources` and `blackout_windows` (P6) | Small (blackout check in `w<w>_sync`) | Now (prompt rendering, runner, integrator); the sync part with step 2 | Not started |

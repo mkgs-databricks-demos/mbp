@@ -1,5 +1,11 @@
 # Session Summaries — genie-build-waves
 
+## 2026-12-23
+
+| Session | Summary |
+|---|---|
+| [prior-status-seed](2026-12-23_prior-status-seed.md) | Backlog item 21 `prior_status` input on `mg-genie-build-waves-level5-prereqs`: in a skip-passed fresh run, `reuse_check` seeds an earlier `blocked` / `fail` / `error` / `in_progress` status as `<session_id>.prior.json`; the runner re-checks each `progress.done` step before skipping it. Owner chose the seed file over a runner parameter. Last item in the level 5 prerequisite list. 406 pass. |
+
 ## 2026-12-22
 
 | Session | Summary |

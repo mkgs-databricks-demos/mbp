@@ -30,7 +30,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 18 | Authorizations drift between the manifest and the job (added 2026-12-18) | Open | Adopt (confirmed 2026-12-19; warning) | No |
 | 19 | Gate checks that pass on empty or not-yet-registered evidence (added 2026-12-18) | Done 2026-12-19 (planner gate rules) | Adopt (confirmed 2026-12-19) | Done |
 | 20 | Monitor cannot read its UC skill, silently (added 2026-12-18) | Monitor start report done 2026-12-19; both causes found 2026-12-19 (CLI path without `dbfs:`, fixed in the monitor skill; CLI profile without the `files` OAuth scope, fixed in the monitor's profile); requirements doc updated 2026-12-19 (profile scope, error texts, `dbfs:` command, acceptance check 8); automated scope check open | Adopt (confirmed 2026-12-19) | Done (report) |
-| 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Runner and planner rules done 2026-12-19; `prior_status` input open (item 7 phase 6 now copies a prior `pass` status with `reused_from`; a runner input for non-pass prior status is still open) | Adopt (confirmed 2026-12-19; input with P1) | Done (rules) |
+| 21 | Re-runs repeat one-time side effects (added 2026-12-19) | Runner and planner rules done 2026-12-19; `prior_status` input done 2026-12-23 as a seed file (`<session_id>.prior.json`, written by `reuse_check` for a non-pass prior status; owner chose the seed file over a runner parameter) | Adopt (confirmed 2026-12-19; input with P1) | Done |
 | 22 | SDK and library build practices (added 2026-12-19) | Planner section done ("SDK and library builds"); `release` block and gate helpers open | Adopt (confirmed 2026-12-19; `release` block and checks later) | Done (planner section) |
 | 23 | Owner authorizations vs runner guardrails: which wins (added 2026-12-19) | Done 2026-12-19 (runner "Which rule wins", planner rule) | Adopt (confirmed 2026-12-19) | Done |
 | 24 | Self-checks that read a parallel session's files see mid-edit snapshots (added 2026-12-19) | Planner rule done 2026-12-19; validator warning open | Adopt (confirmed 2026-12-19) | Done (rule) |
@@ -295,7 +295,7 @@ Proposed:
 * **Planner skill (now):** plans for publish or release steps say how a repeat is detected ("already published with identical content") and require such guards to compare content, not bytes, unless the build is proven byte-reproducible (fixed `SOURCE_DATE_EPOCH`, pinned build backend).
 * **Job (with P1's interim mode):** a fresh run passes each re-running session the prior run's status file (`prior_status` input, for example from `skip_passed_from_run=<run_id>`), so `blocked` sessions resume from `progress.done` instead of from scratch, and passed sessions are skipped.
 
-Done 2026-12-19 (runner and planner parts): runner skill "All modes: one-time side effects" (check the target first, reuse instead of repeating, compare contents not bytes, record evidence in `progress.done`) and planner tip "One-time side effects are guarded". Still open: the `prior_status` input, with P1's interim mode.
+Done 2026-12-19 (runner and planner parts): runner skill "All modes: one-time side effects" (check the target first, reuse instead of repeating, compare contents not bytes, record evidence in `progress.done`) and planner tip "One-time side effects are guarded". Done 2026-12-23 (`prior_status` input, owner chose the seed file over a new runner parameter, all four non-pass statuses): in a skip-passed fresh run, `reuse_check` copies an earlier `blocked` / `fail` / `error` / `in_progress` status file to `status_dir/<run_id>/<session_id>.prior.json` with `prior_from` (`prior_seed_decision`, `prior_seed`, `prior_seed_path` in `session_status.py`; task value `prior_seed`). Runner skill "Prior status seed": read it before the provisional status file, re-check each `progress.done` step against its target before skipping it, start from the recorded cause, count only this run's converge attempts, copy `prior_from`. The gate, ledger and `prior_run_files` only read `<session_id>.json`, so the seed is never a status. Tests: `tests/test_prior_seed.py`.
 
 ## 22. SDK and library build practices
 
@@ -471,7 +471,7 @@ Proposed:
 Prerequisites, because each one is a level-4 gap that level 5 would make more costly:
 
 * item 7 / P1: a repair re-runs blocked sessions (done 2026-12-22);
-* items 14 and 21: a fresh run keeps finished evidence and does not repeat side effects (14 done for repairs with session jobs; 21 rules done, `prior_status` input for a non-pass prior status still open);
+* items 14 and 21: a fresh run keeps finished evidence and does not repeat side effects (14 done for repairs with session jobs; 21 done 2026-12-23: rules plus the prior status seed for a non-pass prior status);
 * item 12 / P5: build ledger and budget (done 2026-12-21);
 * item 23: authorization precedence (done 2026-12-19);
 * item 28: test edits (done 2026-12-19);
@@ -479,7 +479,7 @@ Prerequisites, because each one is a level-4 gap that level 5 would make more co
 * P6: `protected_resources` and `blackout_windows` (done 2026-12-22);
 * item 33: the monitor can read the build Git folder (done 2026-12-22).
 
-State 2026-12-22: only item 21's `prior_status` input is open in this list. Before shadow mode also: the framework branch chain merged to `main` (owner merges), every consumer instance redeployed and set up from it (bakehouse3 first), and one level 4 build with shadow decisions recorded.
+State 2026-12-23: every item in this list is done (item 21's `prior_status` input as a seed file). Before shadow mode still: the framework branch chain merged to `main` (owner merges), every consumer instance redeployed and set up from it (bakehouse3 first), and one level 4 build with shadow decisions recorded.
 
 ## 33. Monitor cannot read the project's Git folder
 
