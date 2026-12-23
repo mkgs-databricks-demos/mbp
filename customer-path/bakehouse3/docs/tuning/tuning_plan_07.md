@@ -18,6 +18,7 @@ The owner approved customer gender as an aggregate segmentation dimension (`docs
 
 | # | Action | Ladder step | Status | Outcome |
 |---|---|---|---|---|
+| 0 | Correct the iteration 6 `tuning_summary.md` before iteration 7: (a) version 8 added 17 questions (`a-029` to `a-038`, `b-074` to `b-080`), not 41; `b-058` to `b-073` are version 7; (b) there are 147 version 6 questions, not 163: recompute the like-for-like number and the score on coverage-added questions; (c) SDK version is 0.2.5, not 0.2.3; (d) the last two tuning deltas are -1.53 and +0.76 pp, not "within 1.0 pp each". Keep every other iteration 6 file as carried over | n/a (owner correction) | planned | |
 | 1 | `Customer Gender` dimension in `mv_bakehouse_retail_sales_customer_activity` (`customer.gender`, comment with the recorded values 'female' and 'male', synonyms gender, sex). Already in the YAML as an owner change; do not edit it in this iteration | 6 (new dimension) | planned | |
 | 2 | Deploy the `ontology-metric-views` bundle and re-register the metric views (register_metric_views job), as in earlier iterations | n/a | planned | |
 | 3 | Re-evaluate both splits and the follow-up chains (as in plan 12 step 3); append iteration 7 to `accuracy_history.json` with `benchmark_version` 8 and `followup` | n/a | planned | |
