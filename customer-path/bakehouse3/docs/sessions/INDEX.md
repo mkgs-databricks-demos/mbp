@@ -2,6 +2,7 @@
 
 Reverse-chronological index of build session summaries (written by the wave integrator).
 
+* 2026-12-23 | wave 13 | session 17 | [Tuning Iteration 6 (Conditional) & Tuning Summary](2026-12-23_w13-17-tuning-iteration-6.md) | edit | fail
 * 2026-12-23 | wave 12 | session 16 | [Tuning Iteration 5 (Conditional, MV-First)](2026-12-23_w12-16-tuning-iteration-5.md) | edit | pass
 * 2026-12-23 | wave 11 | session 15 | [Tuning Iteration 4 (Conditional, MV-First)](2026-12-23_w11-15-tuning-iteration-4.md) | edit | pass
 * 2026-12-22 | wave 10 | session 14 | [Tuning Iteration 3 (MV-First)](2026-12-22_w10-14-tuning-iteration-3.md) | edit | pass
