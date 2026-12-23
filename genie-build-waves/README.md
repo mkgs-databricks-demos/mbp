@@ -155,7 +155,7 @@ In your target project folder (Git folder for `git`/`hybrid` mode, any workspace
    * `workspace`: for notebook/SQL/SDK work with no Git (see `examples/workspace-waves.json`)
    * `hybrid`: for projects that mix file editing with notebook execution
 4. Create a `docs/sessions/` directory for session summaries.
-5. For `git`/`hybrid` mode: add `.build-status/` to `.gitignore`.
+5. For `git`/`hybrid` mode: add `.build-status/` to `.gitignore`. Setup checks it: when no `.gitignore` between the Git folder root and the status folder ignores it, the summary's `status_dir_ignored` has `ok: false` and the line to add.
 
 ### 2. Deploy with `scripts/deploy_instance.py`
 
@@ -379,6 +379,8 @@ Sessions also have **modes** (`edit`, `execute`, `configure`, `converge`) that c
 * **Dynamic task graph** — The setup notebook generates the wave task structure from the manifest, so different projects with different wave counts work without YAML changes. Jobs calls use API 2.2 and read every page, so graphs with more than 100 tasks work.
 * **Repair-friendly** — `run_if: ALL_DONE` on integrator/gate means failures get reported. Repair re-runs from the failed wave (with dependents); passing earlier waves are not re-run.
 * **Zero-compute cascade** — If/else gate checks use the Excluded propagation rule: when a gate fails, all downstream wave tasks are Excluded instantly (no wasted Genie Code compute).
+* **Build jobs run as the automation owner** — A Genie Code task starts only when the job's `run_as` identity has *Can run* on its automation, and automations cannot be shared (Genie Code docs; no Permissions API object type). Setup creates the automations as the identity that runs setup, so the build and smoke jobs' `run_as` must be that same identity. A job whose `run_as` differs fails before the session starts ("The job's run-as identity doesn't have Can run permission on this Genie Code task"). A service principal works when it owns the automations. For a service principal build, set the setup, build and smoke jobs' `run_as` to that principal; setup then creates the automations as it. Tested end to end 2026-12-20 (setup, smoke and a one-wave build all running as a service principal; backlog item 34). The bundle variable `run_as` sets all three jobs' run identity (default: the deploying user). It is a complex variable, which `--var` cannot set: put `"run_as": {"service_principal_name": "<application ID>"}` in the `deploy_instance.py` vars file (the script writes it to `.databricks/bundle/<target>/variable-overrides.json` and checks it names exactly one identity), or set it in a target's `variables`. The deployer needs the Service Principal User role on the principal. A target-level `run_as` does not reach these jobs; `prod` sets the variable instead.
+* **Skills load through the Skills MCP server** — Automation prompts load the published skill with the Skills MCP `load_skill` call, then the Files API copy under `/Skills/...`, then the workspace copy (`skill_prompt.py`). Genie Code's own skill loading only sees skills the run-as identity enabled in Customizations > Skills, and published skills start Disabled, so no skill needs enabling. Runner status files record the source as a `skill_source` check.
 
 ## Guardrails
 

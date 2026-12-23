@@ -147,3 +147,18 @@ def iter_genie_configuration_ids(tasks: list[dict]):
         cid = (inner.get("genie_task") or {}).get("configuration_id")
         if cid:
             yield cid
+
+
+def for_each_iteration_stats(run: dict) -> dict:
+    """Iteration counts of every for_each task in a run (runs/get), summed.
+
+    Counts come from `for_each_task.stats.task_run_stats` (total_iterations,
+    completed_iterations, succeeded_iterations, failed_iterations). A run's for_each task has
+    no list of iterations: those come from runs/get on the for_each task's own run_id."""
+    keys = ("total_iterations", "completed_iterations", "succeeded_iterations", "failed_iterations")
+    out = {k: 0 for k in keys}
+    for task in run.get("tasks") or []:
+        stats = ((task.get("for_each_task") or {}).get("stats") or {}).get("task_run_stats") or {}
+        for k in keys:
+            out[k] += int(stats.get(k) or 0)
+    return out

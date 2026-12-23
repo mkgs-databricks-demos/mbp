@@ -9,6 +9,9 @@ resources:
       name: "${var.project_name}: Build Waves Setup"
       description: "Publishes build skills, creates automations, and patches jobs. Run after every bundle deploy."
       max_concurrent_runs: 1
+      # Setup creates the automations as this identity, so build and smoke use the same one.
+      # Default = deploying user.
+      run_as: ${var.run_as}
       tags:
         purpose: build-waves
         managed_by: genie-build-waves

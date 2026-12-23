@@ -12,6 +12,8 @@ resources:
       name: "${var.project_name}: Build Waves"
       description: "Parallel Genie Code build waves, driven by waves.json. Patched by setup_build_waves."
       max_concurrent_runs: 1
+      # Same identity as setup and smoke (it owns the automations); default = deploying user.
+      run_as: ${var.run_as}
       queue:
         enabled: true
       tags:

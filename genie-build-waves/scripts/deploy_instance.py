@@ -8,7 +8,11 @@ The supported way to deploy an instance (README: "One deployment per project"):
 
 `--vars` is a JSON object of bundle variables (project_name, instance_suffix, build_root,
 build_branch, manifest_path, skills_catalog, skills_schema, ...). Keep it next to the
-project's waves.json, not in this bundle.
+project's waves.json, not in this bundle. String values go to the CLI as `--var` flags; object
+values (complex variables such as `run_as`, which `--var` cannot set) go to
+`.databricks/bundle/<target>/variable-overrides.json`, written after step 1 so it is part of
+this instance's cache and is moved aside with it in step 4. Example for a service principal:
+`"run_as": {"service_principal_name": "<application ID>"}`.
 
 Steps:
 1. Move the local state cache `.databricks/bundle/<target>` aside (to `<target>.bak`,
@@ -40,9 +44,59 @@ sys.path.insert(0, os.path.join(BUNDLE_ROOT, "src", "notebooks"))
 import instance_guard  # noqa: E402
 
 
+def split_vars(variables: dict) -> tuple[dict, dict]:
+    """(string variables for --var flags, complex variables for variable-overrides.json)."""
+    scalars, complex_vars = {}, {}
+    for k, v in (variables or {}).items():
+        (complex_vars if isinstance(v, (dict, list)) else scalars)[k] = v
+    return scalars, complex_vars
+
+
 def var_flags(variables: dict) -> list[str]:
-    """--var flags for the CLI; values are passed as strings."""
-    return [f"--var={k}={'' if v is None else v}" for k, v in sorted((variables or {}).items())]
+    """--var flags for the CLI; values are passed as strings. Complex values are skipped
+    (the CLI rejects them as --var): write them with write_overrides."""
+    scalars, _ = split_vars(variables)
+    return [f"--var={k}={'' if v is None else v}" for k, v in sorted(scalars.items())]
+
+
+def overrides_path(bundle_root: str, target: str) -> str:
+    return os.path.join(cache_dir(bundle_root, target), "variable-overrides.json")
+
+
+def write_overrides(bundle_root: str, target: str, complex_vars: dict):
+    """Write complex variables to the target's variable-overrides.json (merged into an existing
+    file); returns the path, or None when there is nothing to write."""
+    if not complex_vars:
+        return None
+    path = overrides_path(bundle_root, target)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    current = {}
+    if os.path.isfile(path):
+        with open(path) as f:
+            current = json.load(f)
+    current.update(complex_vars)
+    with open(path, "w") as f:
+        json.dump(current, f, indent=2)
+    return path
+
+
+def run_as_problems(variables: dict) -> list[str]:
+    """`run_as`, when set, names exactly one identity (the Jobs API rejects an empty or double
+    run_as). It is the run identity of setup, build and smoke (README: "Build jobs run as the
+    automation owner")."""
+    if "run_as" not in (variables or {}):
+        return []
+    v = variables["run_as"]
+    if not isinstance(v, dict):
+        return ["run_as must be an object: {\"user_name\": ...} or {\"service_principal_name\": \"<application ID>\"}"]
+    filled = [k for k in ("user_name", "service_principal_name") if v.get(k)]
+    unknown = sorted(set(v) - {"user_name", "service_principal_name"})
+    problems = []
+    if len(filled) != 1:
+        problems.append(f"run_as must set exactly one of user_name or service_principal_name, got {sorted(v)}")
+    if unknown:
+        problems.append(f"run_as has unknown keys {unknown}")
+    return problems
 
 
 def cache_dir(bundle_root: str, target: str) -> str:
@@ -135,7 +189,7 @@ def main(argv=None) -> int:
     # Setup grants monitor_principal monitor_job_level on the build and setup jobs: stop before
     # deploying a value that is not a service principal or a level above CAN_MANAGE_RUN.
     from monitor_grants import monitor_var_problems
-    var_problems = monitor_var_problems(variables)
+    var_problems = monitor_var_problems(variables) + run_as_problems(variables)
     if var_problems:
         for p in var_problems:
             print(f"ERROR: {p}")
@@ -145,6 +199,9 @@ def main(argv=None) -> int:
     if not a.keep_cache:
         moved = move_cache_aside(BUNDLE_ROOT, a.target)
         print(f"Local state cache moved to {moved}" if moved else "No local state cache to move")
+    written = write_overrides(BUNDLE_ROOT, a.target, split_vars(variables)[1])
+    if written:
+        print(f"Complex variables {sorted(split_vars(variables)[1])} written to {written}")
     try:
         return _run(a, variables, flags)
     finally:
