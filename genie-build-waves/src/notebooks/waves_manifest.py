@@ -28,6 +28,7 @@ import re
 
 from app_probes import validate_probe, validate_probe_auth
 from authorizations import render_authorizations, validate_authorizations
+from protection import validate_protection
 from session_status import is_owned, matches_any, norm_path
 
 VALID_MODES = {"edit", "execute", "configure", "converge"}
@@ -391,7 +392,8 @@ def validate_manifest(m: dict) -> tuple[list[str], list[str]]:
             warnings.append(f"wave {wid}: concurrency forced to 1 (deploying wave)")
 
     a_err, a_warn = validate_authorizations(m)
-    return errors + a_err, warnings + a_warn
+    p_err, p_warn = validate_protection(m)  # P6: protected_resources, blackout_windows
+    return errors + a_err + p_err, warnings + a_warn + p_warn
 
 
 # --- Test ownership (setup warnings only) ---------------------------------------
@@ -674,8 +676,12 @@ def make_verdict_task(gate_keys: list[str], notebook_path: str) -> dict:
     sync is on, with run_if ALL_DONE; Excluded tasks count as done, so it runs after the
     cascade stops. A failed sync excludes its own wave's gate, so without the sync dependency
     a sync failure in the first wave would leave this task Excluded too.
+
+    No retries: a failed verdict is deliberate (BUILD_FAILED), and a retry only repeats it.
+    Serverless auto-optimization retries failed tasks even without a retry policy, so it is
+    switched off here too.
     """
-    return make_notebook_task(
+    task = make_notebook_task(
         task_key=VERDICT_TASK_KEY,
         notebook_path=notebook_path,
         params={
@@ -687,12 +693,171 @@ def make_verdict_task(gate_keys: list[str], notebook_path: str) -> dict:
         run_if="ALL_DONE",
         timeout_minutes=15,
     )
+    task["max_retries"] = 0
+    task["disable_auto_optimization"] = True
+    return task
+
+
+# --- Session jobs (backlog item 7 / P1, docs/plans/2026-12-20_failing-iterations-plan.md) ----
+# With a session job, each w<w>_sessions / w<w>_continue[k] iteration is a Run Job task that starts
+# one run of the per-instance session job: `session` (runner genie_task) then `status_check`
+# (session_status_check notebook, run_if ALL_DONE), which fails the run when the session ended
+# fail / error / blocked, so a repair of the build run re-runs that iteration. In a repair,
+# status_check re-runs the session through the one-task session-only job (design A2).
+
+# Job parameters of both session jobs (resources/build_waves_session*.job.yml), in order.
+# run_id is the BUILD run id (the plan's parent_run_id): status files are keyed by it.
+# skip_passed_from_run (plan phase 6, D5): an earlier BUILD run id whose pass status files the
+# session job's reuse_check may copy (session committed on the branch head); empty = never.
+SESSION_JOB_PARAMS = ["session_id", "title", "wave", "run_id", "continuation", "authorizations",
+                      "branch", "build_root", "manifest_path", "skip_passed_from_run"]
+SESSION_TASK_KEY = "session"
+SESSION_CHECK_TASK_KEY = "status_check"
+SESSION_REUSE_TASK_KEY = "reuse_check"  # notebook: copies a passed status file, never raises
+SESSION_REUSED_TASK_KEY = "reused"      # If/else on reuse_check's `reused` value
+SESSION_REUSE_TIMEOUT_MIN = 10
+# Build job parameters (setup resets their defaults; repair_run falls back to them).
+BUILD_JOB_PARAMS = ["branch", "build_root", "manifest_path", "skip_passed_from_run"]
+
+
+def build_job_parameters(m: dict, build_root: str, manifest_path: str) -> list[dict]:
+    """Job parameter defaults of the build job. skip_passed_from_run defaults to empty: a fresh
+    run sets it to reuse an earlier run's passed sessions (plan phase 6, D5)."""
+    defaults = {"branch": m.get("branch", ""), "build_root": build_root, "manifest_path": manifest_path}
+    return [{"name": p, "default": str(defaults.get(p, ""))} for p in BUILD_JOB_PARAMS]
+
+
+def reuse_notebook_path(check_notebook_path: str) -> str:
+    """session_reuse_check sits next to session_status_check, with the same extension."""
+    ext = os.path.splitext(check_notebook_path)[1]
+    return os.path.join(os.path.dirname(check_notebook_path), f"session_reuse_check{ext}")
+SESSION_CHECK_TIMEOUT_MIN = 15  # status_check's own work (reads, one status file), beyond a re-run
+SESSION_JOB_MIN_CONCURRENT_RUNS = 20  # the bundle default; setup only raises it
+
+
+def wave_concurrency(wave_cfg: dict) -> int:
+    """for_each concurrency of a wave's sessions and continuation passes (rule 7: deploys are single-writer)."""
+    sessions = wave_cfg.get("sessions") or []
+    deploying = any(s.get("mode") == "converge" or s.get("allow_deploy") for s in sessions)
+    return 1 if deploying else wave_cfg.get("concurrency", len(sessions))
+
+
+def max_session_timeout_minutes(m: dict) -> int:
+    """Longest session timeout over the runnable waves: the session jobs serve every wave.
+
+    Each wave's own limit is the timeout of its Run Job task (make_session_run_task).
+    """
+    return max([session_timeout_minutes(wv) for wv in runnable_waves(m) if wv.get("sessions")] or [60])
+
+
+def session_job_max_concurrent_runs(m: dict) -> int:
+    """max_concurrent_runs for both session jobs: at least the largest wave concurrency."""
+    return max([SESSION_JOB_MIN_CONCURRENT_RUNS] + [int(wave_concurrency(wv)) for wv in runnable_waves(m)])
+
+
+def session_job_parameters(m: dict, build_root: str, manifest_path: str) -> list[dict]:
+    """Job parameter defaults for both session jobs (setup resets them, as for the build job).
+
+    The Run Job tasks pass every parameter, so the defaults only matter for a run started by hand.
+    """
+    defaults = {"continuation": "0", "branch": m.get("branch", ""), "build_root": build_root,
+                "manifest_path": manifest_path}
+    return [{"name": p, "default": str(defaults.get(p, ""))} for p in SESSION_JOB_PARAMS]
+
+
+def make_session_run_task(task_key: str, session_job_id, params: dict, timeout_minutes: int) -> dict:
+    """for_each inner task that runs one session as a run of the session job.
+
+    `params` are the session's runner parameters (RUNNER_PARAMS); `title` comes from the input.
+    The timeout is the wave's session timeout plus status_check's own time; a repair gets a new
+    task run, so a re-run session in status_check has the same limit. No retries: a failed
+    iteration is a deliberate session verdict, and a retry would start a new session job run.
+    """
+    job_params = {"skip_passed_from_run": "{{job.parameters.skip_passed_from_run}}", **params,
+                  "title": "{{input.title}}"}
+    missing = [p for p in SESSION_JOB_PARAMS if p not in job_params]
+    if missing:
+        raise ValueError(f"{task_key}: session job parameters missing: {missing}")
+    return {
+        "task_key": task_key,
+        "run_job_task": {
+            "job_id": int(session_job_id),
+            "job_parameters": {p: str(job_params[p]) for p in SESSION_JOB_PARAMS},
+        },
+        "timeout_seconds": (int(timeout_minutes) + SESSION_CHECK_TIMEOUT_MIN) * 60,
+    }
+
+
+def _session_runner_task(m: dict, configuration_ids: dict, retries: dict | None) -> dict:
+    """The runner genie_task of both session jobs: every RUNNER_PARAMS value from a job parameter."""
+    return make_genie_task(
+        task_key=SESSION_TASK_KEY,
+        config_id=configuration_ids["runner"],
+        params={p: "{{job.parameters." + p + "}}" for p in RUNNER_PARAMS},
+        timeout_minutes=max_session_timeout_minutes(m),
+        retries=genie_task_retries(m) if retries is None else retries,
+    )
+
+
+def session_job_tasks(m: dict, configuration_ids: dict, check_notebook_path: str, session_only_job_id,
+                      retries: dict | None = None, reuse_path: str | None = None) -> list[dict]:
+    """Tasks of the session job: reuse_check -> reused (If/else) -> session (outcome false), then
+    status_check (run_if ALL_DONE).
+
+    reuse_check (plan phase 6, D5) copies the session's pass status file from the run named by
+    skip_passed_from_run when its work is on the branch head, and sets `reused`; it never raises.
+    When reused, the runner is Excluded. A task whose dependencies are all Excluded is itself
+    Excluded, so status_check also depends on reuse_check (never Excluded) and still checks.
+
+    status_check gets the session job's job parameters as widgets; its own parameters are this
+    run's ids (repair detection) and the session-only job (re-run in a repair). No retries and no
+    serverless auto-retry: a failed check is the session's verdict, and repeating it changes nothing.
+    """
+    timeout = max_session_timeout_minutes(m)
+    check = make_notebook_task(
+        task_key=SESSION_CHECK_TASK_KEY,
+        notebook_path=check_notebook_path,
+        params={
+            "session_run_id": "{{job.run_id}}",
+            "task_run_id": "{{task.run_id}}",
+            "session_job_id": str(session_only_job_id),
+            "rerun_timeout_minutes": timeout,
+        },
+        depends_on=[SESSION_REUSE_TASK_KEY, SESSION_TASK_KEY],
+        run_if="ALL_DONE",
+        timeout_minutes=timeout + SESSION_CHECK_TIMEOUT_MIN,
+    )
+    check["max_retries"] = 0
+    check["disable_auto_optimization"] = True
+    reuse = make_notebook_task(
+        task_key=SESSION_REUSE_TASK_KEY,
+        notebook_path=reuse_path or reuse_notebook_path(check_notebook_path),
+        params={},
+        timeout_minutes=SESSION_REUSE_TIMEOUT_MIN,
+    )
+    reused = {
+        "task_key": SESSION_REUSED_TASK_KEY,
+        "condition_task": {
+            "op": "EQUAL_TO",
+            "left": "{{" + f"tasks.{ref_ident(SESSION_REUSE_TASK_KEY)}.values.reused" + "}}",
+            "right": "true",
+        },
+        "depends_on": [{"task_key": SESSION_REUSE_TASK_KEY}],
+    }
+    runner = _session_runner_task(m, configuration_ids, retries)
+    runner["depends_on"] = [{"task_key": SESSION_REUSED_TASK_KEY, "outcome": "false"}]
+    return [reuse, reused, runner, check]
+
+
+def session_only_job_tasks(m: dict, configuration_ids: dict, retries: dict | None = None) -> list[dict]:
+    """Tasks of the session-only job: the runner alone (started by status_check in a repair)."""
+    return [_session_runner_task(m, configuration_ids, retries)]
 
 
 def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: str,
                         retries: dict | None = None, verdict_path: str | None = None,
                         find_incomplete_path: str | None = None, sync_path: str | None = None,
-                        monitor_kept: dict | None = None) -> list[dict]:
+                        monitor_kept: dict | None = None, session_job_id=None) -> list[dict]:
     """Generate the build job's task graph from the manifest's runnable waves.
 
     Archived waves generate nothing, so the first runnable wave has no upstream
@@ -713,6 +878,11 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
     Each session's for_each input carries its rendered authorizations (tiers 1-3; monitor_kept
     is the output of authorizations.filter_monitor_grants). find_incomplete_sessions copies them
     from this job's inputs for continuation passes, so they never come from a file at run time.
+
+    With session_job_id (item 7 / P1), the for_each inner task of w<w>_sessions and of every
+    w<w>_continue[k] is a Run Job task (make_session_run_task) that passes the same runner
+    parameters, plus the input's title, as the session job's job parameters; the runner genie_task
+    lives in the session job (session_job_tasks). Without it, the inner task is the runner itself.
     """
     retries = genie_task_retries(m) if retries is None else retries
     find_path = find_incomplete_path or find_incomplete_notebook_path(gate_notebook_path)
@@ -727,9 +897,8 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
         prefix = f"w{wid}"
         sessions = wave_cfg["sessions"]
         passes = continuation_passes(m, wave_cfg)
-        deploying = any(s.get("mode") == "converge" or s.get("allow_deploy") for s in sessions)
         # Rule 7: deploys are single-writer (validate_manifest already enforces one session)
-        concurrency = 1 if deploying else wave_cfg.get("concurrency", len(sessions))
+        concurrency = wave_concurrency(wave_cfg)
 
         # Common params injected into every Genie Code task
         common = {
@@ -778,13 +947,17 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
         session_params = {**common, "wave": wid, "session_id": "{{input.session_id}}", "continuation": "0",
                           "authorizations": "{{input.authorizations}}"}
 
-        inner_task = make_genie_task(
-            task_key=f"{prefix}_session",
-            config_id=configuration_ids["runner"],
-            params=session_params,
-            timeout_minutes=session_timeout_minutes(wave_cfg),
-            retries=retries,
-        )
+        if session_job_id:
+            inner_task = make_session_run_task(f"{prefix}_session", session_job_id, session_params,
+                                               session_timeout_minutes(wave_cfg))
+        else:
+            inner_task = make_genie_task(
+                task_key=f"{prefix}_session",
+                config_id=configuration_ids["runner"],
+                params=session_params,
+                timeout_minutes=session_timeout_minutes(wave_cfg),
+                retries=retries,
+            )
         inner_task["description"] = "{{input.session_id}}: {{input.title}}"
 
         sessions_task = {
@@ -829,13 +1002,18 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
                 },
                 "depends_on": [{"task_key": keys["find"]}],
             })
-            cont_inner = make_genie_task(
-                task_key=keys["inner"],
-                config_id=configuration_ids["runner"],
-                params={**session_params, "continuation": k},
-                timeout_minutes=session_timeout_minutes(wave_cfg),
-                retries=retries,
-            )
+            if session_job_id:
+                cont_inner = make_session_run_task(keys["inner"], session_job_id,
+                                                   {**session_params, "continuation": k},
+                                                   session_timeout_minutes(wave_cfg))
+            else:
+                cont_inner = make_genie_task(
+                    task_key=keys["inner"],
+                    config_id=configuration_ids["runner"],
+                    params={**session_params, "continuation": k},
+                    timeout_minutes=session_timeout_minutes(wave_cfg),
+                    retries=retries,
+                )
             cont_inner["description"] = f"{{{{input.session_id}}}}: {{{{input.title}}}} (continuation {k})"
             tasks.append({
                 "task_key": keys["continue"],

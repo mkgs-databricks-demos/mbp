@@ -36,8 +36,8 @@ The manifest supports three workflow modes that control how sessions operate and
 | `bundle_root` | string | No | Absolute workspace path of the project root. Informational; the job parameter `build_root` is the runtime authority. |
 | `branch` | string | No (warned when missing with branch sync on) | The build's feature branch, `git`/`hybrid` modes. Setup pulls this branch before rendering (falling back to the build job's `branch` default) and patches the job's default from it; the job parameter `branch` is the runtime authority for wave tasks. Never `main`/`master` (error). Without it, setup can sync to an empty or stale job default (`SETUP_SYNC_FAILED`). |
 | `bundle_target` | string | No | The DABs target for validation and deploy checks (e.g. `dev`). Required for `git`/`hybrid` modes when sessions touch bundle YAML. |
-| `status_dir` | string | Yes | Directory for status and gate files, relative to `build_root`. Convention: `.build-status`. Never committed to Git. |
-| `plans_dir` | string | Yes | Directory containing plan files, relative to `build_root`. Convention: `docs/plans`. |
+| `status_dir` | string | Yes | Directory for status and gate files, relative to `build_root`. Convention: `.build-status`. Never committed to Git. Holds one folder per run (`<run_id>/`) and the derived `build_ledger.json` for the whole build, rewritten by every `w<wave>_gate` and `build_verdict` (README, Build ledger). |
+| `plans_dir` | string | Yes | Directory containing plan files, relative to `build_root`. Convention: `docs/plans`. May also hold `monitor.journal.json`, an external monitor's append-only journal (a JSON array of `{at, monitor_session, run_id, kind: lesson\|action, text}`, all non-empty strings) that the build ledger copies into `monitor_journal`; invalid entries are skipped and reported in the ledger's `problems`. |
 | `sessions_dir` | string | Yes | Directory for session summaries, relative to `build_root`. Convention: `docs/sessions`. |
 | `test_roots` | string[] | No | Folders (relative to `build_root`) that hold the project's tests. Default `["tests/"]`. `git` / `hybrid` only. Setup warns (never fails) when an `edit` / `converge` session owns a file or folder that a test under these roots is named for (`test_schema.py`, `schema_test.go`, `schema.test.ts`, `SchemaTest.java` for `schema.py` or a `schema/` folder) and no session in the same wave owns that test: a change the test pins (a version, constant, schema or signature) would fail the gate. Fix by adding the test to the session's `owned_paths`, or plan the change as a request for a named session. |
 | `context_files` | string[] | No | Extra files (relative to `build_root`) for sessions to read before working. Project memory, coding standards, architecture docs, data dictionaries, model cards. |
@@ -49,6 +49,42 @@ The manifest supports three workflow modes that control how sessions operate and
 | `authorization_policy` | object | No | Tiered approvals (see Authorizations): `implied` (default `true`), `monitor_may_authorize` (`[{"action", "scope"}]`), `project_schema` (`catalog.schema`, for the `project_schema` scope), `monitor_grants_file` (relative to `build_root`, default `<plans_dir>/authorizations.monitor.json`). |
 | `defaults` | object | No | `defaults.authorizations`: approvals added to every session (tier 2). |
 | `waves` | Wave[] | Yes | Ordered list of waves. Executed sequentially; sessions within a wave run in parallel. |
+| `protected_resources` | object[] | No | Resources no session may change: `[{"type", "name_pattern", "reason"}]`. See Protected Resources and Blackout Windows. |
+| `blackout_windows` | object[] | No | Times no wave may start and the monitor acts on nothing: `[{"start", "end", "tz", "reason"}]`. See Protected Resources and Blackout Windows. |
+| `blackout_margin_minutes` | integer | No | Minutes before a window that already count as inside it. Non-negative, default `30`. |
+
+## Protected Resources and Blackout Windows
+
+P6 (`docs/plans/2026-12-22_protected-resources-and-monitor-read-plan.md`). Owner constraints as manifest data, checked by setup (`protection.py`, called from `validate_manifest`).
+
+```json
+"protected_resources": [
+  {"type": "uc_object", "name_pattern": "hls_fde.demo_*.*", "reason": "customer demo Monday"},
+  {"type": "clean_room", "name_pattern": "demo-room-*", "reason": "pre-staged rooms"}
+],
+"blackout_windows": [
+  {"start": "2027-01-04T08:00", "end": "2027-01-04T10:30", "tz": "America/New_York", "reason": "customer demo"}
+],
+"blackout_margin_minutes": 30
+```
+
+| Field | Rules |
+|---|---|
+| `type` | One of `uc_object`, `volume_path`, `clean_room`, `job`, `pipeline`, `app`, `workspace_path`, `serving_endpoint` (error otherwise). |
+| `name_pattern` | Non-empty shell glob (`*`, `?`, `[...]`), no leading or trailing spaces. Case-insensitive for `uc_object`, case-sensitive for the rest. A pattern that matches everything (`*`, `*.*`) is a warning. |
+| `reason` | Non-empty string; sessions, the gate and the monitor quote it. |
+| `start`, `end` | Local wall-clock time `YYYY-MM-DDTHH:MM` (seconds optional), no UTC offset: `tz` gives the zone, so DST is handled. `end` must be after `start`. |
+| `tz` | IANA time zone name (`America/New_York`, `UTC`). |
+
+Errors stop setup; warnings are printed: unknown keys, duplicate entries, a window that has already ended, `blackout_margin_minutes` without windows, an `owned_paths` entry of a runnable wave that matches a protected `workspace_path`, and a `runtime_targets` entry whose name matches a protected entry of the same kind (`app`, `job`, `pipeline`; `table` targets against `uc_object`). Those last two mean the build plans to own or deploy something it says is protected; sessions may read a protected resource but stop `blocked` (`blocked_on: request`) instead of changing it.
+
+An approval that names a protected resource is a setup error: a tier 2 entry in `defaults.authorizations` or `sessions[].authorizations` whose target matches a pattern, or a tier 1 approval implied by a runnable session's mode (for example `jobs.run_now` on a converge session's own job target when that job is protected). A monitor grant (tier 3) on a protected target is dropped with the reason `target is protected`. `runtime_target:<key>` targets match by the target's type and `name` or `id`; `bundle:<root>` targets never match.
+
+Every session's `authorizations` line ends with a `Protected resources (owner rule: ...)` sentence listing each entry; the runner skill then stops a step that needs a change to one with `status: "blocked"`, `blocked_on: "request"` and a `requests` entry to `owner` whose `why` starts with `protected:`, and the integrator lists the protected entries in its wave summary.
+
+The wave gate fails a wave whose session status reports changing one (`files_changed`, `assets_changed`, `attempts[].files_changed`, matched with the same case rules), whatever the session's status. The gate result records `protected_resources: {entries, hits}` and the build ledger's wave entry lists `protected_hits` (session, field, name, type, name_pattern, reason). A protected hit needs an owner's review before a repair.
+
+At run time: inside a window, or within `blackout_margin_minutes` before one, `w<w>_sync` pulls nothing and fails with `BLACKOUT: <reason> until <time> (<tz>)` (windows that chain within the margin count as one), so the wave starts no session. The hit is appended to `wave_<w>_blackouts.json` in the run's status directory. `build_verdict` marks the wave `blackout: true`, `rerun_by: repair`: repair from `w<w>_sync` after the window. The check reads the manifest in the `build_root` Git folder before any pull, so to move a window early, edit and push `waves.json` from that folder; a change pushed from another clone is not pulled while the old window blocks. That repair does not count against the monitor's `max_repairs` (the ledger shows it as `budget.blackout_repairs`, left out of `budget.total`). The monitor starts and repairs nothing inside a window or within the margin before it. Setup is never blocked. Protection is by instruction and report, not by permissions: a session that changes a protected resource without reporting it is not caught.
 
 ## Continuation Passes
 

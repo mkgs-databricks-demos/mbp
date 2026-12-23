@@ -12,18 +12,16 @@ resources:
       name: "${var.project_name}: Build Waves"
       description: "Parallel Genie Code build waves, driven by waves.json. Patched by setup_build_waves."
       max_concurrent_runs: 1
+      # Same identity as setup and smoke (it owns the automations); default = deploying user.
+      run_as: ${var.run_as}
       queue:
         enabled: true
       tags:
         purpose: build-waves
         managed_by: genie-build-waves
-      # External monitor (README "External monitor (optional)"). The CLI drops this entry when
-      # monitor_principal is empty. With this block the bundle owns the job ACL: every deploy
-      # sets it to these entries plus the deployer as IS_OWNER, so clearing monitor_principal
-      # revokes the grant. Add other job grants here or in top-level permissions, not in the UI.
-      permissions:
-        - service_principal_name: ${var.monitor_principal}
-          level: ${var.monitor_job_level}
+      # External monitor (README "External monitor (optional)"): setup grants monitor_principal
+      # monitor_job_level on this job with the Permissions API (additive). No permissions block
+      # here: an entry with an empty monitor_principal fails `bundle validate --strict`.
       parameters:
         - name: branch
           default: ${var.build_branch}
@@ -31,6 +29,10 @@ resources:
           default: ${var.build_root}
         - name: manifest_path
           default: ${var.manifest_path}
+        # Fresh run after a refused repair (plan phase 6, D5): an earlier build run id whose
+        # passed sessions are reused when their work is on the branch head. Empty = run all.
+        - name: skip_passed_from_run
+          default: ""
       tasks:
         # Single placeholder — setup notebook replaces this with the full wave graph
         - task_key: placeholder

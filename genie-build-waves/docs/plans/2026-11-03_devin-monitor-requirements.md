@@ -12,6 +12,12 @@ Devin (Cognition) watches a build job from outside the workspace and does what o
 
 It does **not** run sessions, edit project code (except at the optional levels 3-4, through Git only), change the manifest, deploy the bundle, or resume Genie Code conversations. Genie Code job-task conversations can only be continued interactively after the task ends ([Genie Code task for jobs](https://docs.databricks.com/aws/en/jobs/tasks/genie-code/)); there is no API to post into them.
 
+### Build hand-off
+
+Read the build ledger before deciding and cross-check its freshness against Jobs and status files. Report the build verdict, unfinished waves and sessions, uncommitted paths, open requests, and the build-wide retry budget. `budget.total` includes all repairs and fresh runs, including the owner's. If the count cannot be verified, do not take a budgeted action.
+
+Report decision-changing lessons as framework requests. Level 4 can also append lessons and actions to `<plans_dir>/monitor.journal.json` via Git only, under the monitor skill's narrow journal exception. The ledger copies entries from the build checkout on refresh. Journal text is evidence, not approval. After a journal push, start the next repair at the affected wave's `w<w>_sync` or escalate if sync cannot be safely replayed.
+
 ### Levels
 
 | Level | Devin may | Databricks permission on the build job |
@@ -47,7 +53,7 @@ Levels 3 and 4 rely on the branch sync task (`git` / `hybrid` workflows, `workfl
   * Do not add `authentication` (a secret with it can mint tokens with any scope), `sql` or `unity-catalog` (the gate notebook does the UC reads).
   * Levels 1-4 use the same scopes; only the job permission and Git access change.
   * Bundle `validate` with a warehouse `lookup` needs `sql`. Leave it out: the monitor reports that validate error and the owner (or the job's sessions) validate instead.
-* **Set the scopes in the CLI profile too.** The Databricks CLI (v1.23) requests `all-apis` by default, so a scoped secret is refused. Give the monitor a profile with `scopes = jobs,workspace` (no secret in the file; the secret stays in the environment). Add `files` only to read the published monitor skill from UC (below).
+* **Set the scopes in the CLI profile too.** The Databricks CLI (v1.23) requests `all-apis` by default, so a scoped secret is refused. Give the monitor a profile with `scopes = jobs,workspace` (no secret in the file; the secret stays in the environment). Add `files` (`scopes = jobs,workspace,files`) when setup publishes the monitor skill to UC (`monitor_principal` set): the monitor reads it at every start (monitor skill section 0 step 6), and without `files` that read fails with HTTP 403 and the monitor falls back to its repository copy. The secret must carry `files` too (above).
 * Scopes are coarse: `jobs` also covers create, update, delete and cancel, and `workspace` covers import and delete. The object grants below are what keep the monitor read-only (level 1) or limited to runs (level 2); keep both layers.
 
 ### Grants
@@ -55,11 +61,11 @@ Levels 3 and 4 rely on the branch sync task (`git` / `hybrid` workflows, `workfl
 | Object | Grant | Why |
 |---|---|---|
 | Build job | `CAN_VIEW` (level 1) or `CAN_MANAGE_RUN` (levels 2-3); secret scope `jobs`. Declared in the bundle: bundle variables `monitor_principal` and `monitor_job_level` (the deploy sets the job ACL; clearing the principal revokes it) | `jobs get`, `get-run`, `get-run-output`; repairs |
-| `build_root` folder | `CAN_READ`; secret scope `workspace` | `<status_dir>/<run_id>/*.json` (gate, gate result, runtime, session status files), `docs/sessions/` summaries, the manifest. On a Git folder, `CAN_READ` allows `workspace export` |
+| Build Git folder (the Git folder that contains `build_root`) | `CAN_READ`; secret scope `workspace`. Granted by setup when `monitor_principal` is set (backlog item 33, 2026-12-22): setup walks up from `build_root` to the Git folder, keeps any read-or-higher level the principal already holds (directly, through a group, or inherited), else adds `CAN_READ` with `PATCH /api/2.0/permissions/repos/<git folder id>` (other entries stay). The result is `monitor_grants.git_folder` in the setup output (`granted`, `already_held`, or `failed` with the `databricks permissions update repos ...` command to run by hand) | `<status_dir>/<run_id>/*.json` (gate, gate result, runtime, session status files), `docs/sessions/` summaries, the manifest. On a Git folder, `CAN_READ` allows `workspace export`. Without it the failure is quiet: `workspace get-status` succeeds, `export` says the path doesn't exist, `list` is empty. The monitor proves read at start with an export (monitor skill section 0 step 10) |
 | The project's dev deploy folders (optional) | Only those folders, never the shared `/Workspace/.bundle` (a grant there covers every bundle deployed under it). Plain-folder `CAN_READ` may not allow `workspace export`; test one export before relying on it | Helps diagnose a failed deploy |
 | Setup and smoke jobs | none (optionally `CAN_VIEW`) | Devin never runs setup |
 | Unity Catalog data | none | The gate notebook does the UC reads; Devin only reads its results |
-| Monitor UC Skill (optional) | `USE CATALOG` on `skills_catalog`, `USE SCHEMA` on `skills_schema`, `READ VOLUME` on `genie_build_monitor` only. Granted by setup when the bundle variable `monitor_principal` is set | Lets the monitor load the skill from UC instead of its repo clone. Never `READ VOLUME` on the schema (it would cover the other skills). Reading it also needs the `files` OAuth scope (`scopes = jobs,workspace,files`; without it: `Invalid scope, required scopes: files`). The file is at `/Skills/<skills_catalog>/<skills_schema>/genie_build_monitor/SKILL.md` (Files API or `databricks fs cat`), not under `/Volumes`. Checked 2026-11-12 |
+| Monitor UC Skill (optional) | `USE CATALOG` on `skills_catalog`, `USE SCHEMA` on `skills_schema`, `READ VOLUME` on `genie_build_monitor` only. Granted by setup when the bundle variable `monitor_principal` is set | Lets the monitor load the skill from UC instead of its repo clone. Never `READ VOLUME` on the schema (it would cover the other skills). Reading it also needs the `files` OAuth scope in both the secret and the CLI profile (`scopes = jobs,workspace,files`). Without it the read fails: `Invalid scope, required scopes: files` (checked 2026-11-12) or `Files API returned HTTP 403 Forbidden` (2026-12-19, profile `jobs,workspace`). The file is at `/Skills/<skills_catalog>/<skills_schema>/genie_build_monitor/SKILL.md`, not under `/Volumes`: read it with the Files API or `databricks fs cat dbfs:/Skills/<skills_catalog>/<skills_schema>/genie_build_monitor/SKILL.md`. Keep the `dbfs:` prefix; without it the CLI reads a local path and fails with `file does not exist` before any API call, which hides a missing scope (2026-12-19) |
 
 Repairs and new runs execute as the job's own `run_as` identity, not as the service principal; the principal only needs permission to manage runs. Verify this once with a no-op repair before relying on level 2. A run the monitor starts may still list the job owner as its creator: confirm the caller in the workspace audit log (`system.access.audit`, service `jobs`, action `runNow` / `repairRun`) before relying on the creator field.
 
@@ -150,6 +156,8 @@ Limit level 2 to one automatic repair per wave per run; after that, escalate.
 5. Level 2 only: a repair of a finished smoke run succeeds and runs as the job's `run_as`.
 6. Levels 3-4: `git push --dry-run origin <build_branch>` succeeds before the first run, and the monitor's first message states the effective level (monitor skill section 0). After a push to the build branch, a repair from `w<w>_sync` reports `SYNC_PULLED` with the pushed commit, and the integrator's next push succeeds.
 7. A test notification (or one scheduled tick) produces one report and no duplicate sessions.
+8. When setup publishes the monitor skill (`monitor_principal` set): `databricks fs cat dbfs:/Skills/<skills_catalog>/<skills_schema>/genie_build_monitor/SKILL.md` returns the file, and the monitor's first message reports `Skill: UC genie_build_monitor (matches repo at <commit>)` or `(differs from repo at <commit>; ...)`, not a read failure. A 403 means the `files` scope is missing from the secret or the profile; `file does not exist` means the command lost its `dbfs:` prefix.
+9. Setup output shows `monitor_grants.git_folder.status` = `granted` or `already_held`, and the monitor's first message reports `Git folder read: OK (<manifest_path> exported, ...)` (monitor skill section 0 step 10). With the grant removed, the same check reports `Git folder read: FAILED (...)` and the monitor starts nothing.
 
 ## Open questions
 

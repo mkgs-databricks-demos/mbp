@@ -9,16 +9,16 @@ resources:
       name: "${var.project_name}: Build Waves Setup"
       description: "Publishes build skills, creates automations, and patches jobs. Run after every bundle deploy."
       max_concurrent_runs: 1
+      # Setup creates the automations as this identity, so build and smoke use the same one.
+      # Default = deploying user.
+      run_as: ${var.run_as}
       tags:
         purpose: build-waves
         managed_by: genie-build-waves
-      # External monitor: same principal and level as the build job. CAN_VIEW lets it read setup
-      # output (kept / dropped grants, SETUP_SYNC_*); CAN_MANAGE_RUN lets a level 4 monitor run
-      # setup with the job defaults to apply its own grants (monitor skill, section 9). The CLI
-      # drops this entry when monitor_principal is empty; the bundle owns this job ACL too.
-      permissions:
-        - service_principal_name: ${var.monitor_principal}
-          level: ${var.monitor_job_level}
+      # External monitor: setup grants monitor_principal monitor_job_level on this job too (no
+      # permissions block). CAN_VIEW lets it read setup output (kept / dropped grants,
+      # SETUP_SYNC_*); CAN_MANAGE_RUN lets a level 4 monitor run setup with the job defaults to
+      # apply its own grants (monitor skill, section 9).
       parameters:
         - name: run_smoke
           default: "false"
@@ -39,8 +39,14 @@ resources:
               integrator_skill_id: ${var.integrator_skill_id}
               monitor_skill_id: ${var.monitor_skill_id}
               monitor_principal: ${var.monitor_principal}
+              monitor_job_level: ${var.monitor_job_level}
               build_job_id: ${resources.jobs.build_waves.id}
               smoke_job_id: ${resources.jobs.build_waves_smoke.id}
+              # Session jobs (item 7 / P1): each session iteration runs in session_job_id; its
+              # status_check re-runs the session in session_only_job_id during a repair
+              session_job_id: ${resources.jobs.build_waves_session.id}
+              session_only_job_id: ${resources.jobs.build_waves_session_only.id}
+              session_check_notebook_path: ${workspace.file_path}/src/notebooks/session_status_check.ipynb
               gate_notebook_path: ${workspace.file_path}/src/notebooks/wave_gate_check.ipynb
               probe_notebook_path: ${workspace.file_path}/src/notebooks/app_probe_check.ipynb
               placeholder_path: ${workspace.file_path}/src/notebooks/genie_task_placeholder.ipynb
