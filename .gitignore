@@ -1,0 +1,5 @@
+# Scratch -mon-e2e build branch only (mg-genie-mon-e2e-scratch). Build session status files are
+# run-local state, never committed (setup's status_dir_ignored check).
+.build-status/
+# Session summaries written by earlier runs before sessions_dir moved into scratch-mon-e2e-app/.
+/docs/
