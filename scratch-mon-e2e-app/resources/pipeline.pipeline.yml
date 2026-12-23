@@ -1,0 +1,14 @@
+# Lakeflow Spark Declarative Pipeline for scratch-mon-e2e-app (session 03, wave 1). Never deployed or run.
+resources:
+  pipelines:
+    scratch_mon_e2e_pipeline:
+      name: scratch_mon_e2e_pipeline
+      serverless: true
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      configuration:
+        catalog: ${var.catalog}
+        schema: ${var.schema}
+      libraries:
+        - file:
+            path: ../src/pipelines/orders_daily.sql

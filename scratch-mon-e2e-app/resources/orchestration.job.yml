@@ -1,0 +1,10 @@
+# Orchestration job for scratch-mon-e2e-app (session 04, wave 1). Never deployed or run.
+# Refreshes the pipeline defined by session 03 (resources/pipeline.pipeline.yml). No schedule or trigger.
+resources:
+  jobs:
+    scratch_mon_e2e_job:
+      name: scratch-mon-e2e-orchestration
+      tasks:
+        - task_key: refresh_orders_daily
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.scratch_mon_e2e_pipeline.id}
