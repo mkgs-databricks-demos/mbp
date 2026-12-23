@@ -46,7 +46,7 @@ dimensions:
     comment: "Supplier id recorded on the franchise store (may have no supplier record)"
   - name: Supplier Name
     expr: supplier.name
-    comment: "Supplier serving the store; null when the store's supplier id has no supplier record. When listing the supplier of given stores, keep stores with a null supplier (no supplier on file): do not add an IS NOT NULL filter"
+    comment: "Supplier serving the store; null when the store's supplier id has no supplier record. When listing the supplier of given stores, keep stores with a null supplier (no supplier on file): do not add an IS NOT NULL filter. When counting stores per supplier or vendor with Supplied Franchise Count (how many franchises each vendor supplies), filter Supplier Name IS NOT NULL: the null group always has Supplied Franchise Count 0"
     synonyms:
       - supplier
       - vendor

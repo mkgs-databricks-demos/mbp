@@ -176,7 +176,7 @@ dimensions:
       - ingredient
   - name: Supplier Continent
     expr: franchise.supplier.continent
-    comment: "Continent of the franchise store's supplier; null when the supplier record is missing. When grouping by it, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores that have a supplier on file. Grouping by where the store's supplier is based is not such a limit: keep the null group there too"
+    comment: "Continent of the franchise store's supplier; null when the supplier record is missing. When grouping by it, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores that have a supplier on file. Grouping by where the store's supplier is based is not such a limit: keep the null group there too. Never add Supplier Continent IS NOT NULL (or any IS NOT NULL on the other grouped dimensions, such as Customer Country) when grouping by Supplier Continent"
   - name: Supplier Approved
     expr: franchise.supplier.approved
     comment: "Supplier approval flag ('Y' for every supplier in the data); null when the supplier record is missing"
@@ -200,7 +200,7 @@ dimensions:
 measures:
   - name: Revenue
     expr: SUM(source.totalPrice)
-    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD. When ranking stores, cities or products by it (top N), also return the Revenue value next to the listed fields, and return exactly N rows with ORDER BY Revenue DESC LIMIT N (not RANK, which adds tied rows). A count word such as 'ten', 'five' or 'top N' always means LIMIT N; never use RANK() or DENSE_RANK() for it. In a per-group question such as 'by store country, ... what did those stores sell' or 'what did they sell', 'what they sold' means Revenue per group: keep only the grouping the question names and never add Product to the grouping unless the question names a product or says 'by product'"
+    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD. When ranking stores, cities or products by it (top N), also return the Revenue value next to the listed fields, and return exactly N rows with ORDER BY Revenue DESC LIMIT N (not RANK, which adds tied rows). A count word such as 'ten', 'five' or 'top N' always means LIMIT N; never use RANK() or DENSE_RANK() for it. In a per-group question such as 'by store country, ... what did those stores sell' or 'what did they sell', 'what they sold' means Revenue per group: never add Product to the grouping unless the question names a product or says 'by product'"
     synonyms:
       - sales
       - gross sales
@@ -425,7 +425,7 @@ measures:
       currency_code: USD
   - name: Revenue Growth (Day over Day)
     expr: (MEASURE(`Daily Revenue`) - MEASURE(`Prior Day Revenue`)) / MEASURE(`Prior Day Revenue`)
-    comment: "Fraction of revenue change versus the previous calendar day (0.05 = 5 percent growth); return the fraction as is (do not multiply by 100), also for 'daily percentage change': the percentage format already displays 0.05 as 5%, so MEASURE(`Revenue Growth (Day over Day)`) * 100 double-scales it; query grouped by Transaction Date; the biggest jump versus the day before is the highest value of this measure; the only growth grain with a prior period in the observed 17 days"
+    comment: "Fraction of revenue change versus the previous calendar day (0.05 = 5 percent growth); output the raw decimal and never multiply by 100, also for 'daily percentage change': the percentage format already displays 0.05 as 5%, so MEASURE(`Revenue Growth (Day over Day)`) * 100 double-scales it; query grouped by Transaction Date; the biggest jump versus the day before is the highest value of this measure; the only growth grain with a prior period in the observed 17 days"
     synonyms:
       - DoD growth
       - daily growth

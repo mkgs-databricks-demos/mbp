@@ -324,5 +324,127 @@
       "correct": 121,
       "n": 131
     }
+  },
+  {
+    "benchmark_version": 8,
+    "changes": [
+      {
+        "action": "x-040",
+        "detail": "revert broad Revenue comment, strengthen Supplier Continent IS NOT NULL ban",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      },
+      {
+        "action": "b-044",
+        "detail": "add null-filter note for Supplier Name with Supplied Franchise Count",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_supplier_coverage"
+      },
+      {
+        "action": "b-060",
+        "detail": "add 'output the raw decimal; never multiply by 100' to DoD growth comment",
+        "step": 1,
+        "view": "mv_bakehouse_retail_sales_sales"
+      }
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.8867924528301887,
+        "correct": 47,
+        "n": 53
+      },
+      "holdout": {
+        "accuracy": 0.75,
+        "correct": 6,
+        "n": 8
+      },
+      "tuning": {
+        "accuracy": 0.9111111111111111,
+        "correct": 41,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fe714faf1fbc83c9f394cd3f28fa",
+    "execution_mode": "chat",
+    "followup": {
+      "chains": {
+        "accuracy": 0.125,
+        "correct": 1,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.4583333333333333,
+        "correct": 11,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.8536585365853658,
+      "correct": 35,
+      "n": 41
+    },
+    "iteration": 6,
+    "label": "tuning_plan_06",
+    "started_at": "2026-12-23T01:36:44+00:00",
+    "tuning": {
+      "accuracy": 0.9312977099236641,
+      "correct": 122,
+      "n": 131
+    }
+  },
+  {
+    "benchmark_version": 8,
+    "changes": [
+      {
+        "action": "Customer Gender dimension (owner change, already in YAML)",
+        "detail": "customer.gender dimension with comment and synonyms",
+        "step": 6,
+        "view": "mv_bakehouse_retail_sales_customer_activity"
+      }
+    ],
+    "cross_view": {
+      "all": {
+        "accuracy": 0.9433962264150944,
+        "correct": 50,
+        "n": 53
+      },
+      "holdout": {
+        "accuracy": 0.875,
+        "correct": 7,
+        "n": 8
+      },
+      "tuning": {
+        "accuracy": 0.9555555555555556,
+        "correct": 43,
+        "n": 45
+      }
+    },
+    "eval_run_id": "01f1fe9b685b120f8b22d9e9ca4f4726",
+    "execution_mode": "chat",
+    "followup": {
+      "chains": {
+        "accuracy": 0.125,
+        "correct": 1,
+        "n": 8
+      },
+      "turns": {
+        "accuracy": 0.5416666666666666,
+        "correct": 13,
+        "n": 24
+      }
+    },
+    "holdout": {
+      "accuracy": 0.9024390243902439,
+      "correct": 37,
+      "n": 41
+    },
+    "iteration": 7,
+    "label": "tuning_plan_07",
+    "started_at": "2026-12-23T06:38:04+00:00",
+    "tuning": {
+      "accuracy": 0.9694656488549618,
+      "correct": 127,
+      "n": 131
+    }
   }
 ]
