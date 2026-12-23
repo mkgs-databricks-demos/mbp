@@ -176,7 +176,7 @@ dimensions:
       - ingredient
   - name: Supplier Continent
     expr: franchise.supplier.continent
-    comment: "Continent of the franchise store's supplier; null when the supplier record is missing. When grouping by it, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores that have a supplier on file"
+    comment: "Continent of the franchise store's supplier; null when the supplier record is missing. When grouping by it, keep the null group (stores without a supplier record): do not add an IS NOT NULL filter unless the question limits to stores that have a supplier on file. Grouping by where the store's supplier is based is not such a limit: keep the null group there too"
   - name: Supplier Approved
     expr: franchise.supplier.approved
     comment: "Supplier approval flag ('Y' for every supplier in the data); null when the supplier record is missing"
@@ -191,7 +191,7 @@ dimensions:
       - supplier size band
   - name: Has Supplier Record
     expr: CASE WHEN franchise.supplier.supplierID IS NULL THEN 'No' ELSE 'Yes' END
-    comment: "'Yes' when the franchise store's supplier id matches a supplier record (store has a supplier on file), else 'No' (no supplier on file); 21 of 48 stores are 'No'"
+    comment: "'Yes' when the franchise store's supplier id matches a supplier record (store has a supplier on file), else 'No' (no supplier on file); 21 of 48 stores are 'No'. For 'stores that have a supplier record', filter Has Supplier Record = 'Yes' and group only by the dimensions the question asks for (for weekly revenue, Transaction Week only): do not add Franchise ID or Franchise Name"
     synonyms:
       - supplier on file
       - has supplier
@@ -200,7 +200,7 @@ dimensions:
 measures:
   - name: Revenue
     expr: SUM(source.totalPrice)
-    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD. When ranking stores, cities or products by it (top N), also return the Revenue value next to the listed fields, and return exactly N rows with ORDER BY Revenue DESC LIMIT N (not RANK, which adds tied rows)"
+    comment: "Gross sales value of the transactions (sum of totalPrice, which equals quantity x unit price on every row), in USD. When ranking stores, cities or products by it (top N), also return the Revenue value next to the listed fields, and return exactly N rows with ORDER BY Revenue DESC LIMIT N (not RANK, which adds tied rows). In a per-group question such as 'by store country, ... what did those stores sell' or 'what did they sell', 'what they sold' means Revenue per group: do not break it down by Product unless the question names products"
     synonyms:
       - sales
       - gross sales
@@ -269,7 +269,7 @@ measures:
       currency_code: USD
   - name: Product Mix Share (Revenue)
     expr: MEASURE(`Revenue`) / MEASURE(`Revenue All Products`)
-    comment: "Fraction 0-1 of revenue from the product, within the other grouped dimensions (revenue basis, the research default; 'percentage of revenue' asks for this). Return the fraction as is (do not multiply by 100), together with Revenue and Revenue All Products"
+    comment: "Fraction 0-1 of revenue from the product, within the other grouped dimensions (revenue basis, the research default; 'percentage of revenue' asks for this). Return the fraction as is (do not multiply by 100), also for 'what percentage of revenue comes from each product': the percentage format already displays 0.25 as 25%, so 100 * MEASURE(`Product Mix Share (Revenue)`) double-scales it. Return it together with Revenue and Revenue All Products"
     synonyms:
       - product mix
       - product share
