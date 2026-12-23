@@ -10,6 +10,8 @@ such a read would drop them from the job. Every read here follows the token.
 `WorkspaceClient().api_client`. No other dependencies, so tests can pass a fake.
 """
 
+import json
+
 JOBS_API = "/api/2.2/jobs"
 
 # Array fields that 2.2 paginates (docs: "Updating from Jobs API 2.1 to 2.2").
@@ -147,6 +149,41 @@ def iter_genie_configuration_ids(tasks: list[dict]):
         cid = (inner.get("genie_task") or {}).get("configuration_id")
         if cid:
             yield cid
+
+
+def prior_setup_configuration_ids(api, setup_job_id, *, max_runs: int = 10) -> dict:
+    """`configuration_ids` (role -> automation full name) of the newest successful setup run.
+
+    `bundle deploy` resets every job to its placeholder task, so after a redeploy no job references
+    the automations the previous setup created, and the list endpoint hides automations created
+    through the API. Without this, the first setup after every deploy created four new automations
+    and leaked the old ones until the workspace hit its Genie automation limit (200). Setup reads its
+    own last successful run's exit value instead (found on the -mon-e2e scratch instance,
+    2026-12-23). Returns {} when there is no such run or it cannot be read; the caller still GETs
+    each name, so an automation deleted since then is skipped, not reused."""
+    if not setup_job_id:
+        return {}
+    try:
+        runs = list_runs(api, setup_job_id, max_runs=max_runs, completed_only=True)
+    except Exception:
+        return {}
+    for r in runs:
+        if (r.get("state") or {}).get("result_state") != "SUCCESS":
+            continue
+        try:
+            tasks = get_run(api, r["run_id"]).get("tasks") or []
+        except Exception:
+            continue
+        for t in reversed(tasks):
+            try:
+                result = ((get_run_output(api, t["run_id"]).get("notebook_output") or {}).get("result"))
+                ids = (json.loads(result) if result else {}).get("configuration_ids") or {}
+            except Exception:
+                continue
+            ids = {k: v for k, v in ids.items() if isinstance(v, str) and v}
+            if ids:
+                return ids
+    return {}
 
 
 def for_each_iteration_stats(run: dict) -> dict:

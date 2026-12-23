@@ -5,6 +5,7 @@ and (like the real service) rejects 2.1 calls for jobs with more than 100 tasks.
 """
 
 import copy
+import json
 
 import pytest
 
@@ -214,3 +215,74 @@ def test_list_runs_max_runs_stops_early_and_passes_query():
 def test_list_runs_repeated_token_raises():
     with pytest.raises(RuntimeError, match="repeated"):
         jobs_api.list_runs(FakeRunsList(10, token_loop=True), 42)
+
+
+# --- prior_setup_configuration_ids: reuse automations after bundle deploy reset the jobs ---
+
+IDS_NEW = {"runner": "genie_code/tree/2/scheduled_insights/bbb", "integrator": "genie_code/tree/3/scheduled_insights/ccc"}
+IDS_OLD = {"runner": "genie_code/tree/1/scheduled_insights/aaa"}
+
+
+class FakeSetupRuns:
+    """runs/list (completed setup runs, newest first), runs/get (one setup task per run) and
+    runs/get-output (the setup notebook's exit JSON)."""
+
+    def __init__(self, runs, fail_output=()):
+        self.runs = runs  # [(run_id, result_state, configuration_ids or None)]
+        self.fail_output = set(fail_output)
+        self.calls = []
+
+    def do(self, method, path, query=None, body=None):
+        self.calls.append((method, path, dict(query or {})))
+        if path.endswith("/runs/list"):
+            assert query["completed_only"] == "true"
+            return {"runs": [{"run_id": r, "state": {"result_state": s}} for r, s, _ in self.runs]}
+        if path.endswith("/runs/get"):
+            return {"tasks": [{"task_key": "setup", "run_id": int(query["run_id"]) * 10}]}
+        if path.endswith("/runs/get-output"):
+            rid = int(query["run_id"]) // 10
+            if rid in self.fail_output:
+                raise RuntimeError("output expired")
+            ids = next(i for r, _, i in self.runs if r == rid)
+            return {"notebook_output": {"result": json.dumps({"configuration_ids": ids} if ids is not None else {})}}
+        raise AssertionError(path)
+
+
+def test_prior_setup_ids_newest_successful_run():
+    fake = FakeSetupRuns([(3, "FAILED", None), (2, "SUCCESS", IDS_NEW), (1, "SUCCESS", IDS_OLD)])
+    assert jobs_api.prior_setup_configuration_ids(fake, 99) == IDS_NEW
+    assert fake.calls[0][2]["job_id"] == "99"
+
+
+def test_prior_setup_ids_skips_unreadable_or_empty_runs():
+    fake = FakeSetupRuns([(3, "SUCCESS", None), (2, "SUCCESS", IDS_NEW), (1, "SUCCESS", IDS_OLD)], fail_output={2})
+    assert jobs_api.prior_setup_configuration_ids(fake, 99) == IDS_OLD
+
+
+def test_prior_setup_ids_drops_empty_names():
+    fake = FakeSetupRuns([(1, "SUCCESS", {"runner": "", "smoke": None, "integrator": "genie_code/tree/3/scheduled_insights/ccc"})])
+    assert jobs_api.prior_setup_configuration_ids(fake, 99) == {"integrator": "genie_code/tree/3/scheduled_insights/ccc"}
+
+
+def test_prior_setup_ids_none_found():
+    assert jobs_api.prior_setup_configuration_ids(FakeSetupRuns([]), 99) == {}
+    assert jobs_api.prior_setup_configuration_ids(FakeSetupRuns([(1, "FAILED", IDS_NEW)]), 99) == {}
+    assert jobs_api.prior_setup_configuration_ids(FakeSetupRuns([(1, "SUCCESS", IDS_NEW)]), "") == {}
+
+
+def test_prior_setup_ids_list_error_is_empty():
+    class Broken:
+        def do(self, *a, **k):
+            raise RuntimeError("403")
+    assert jobs_api.prior_setup_configuration_ids(Broken(), 99) == {}
+
+
+def test_setup_notebook_reuses_prior_setup_automations():
+    """The setup notebook adds the previous run's automations to the reuse candidates before it
+    GETs them, so a redeploy (jobs reset to placeholders) does not create new automations."""
+    import pathlib
+    nb = json.loads((pathlib.Path(__file__).parents[1] / "src/notebooks/setup_build_waves_job.ipynb").read_text())
+    src = next("".join(c["source"]) for c in nb["cells"] if "_job_automation_names = set()" in "".join(c["source"]))
+    prior = src.index("jobs_api.prior_setup_configuration_ids(w.api_client, setup_job_id)")
+    assert src.index("_job_automation_names = set()") < prior < src.index("_job_automation_names.update(_prior_ids.values())")
+    assert prior < src.index("for _name in _job_automation_names - set(_job_automations_by_name):")
