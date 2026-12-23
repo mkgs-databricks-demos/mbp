@@ -1,5 +1,40 @@
 # Session Summaries — genie-build-waves
 
+## 2026-12-23
+
+| Session | Summary |
+|---|---|
+| [merge-genie-one-into-level5](2026-12-23_merge-genie-one-into-level5.md) | Merged `mg-genie-build-waves-genie-one` (with `setup-checks`) into `mg-genie-build-waves-level5-prereqs` for one PR: item 33 keeps level 5's code, observation 16 check and MCP skill loading carried into setup, monitor step 8 duplicate removed, integrator push backlog item renumbered 34 to 38; 493 tests pass |
+| [prior-status-seed](2026-12-23_prior-status-seed.md) | Backlog item 21 `prior_status` input on `mg-genie-build-waves-level5-prereqs`: in a skip-passed fresh run, `reuse_check` seeds an earlier `blocked` / `fail` / `error` / `in_progress` status as `<session_id>.prior.json`; the runner re-checks each `progress.done` step before skipping it. Owner chose the seed file over a runner parameter. Last item in the level 5 prerequisite list. 406 pass. |
+
+## 2026-12-22
+
+| Session | Summary |
+|---|---|
+| [protected-resources-monitor-read](2026-12-22_protected-resources-monitor-read.md) | Backlog P6 and item 33 on `mg-genie-build-waves-level5-prereqs`: setup grants the monitor `CAN_READ` on the build Git folder (monitor skill section 0 step 10 checks it); `protected_resources` (setup checks, session prompt, gate `protected_hits`) and `blackout_windows` (`BLACKOUT` at `w<w>_sync`, repair after, `budget.blackout_repairs`). Scratch end-to-end passed with a non-admin SPN. Setup now fails fast with `AUTOMATION_QUOTA` at the Genie automation limit. Findings: window edits must be pushed from the build Git folder; CLI v1.33.0 made `bundle validate --strict` fail when `monitor_principal` is empty; fixed by moving the monitor job grants from the job YAML to setup (additive, `monitor_grants.jobs`). 387 pass. |
+
+## 2026-12-21
+
+| Session | Summary |
+|---|---|
+| [build-ledger](2026-12-21_build-ledger.md) | Build ledger plan done (items 12, 26, 31, P5): `build_ledger.json` written by every gate and `build_verdict`, budget of fresh runs + repairs, framework requests, monitor reads it (section 0 step 9) and keeps a journal. Validated on scratch instance `-ledger-test`. 296 pass. |
+
+## 2026-12-20
+
+| Session | Summary |
+|---|---|
+| [spike-genie-one-coworker](2026-12-20_spike-genie-one-coworker.md) | Backlog item 35 spike on `mg-genie-build-waves-genie-one` (docs only): can a build run from Genie One with `system.ai.sandbox`? MCP-created sandboxes have no credential; a REST-created sandbox with a token, driven by MCP `run_code`, validates the bundle, reads jobs and passes 334 tests as the owner. In Genie One the planner skill is not installed and code execution has no CLI and no `jobs` scope. Retest after `system.ai.sandbox` was enabled for Genie One: Genie One ran the CLI as the owner in a REST-created sandbox; its own `create_sandbox` sandbox has no credential. End-to-end test on a scratch instance (`-g1-e2e`): with a REST sandbox bootstrapped outside Genie One, Genie One deployed, ran setup with smoke and a build to `BUILD_PASSED`, and pushed a branch with the owner's Git credential. Follow-ups 35a-35c proposed; candidate item 36 (Genie One front-door skill + sandbox bootstrap). |
+| [item-34-spn-run-as-setup-fixes](2026-12-20_item-34-spn-run-as-setup-fixes.md) | Item 34 fix: setup's prompt loads published skills through the Skills MCP server, then the Files API (API-published skills start Disabled and Genie Code skips them). Setup, smoke and build passed as a service principal that owns its automations. New complex bundle variable `run_as` for setup, build and smoke (`deploy_instance.py` writes it to `variable-overrides.json`). Fixed smoke `iteration_count` (always 0) and setup summary `monitor_grants` (overwritten by the grants file). Scratch schema and two automations removed; scratch jobs left for the owner (guardrails). 334 pass. |
+| [setup-checks-items-33-34](2026-12-20_setup-checks-items-33-34.md) | Backlog item 33 confirmed and built on `mg-genie-build-waves-setup-checks`: setup grants the monitor `CAN_READ` on the Git folder (or prints the command), monitor start check exports the manifest; with build-2 observation 16's setup check that the status folder is git-ignored (`gitignore_check.py`). Item 34 filed: published UC skills in the child's schema are not loadable by Genie Code (likely not installed). 36 tests, 317 pass. |
+| [failing-iterations-phase-1](2026-12-20_failing-iterations-phase-1.md) | Backlog item 7 / P1 on `mg-genie-build-waves-failing-iterations`: spikes showed a repair repairs a child run in place (Option A as written fails) and a `for_each` repair cannot change its iteration count (B2 out); design A2 chosen (the child's check re-runs the session through a session-only job when its run's `repair_history` shows a repair), proven with real Genie Code tasks. Phase 1: `iteration_verdict` / `driver_action` in `session_status.py`, new `session_status_check` driver notebook, 22 tests; driver verified in scratch jobs. Not wired into the build job yet. 281 pass. |
+| [build-ledger-phases-1-4](2026-12-20_build-ledger-phases-1-4.md) | Build ledger plan phases 1 and 4 on `mg-genie-build-waves-build-ledger` (separate Git folder): new pure `build_ledger.py` (latest gate result per wave, stale waves, build verdict, budget of fresh runs + repairs, open sessions, uncommitted files, open and framework requests) with 21 tests; `to: "framework"` request schema with `component` in the runner and integrator skills, planner "Route framework lessons" rule. Read-only replay on a real build matches the scratch replay (budget 9). Not wired into the job yet (phase 3). 259 pass. |
+
+## 2026-12-19
+
+| Session | Summary |
+|---|---|
+| [backlog-batch-a](2026-12-19_backlog-batch-a.md) | Backlog batch A (doc and skill rules only, made on a consumer build branch while its build was paused): repair guide rows split (13) plus a converge-repair correction, keep-the-run path for fresh evidence (14, untested), runner status values (6), `in_progress` while waiting with `progress.wait_id` (15), one-time side-effect guards (21), named authorizations vs guardrails (23), planner gate and scope rules (19, 24, 27), monitor start checks for skill copy, commit identity and escalation route (20, 29, 30) and test-edit classes (28). Backlog file: state column, decisions, build-together list. 238 pass. |
+
 ## 2026-12-15
 
 | Session | Summary |

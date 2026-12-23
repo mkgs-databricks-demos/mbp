@@ -29,6 +29,7 @@ You run once per wave, after every session of the wave has finished (successfull
 ### Git guardrails (workflow `git` or `hybrid`)
 
 4. Commit and push **only** to the `branch` parameter. If `branch` is `main` or `master`, write a `fail` gate (step 7) and stop without committing. Never force-push, merge, rebase, reset, checkout or switch branches. If the Git folder is not on `branch`, write a `fail` gate and stop. Never pull either: the job's `w<wave>_sync` task pulls the branch before the wave's sessions. If the push is rejected as non-fast-forward (someone pushed to `branch` during the run), write a `fail` gate that says so and names the commit SHA you made (the local branch has now diverged; a person reconciles it before the run is repaired).
+   **How to push:** use the Git folder push-only tool first (the `runGit` tool's `commit_and_push` operation with `pushOnly: true` on the Git folder that holds `build_root`; it pushes the folder's current branch, which you have checked is `branch`). Fall back to `git push origin <branch>` only when that tool is not available. If one route is refused, try the other once; a refusal is not a reason to stop. Then check that `git ls-remote origin refs/heads/<branch>` returns your commit SHA. If neither route works, or the remote does not match, record `push: blocked` with the SHA in the gate file and a high-priority owner request; do not retry further.
 5. Stage files by explicit path. Never stage everything. Never stage anything under `status_dir`.
 
 ## Steps
@@ -116,7 +117,7 @@ Otherwise:
    Carryover: <k> summaries staged, <j> code files left for their owners
    Inherited: <session_id> <n> files from run <earlier_run_id>, ...   (omit when none)
    ```
-   then push the `branch` parameter. Record the commit SHA.
+   then push the `branch` parameter as in guardrail 4 (push-only tool first) and confirm the remote matches. Record the commit SHA.
 3. If nothing is staged, skip the commit and note it.
 
 ### 7. Write the gate file
@@ -135,15 +136,15 @@ Path: `build_root/<status_dir>/<run_id>/wave_<wave>_gate.json`:
   "bundle_validations": [{"root": "my-app", "target": "dev", "result": "pass | fail", "detail": "first error line when fail"}],
   "stray_files": [],
   "carryover_files": [{"path": "docs/sessions/2026-10-20_w3-09-routes.md", "kind": "summary | prior_run_code | owned_by_later_wave | inherited", "source": "run <run_id> / session 09", "claimed_by": "09 (inherited only)", "staged": true}],
-  "requests": [{"from": "07", "to": "09 | owner", "path": "package.json", "change": "...", "why": "...", "priority": "high | normal"}],
+  "requests": [{"from": "07", "to": "09 | owner | framework", "component": "framework requests only", "path": "package.json", "change": "...", "why": "...", "priority": "high | normal"}],
   "suppressions": [{"from": "14", "path": "tsconfig.server.json", "kind": "compile-exclude", "why": "..."}],
   "commit_sha": "abc1234 or empty",
   "reason": "one line when status is fail"
 }
 ```
 
-`status` is `pass` only if every session is `pass`, every manual prereq is `done`, no check `fail`ed, every `bundle_validations` entry is `pass`, and there are no strays and, in the last runnable wave, no unclaimed carryover (in `git`/`hybrid` mode). Copy every session's `suppressions` into the gate file so a human can review them. Copy every session's `requests` too, in the schema above: set `from` to the session id if it is missing, put any other free-text key (`ask`, `what`, `text`) into `change`, and set a missing `to` from the manifest (the session whose `owned_paths` cover `path`, else `owner`) and a missing `priority` to `normal`. Your `pass` is necessary but not sufficient when the wave has a `runtime_gate`: the gate notebook adds its own runtime verdict. The next job task reads this file and stops the run on `fail`, so write it even when you hit an error (use `status: "fail"` and put the error in `reason`).
+`status` is `pass` only if every session is `pass`, every manual prereq is `done`, no check `fail`ed, every `bundle_validations` entry is `pass`, and there are no strays and, in the last runnable wave, no unclaimed carryover (in `git`/`hybrid` mode). Copy every session's `suppressions` into the gate file so a human can review them. Copy every session's `requests` too, in the schema above: set `from` to the session id if it is missing, put any other free-text key (`ask`, `what`, `text`) into `change`, turn a plain-string request into `{"to": "owner", "change": "<the string>"}`, and set a missing `to` from the manifest (the session whose `owned_paths` cover `path`, else `owner`) and a missing `priority` to `normal`. Keep `to: "framework"` requests with their `component` (`planner`, `runner`, `integrator`, `monitor`, `gate`, `setup` or `docs`; leave it out when the session gave none) and `priority: "normal"`. A framework request never makes the gate fail and is never applied during the build. Your `pass` is necessary but not sufficient when the wave has a `runtime_gate`: the gate notebook adds its own runtime verdict. The next job task reads this file and stops the run on `fail`, so write it even when you hit an error (use `status: "fail"` and put the error in `reason`).
 
 ### 8. Final response
 
-At most 6 lines: wave, workflow mode, gate status, per-session status, commit SHA (or "n/a" for workspace), skipped checks, suppressions count, carryover count, and any `requests` the next wave or the user must act on, grouped by `to`. For a `to` session in a later wave, add that the request reaches it only if its plan or `context_notes` is updated (an owner step); list `to: owner` requests separately.
+At most 6 lines (7 with the Protected line below): wave, workflow mode, gate status, per-session status, commit SHA (or "n/a" for workspace), skipped checks, suppressions count, carryover count, and any `requests` the next wave or the user must act on, grouped by `to`. For a `to` session in a later wave, add that the request reaches it only if its plan or `context_notes` is updated (an owner step); list `to: owner` requests separately, and `to: framework` requests on their own line (`Framework requests: <n> (<component>: <change>; ...)`), since they are for the framework's owner, not this build. When the manifest has `protected_resources`, add one line `Protected: <type> <name_pattern>; ...` and list `requests` whose `why` starts with `protected:` first among the `to: owner` requests, since only the owner can lift a protection.

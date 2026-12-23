@@ -318,3 +318,308 @@ def map_iterations(inputs, entries, not_before=None):
         else:
             warnings.append(f"iteration #{i} has no matching input; not matched to a session")
     return out, warnings
+
+
+# --------------------------------------------------------------------------- session job driver
+# Backlog item 7 / P1, plan docs/plans/2026-12-20_failing-iterations-plan.md (A2). Each for_each
+# iteration runs a small session job: the Genie Code session, then session_status_check (the
+# driver). The driver fails the child run, and so the iteration, when the session did not pass,
+# so a repair of the build run re-runs that iteration. Jobs repairs the child run in place and
+# re-runs only the driver, so in a repair the driver re-runs the session itself (session-only
+# job) before checking.
+
+# D2 (owner decision Q1, 2026-12-20): every final status but pass fails the iteration, blocked
+# included. Missing, unreadable and non-final statuses do not: the continuation pass handles them.
+ITERATION_FAIL_STATUSES = frozenset({"fail", "error", "blocked"})
+
+
+def iteration_verdict(status, problem=None) -> dict:
+    """{"fail": bool, "status": str | None, "reason": str} for one session's iteration.
+
+    status: the parsed status file (read_status_file), or None. problem: read_status_file's
+    'missing' / 'unreadable', if any.
+    """
+    if problem or not isinstance(status, dict):
+        what = problem or "unreadable"
+        return {"fail": False, "status": None,
+                "reason": f"status file {what}: left to the continuation pass"}
+    value = status.get("status")
+    if value == "pass":
+        return {"fail": False, "status": value, "reason": "pass"}
+    if value in ITERATION_FAIL_STATUSES:
+        extra = ""
+        if value == "blocked":
+            on = status.get("blocked_on")
+            blocking = str(status.get("blocking") or "").strip()
+            extra = "".join([f" on {on}" if on else "", f": {blocking[:200]}" if blocking else ""])
+        return {"fail": True, "status": value,
+                "reason": f"session ended {value}{extra}; a repair re-runs it after the fix"}
+    return {"fail": False, "status": value,
+            "reason": f"status {value!r} is not final: left to the continuation pass"}
+
+
+def in_repair_attempt(repair_history, task_run_id) -> bool:
+    """True when task_run_id belongs to a REPAIR of the run (runs/get include_history=true).
+
+    repair_history: list of dicts (API JSON: type, task_run_ids) or SDK objects with the same
+    attributes. The original attempt and the serverless automatic retry of a failed task are not
+    listed in any REPAIR entry, so they return False (spikes A2 and S2, 2026-12-20).
+    """
+    try:
+        tid = int(task_run_id)
+    except (TypeError, ValueError):
+        return False
+    for h in repair_history or []:
+        get = h.get if isinstance(h, dict) else (lambda k, _h=h: getattr(_h, k, None))
+        kind = get("type")
+        kind = getattr(kind, "value", kind)
+        if kind != "REPAIR":
+            continue
+        if tid in {int(x) for x in (get("task_run_ids") or [])}:
+            return True
+    return False
+
+
+def driver_action(repair_history, task_run_id) -> str:
+    """'rerun_session' in a repair attempt, else 'check_only'."""
+    return "rerun_session" if in_repair_attempt(repair_history, task_run_id) else "check_only"
+
+
+# --- Reading a session through its child run (item 7 / P1, plan phase 4, D4) ---------------------
+# With session jobs, a for_each iteration is a Run Job task: its runs/get-output has no
+# genie_task_output, only run_job_output.run_id (the session job run). The Genie Code task is that
+# run's `session` task. In a repair, status_check re-ran the session through the session-only job
+# and recorded it in its exit value (session_rerun.run_id); that re-run is the latest conversation.
+
+_DRIVER_LOG_MARK = ' | {"session_id"'
+
+
+def driver_log(output: dict):
+    """status_check's log from its runs/get-output: the exit value, or (failed check) the JSON
+    after ' | ' in the error. None when neither parses."""
+    raw = ((output or {}).get("notebook_output") or {}).get("result")
+    if not raw:
+        text = str((output or {}).get("error") or "") + "\n" + str((output or {}).get("error_trace") or "")
+        i = text.find(_DRIVER_LOG_MARK)
+        if i < 0:
+            return None
+        raw = text[i + 3:]
+        try:
+            return json.JSONDecoder().raw_decode(raw)[0]
+        except ValueError:
+            return None
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def _genie(output: dict):
+    g = (output or {}).get("genie_task_output") or {}
+    return g.get("conversation_id"), (g.get("agent_output") or {}).get("response")
+
+
+def iteration_session(iteration_output: dict, get_run, get_run_output,
+                      session_key: str = "session", check_key: str = "status_check",
+                      reuse_key: str = "reuse_check"):
+    """(info, warnings) for one for_each iteration, inline runner or session job run.
+
+    iteration_output: runs/get-output of the iteration. get_run / get_run_output: callables taking
+    a run id (the Jobs API reads, paged). info has conversation_id, response (the agent reply, for
+    the step-limit check), child_run_id (session job run, None inline) and session_run_id (the run
+    of the Genie Code task the conversation belongs to: the iteration, the child's session task,
+    or the session-only re-run). API errors become warnings; the status file still decides.
+    """
+    conv, resp = _genie(iteration_output)
+    run_id = ((iteration_output or {}).get("metadata") or {}).get("run_id")
+    info = {"conversation_id": conv, "response": resp, "child_run_id": None, "session_run_id": run_id}
+    warnings = []
+    child_id = ((iteration_output or {}).get("run_job_output") or {}).get("run_id")
+    if not child_id:  # inline runner (or an iteration with no session job run)
+        return info, warnings
+    info["child_run_id"] = child_id
+    info["session_run_id"] = None
+    try:
+        tasks = get_run(child_id).get("tasks") or []
+    except Exception as e:
+        warnings.append(f"session job run {child_id} unreadable ({type(e).__name__})")
+        return info, warnings
+    session = latest_task_attempt(tasks, session_key)
+    if session is None and latest_task_attempt(tasks, reuse_key) is not None:
+        # Skip-passed fresh run (D5): reuse_check copied a pass status, the session was Excluded.
+        info["reused"] = True
+    elif session is None:
+        warnings.append(f"session job run {child_id} has no {session_key} task run")
+    else:
+        info["session_run_id"] = session.get("run_id")
+        try:
+            info["conversation_id"], info["response"] = _genie(get_run_output(session["run_id"]))
+        except Exception as e:
+            warnings.append(f"{session_key} task run {session['run_id']} output unreadable ({type(e).__name__})")
+    # The latest status_check attempt that re-ran the session (repair) wins over the original.
+    checks = sorted((t for t in tasks if t.get("task_key") == check_key),
+                    key=lambda t: (int(t.get("attempt_number") or 0), int(t.get("start_time") or 0)),
+                    reverse=True)
+    for t in checks:
+        try:
+            log = driver_log(get_run_output(t["run_id"]))
+        except Exception as e:
+            warnings.append(f"{check_key} run {t['run_id']} output unreadable ({type(e).__name__})")
+            continue
+        rerun = (log or {}).get("session_rerun") or {}
+        if not rerun.get("run_id"):
+            continue
+        info["session_run_id"], info["conversation_id"] = rerun["run_id"], rerun.get("conversation_id")
+        info["response"] = None
+        try:
+            rr = next(iter(get_run(rerun["run_id"]).get("tasks") or []), None)
+            if rr:
+                c, info["response"] = _genie(get_run_output(rr["run_id"]))
+                info["conversation_id"] = info["conversation_id"] or c
+        except Exception as e:
+            warnings.append(f"session re-run {rerun['run_id']} unreadable ({type(e).__name__})")
+        break
+    return info, warnings
+
+
+# --- Skip passed sessions in a fresh run (item 7 / P1, plan phase 6, D5) --------------------------
+# When Jobs refuses a repair (setup re-patched the job), a fresh run is needed. With the build job
+# parameter skip_passed_from_run=<earlier build run id>, the session job's reuse_check task copies
+# that run's `pass` status file into this run (with reused_from) and the Genie Code session is
+# Excluded, provided the session's work is committed on the branch head and its plan has not
+# changed since. Anything else runs the session as usual: reuse is only ever an optimisation.
+
+
+def status_files(status: dict) -> list[str]:
+    """Top-level files_changed plus every attempt's files_changed, normalised and sorted."""
+    top = {norm_path(f) for f in (status.get("files_changed") or [])}
+    return sorted(top | attempt_files(status))
+
+
+def reuse_git_facts(git, files, plan_path=None, since_epoch=None) -> dict | None:
+    """What reuse_decision needs from Git, or None when Git cannot be read.
+
+    git: callable(*args) -> (returncode, stdout) running `git -C <build_root> <args>`; paths are
+    build_root-relative. A file counts as committed when HEAD has it (`cat-file -e HEAD:./<f>`)
+    and it has no uncommitted change (`status --porcelain -- <f>` empty). plan_changed: the plan
+    file's last commit (`log -1 --format=%ct`) is newer than since_epoch (the source status file's
+    mtime); None when either is unknown.
+    """
+    rc, head = git("rev-parse", "HEAD")
+    if rc != 0 or not str(head).strip():
+        return None
+    not_committed = []
+    for f in files or []:
+        rc_c, _ = git("cat-file", "-e", f"HEAD:./{f}")
+        rc_s, out = git("status", "--porcelain", "--", f)
+        if rc_c != 0 or rc_s != 0 or str(out).strip():
+            not_committed.append(f)
+    plan_changed = None
+    if plan_path and since_epoch is not None:
+        rc_l, ct = git("log", "-1", "--format=%ct", "--", plan_path)
+        try:
+            plan_changed = int(str(ct).strip()) > int(float(since_epoch)) if rc_l == 0 else None
+        except ValueError:
+            plan_changed = None
+    return {"head": str(head).strip(), "not_committed": not_committed, "plan_changed": plan_changed}
+
+
+def reuse_decision(source_run_id, run_id, continuation, source_status, source_problem=None,
+                   current_exists: bool = False, facts: dict | None = None) -> dict:
+    """{"reuse": bool, "reason": str} for one session of a skip-passed fresh run.
+
+    source_status / source_problem: read_status_file of status_dir/<source_run_id>/<sid>.json.
+    current_exists: this run already has a status file for the session (never overwritten).
+    facts: reuse_git_facts, or None when Git could not be read.
+    """
+    src = str(source_run_id or "").strip()
+    if not src:
+        return {"reuse": False, "reason": "skip_passed_from_run not set"}
+    if src == str(run_id or "").strip():
+        return {"reuse": False, "reason": "skip_passed_from_run is this run"}
+    if str(continuation or "0").strip() != "0":
+        return {"reuse": False, "reason": "continuation pass: never reused"}
+    if current_exists:
+        return {"reuse": False, "reason": "this run already has a status file for the session"}
+    if source_problem or not isinstance(source_status, dict):
+        return {"reuse": False, "reason": f"run {src}: status file {source_problem or 'unreadable'}"}
+    if source_status.get("status") != "pass":
+        return {"reuse": False, "reason": f"run {src}: status {source_status.get('status')!r}, not pass"}
+    if facts is None:
+        return {"reuse": False, "reason": "Git folder unreadable: cannot check the commit on the branch head"}
+    if facts.get("not_committed"):
+        return {"reuse": False, "reason": f"not committed on the branch head: {facts['not_committed'][:10]}"}
+    if facts.get("plan_changed"):
+        return {"reuse": False, "reason": f"plan file changed since run {src}"}
+    note = "" if facts.get("plan_changed") is False else " (plan change not checked)"
+    return {"reuse": True, "reason": f"run {src} passed and its work is on {str(facts.get('head'))[:12]}{note}"}
+
+
+def reused_status(source_status: dict, source_run_id, run_id, head, copied_at) -> dict:
+    """The status file written into this run for a reused session: the source's, with this run's
+    run_id and reused_from (run_id, original_run_id across chained reuses, head, copied_at)."""
+    prior = source_status.get("reused_from") if isinstance(source_status.get("reused_from"), dict) else {}
+    out = {**source_status, "run_id": str(run_id)}
+    out["reused_from"] = {"run_id": str(source_run_id),
+                          "original_run_id": str(prior.get("original_run_id") or prior.get("run_id") or source_run_id),
+                          "head": head, "copied_at": copied_at}
+    return out
+
+
+# --- Prior status seed (backlog item 21) ---------------------------------------------------------
+# A skip-passed fresh run reuses only `pass` status files. A session that ended blocked / fail /
+# error / in_progress in the earlier run runs again, and its progress.done would be lost, so a
+# one-time side effect (publish, deploy, register) could be repeated. reuse_check therefore copies
+# that earlier status file to status_dir/<run_id>/<session_id>.prior.json (with prior_from); the
+# runner reads it before its provisional status file and checks each done step against its
+# target before skipping it (runner skill, "Prior status seed"). The seed is a hint, never a
+# status: readers of status files only match <session_id>.json, so the gate, ledger and
+# find_incomplete_sessions never see it.
+
+PRIOR_SEED_STATUSES = ("blocked", "fail", "error", "in_progress")
+PRIOR_SEED_SUFFIX = ".prior.json"
+
+
+def prior_seed_path(status_root: str, run_id, session_id) -> str:
+    """status_root/<run_id>/<session_id>.prior.json"""
+    return os.path.join(status_root, str(run_id), f"{session_id}{PRIOR_SEED_SUFFIX}")
+
+
+def prior_seed_decision(source_run_id, run_id, continuation, source_status, source_problem=None,
+                        current_exists: bool = False, seed_exists: bool = False) -> dict:
+    """{"seed": bool, "reason": str}: copy the earlier non-pass status as a seed for this run?
+
+    Called only when reuse_decision said no. Same inputs as reuse_decision, plus seed_exists
+    (this run already has a seed: never overwritten, so a status_check re-run sees the same one).
+    No Git facts: the runner re-checks every step itself.
+    """
+    src = str(source_run_id or "").strip()
+    if not src:
+        return {"seed": False, "reason": "skip_passed_from_run not set"}
+    if src == str(run_id or "").strip():
+        return {"seed": False, "reason": "skip_passed_from_run is this run"}
+    if str(continuation or "0").strip() != "0":
+        return {"seed": False, "reason": "continuation pass: the run's own status file is the record"}
+    if current_exists:
+        return {"seed": False, "reason": "this run already has a status file for the session"}
+    if seed_exists:
+        return {"seed": False, "reason": "this run already has a prior status seed"}
+    if source_problem or not isinstance(source_status, dict):
+        return {"seed": False, "reason": f"run {src}: status file {source_problem or 'unreadable'}"}
+    st = source_status.get("status")
+    if st not in PRIOR_SEED_STATUSES:
+        return {"seed": False, "reason": f"run {src}: status {st!r} is not one of {list(PRIOR_SEED_STATUSES)}"}
+    return {"seed": True, "reason": f"run {src} ended {st!r}: seeding its progress for the re-run"}
+
+
+def prior_seed(source_status: dict, source_run_id, run_id, copied_at) -> dict:
+    """The seed written for this run: the earlier status file plus prior_from (run_id, status,
+    original_run_id across chained seeds, copied_at). run_id stays the earlier run's, so the seed
+    can never pass for this run's status file."""
+    prior = source_status.get("prior_from") if isinstance(source_status.get("prior_from"), dict) else {}
+    out = dict(source_status)
+    out["prior_from"] = {"run_id": str(source_run_id), "status": source_status.get("status"),
+                         "original_run_id": str(prior.get("original_run_id") or prior.get("run_id") or source_run_id),
+                         "for_run_id": str(run_id), "copied_at": copied_at}
+    return out
