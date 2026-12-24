@@ -1,3 +1,5 @@
 .databricks/
 # Local test manifests for live checks (not synced or committed)
 .scratch/
+# Builder sandbox state for Genie One chats (sandbox id, hosts, checks; no secrets)
+.genie/

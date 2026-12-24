@@ -1,5 +1,11 @@
 # Session Summaries — genie-build-waves
 
+## 2026-12-24
+
+| Session | Summary |
+|---|---|
+| [level5-monitor-design](2026-12-24_level5-monitor-design.md) | Track A design on `mg-genie-build-waves-level5`: backlog items 43-46, research, diagrams 01-05, L100, L200-01 to L200-07, L300-01 to L300-05, L400; owner decisions A1-A6, R1-R7, D1-D23; next: spikes S0, S8, S1 |
+
 ## 2026-12-23
 
 | Session | Summary |
