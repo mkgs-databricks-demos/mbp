@@ -42,6 +42,7 @@ Nothing to build. Keep design notes, plans and decisions in Git so a conversatio
 ### P2. Builder sandbox in the target workspace
 
 * A bootstrap notebook (genie-build-waves `scripts/create_builder_sandbox`) run **in the target workspace** creates or reuses one persistent sandbox per user, clones the project branch into its home directory, runs checks (CLI, identity, network, a read-only Jobs call, `bundle validate --strict`) and writes the sandbox id and check results to a **gitignored state file**. No secret is stored: the sandbox's own credential is the user (`auth_mode=native`).
+* **Git:** the sandbox comes with a Databricks-provided Git credential helper that uses the sandbox's own Databricks credential to fetch the user's linked Git credential (the same one Git folders use), so commits and pushes run as the user with no token to manage (observed 2026-12-24: local commit and an authenticated `push --dry-run` worked). It lasts as long as the sandbox credential (up to 24 hours per start).
 * Genie One in the same workspace runs commands in it by id with `system.ai.sandbox` `run_code`; anything longer than one call runs detached with a log file read on a later turn.
 * Re-run the notebook to restart after the 24-hour limit. Data in the sandbox home may be purged once at the end of the Beta, so keep nothing there that the notebook cannot recreate.
 
