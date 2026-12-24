@@ -51,6 +51,21 @@ def _wheel(tmp_path: Path, src: Path, *, drop: str = "", change: str = "", add: 
     return path
 
 
+def _wheel_at(tmp_path: Path, src: Path, name: str, date_time: tuple) -> Path:
+    """The same wheel as ``_wheel`` but with fixed zip entry timestamps (a rebuild is not
+    byte-identical to the published wheel: only the zip timestamps differ)."""
+    path = tmp_path / name
+    with zipfile.ZipFile(path, "w") as zf:
+        for f in sorted((src / PKG).rglob("*")):
+            rel = f.relative_to(src).as_posix()
+            if f.is_dir() or "__pycache__" in rel:
+                continue
+            zf.writestr(zipfile.ZipInfo(rel, date_time=date_time), f.read_bytes())
+        zf.writestr(zipfile.ZipInfo("pkg-1.dist-info/METADATA", date_time=date_time), b"Name: pkg\n")
+        zf.writestr(zipfile.ZipInfo("pkg-1.dist-info/RECORD", date_time=date_time), b"")
+    return path
+
+
 class NotFound(Exception):
     pass
 
@@ -142,6 +157,28 @@ def test_wheel_manifest_excludes_dist_info(tmp_path):
 def test_matching_wheel_has_no_differences(tmp_path):
     src = _src(tmp_path)
     assert release.compare_wheel_to_src(_wheel(tmp_path, src), src) == []
+
+
+def test_rebuilt_wheel_with_different_zip_timestamps_is_already_published(tmp_path):
+    """sdk_release immutability: a non-byte-identical rebuild of the same source passes."""
+    src = _src(tmp_path)
+    published = _wheel_at(tmp_path, src, "published.whl", (2026, 12, 1, 0, 0, 0))
+    rebuilt = _wheel_at(tmp_path, src, "rebuilt.whl", (2026, 12, 23, 12, 0, 0))
+    assert published.read_bytes() != rebuilt.read_bytes()  # a whole-file hash would fail
+    assert release.wheel_content_diff(published, rebuilt) == []
+
+
+def test_wheel_content_diff_reports_only_in_published_new_and_changed(tmp_path):
+    src = _src(tmp_path)
+    published = _wheel_at(tmp_path, src, "published.whl", (2026, 12, 1, 0, 0, 0))
+    candidate = _wheel(
+        tmp_path, src, drop=f"{PKG}/pages.py", change=f"{PKG}/config.py", add=f"{PKG}/removed_module.py"
+    )
+    assert release.wheel_content_diff(published, candidate) == [
+        f"only in published wheel: {PKG}/pages.py",
+        f"only in new wheel: {PKG}/removed_module.py",
+        f"changed: {PKG}/config.py",
+    ]
 
 
 def test_wheel_from_an_older_tree_reports_changed_missing_and_extra(tmp_path):

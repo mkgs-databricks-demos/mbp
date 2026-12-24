@@ -7,6 +7,12 @@ Public API:
 * ``src_manifest(src_dir) -> dict[str, str]`` - the same map for a source tree (``src/``)
 * ``compare_wheel_to_src(wheel_path, src_dir) -> list[str]`` - ``missing in wheel``, ``extra in
   wheel`` and ``changed`` files; an empty list means the wheel matches ``src/``
+* ``wheel_entry_manifest(wheel_path) -> dict[str, str]`` - the same map for every wheel entry,
+  ``*.dist-info/`` included
+* ``wheel_content_diff(published_wheel, candidate_wheel) -> list[str]`` - content differences
+  between two wheels (entry names and per-entry sha256); the ``sdk_release`` immutability check:
+  identical contents count as already published, byte differences alone (zip timestamps) are
+  ignored
 * ``skills_hashes(skills_dir) -> dict[str, dict[str, str]]`` - ``{skill folder: {file: sha256}}``
 * ``compare_published_skills(client, schema, skills_dir, ...) -> list[str]`` - every published
   skill in ``<catalog>.<schema>`` against ``skills/<folder>/`` (missing skill, missing, changed
@@ -45,6 +51,8 @@ __all__ = [
     "wheel_manifest",
     "src_manifest",
     "compare_wheel_to_src",
+    "wheel_entry_manifest",
+    "wheel_content_diff",
     "skills_hashes",
     "compare_published_skills",
     "version_bump_needed",
@@ -106,6 +114,35 @@ def src_manifest(src_dir: str | Path) -> dict[str, str]:
 def compare_wheel_to_src(wheel_path: str | Path, src_dir: str | Path) -> list[str]:
     """Differences between the wheel and ``src_dir`` (empty when every file matches)."""
     return _diff(src_manifest(src_dir), wheel_manifest(wheel_path), "missing in wheel", "extra in wheel")
+
+
+def wheel_entry_manifest(wheel_path: str | Path) -> dict[str, str]:
+    """``{archive path: sha256}`` of every wheel entry (``*.dist-info/`` included, no directories)."""
+    out: dict[str, str] = {}
+    with zipfile.ZipFile(wheel_path) as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            out[info.filename] = _sha256(zf.read(info))
+    return out
+
+
+def wheel_content_diff(published_wheel: str | Path, candidate_wheel: str | Path) -> list[str]:
+    """Content differences between two wheels (empty when every entry matches).
+
+    The immutability check of ``sdk_release``: a rebuild is not byte-identical to the published
+    wheel (zip entry timestamps differ even with a fixed ``SOURCE_DATE_EPOCH`` when the
+    published wheel predates that fix), so the check compares entry names and per-entry sha256
+    instead of the whole-file hash. Identical contents count as already published; any content
+    difference still fails the run. ``published_wheel`` is the release copy in the volume's
+    ``releases/<version>/``, ``candidate_wheel`` the wheel the deploy uploaded to ``.internal/``.
+    """
+    return _diff(
+        wheel_entry_manifest(published_wheel),
+        wheel_entry_manifest(candidate_wheel),
+        "only in published wheel",
+        "only in new wheel",
+    )
 
 
 # --- published skills (B1 item 3, B14) -----------------------------------------------------
