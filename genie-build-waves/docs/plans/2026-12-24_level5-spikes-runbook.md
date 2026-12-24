@@ -20,7 +20,7 @@ Order: **S0 -> S8 -> S1**; S15 in parallel, whenever its prerequisites are ready
 **Steps**
 
 1. Open `genie-build-waves/scripts/create_builder_sandbox` in the build workspace Git folder. Set `repo_url`, `repo_branch` (a feature branch), leave `build_host` empty (`auth_mode=auto` becomes `native`), optionally `git_user_name` and a Git token in your secret scope. Run all with `action=create`.
-2. Expect `READY` and the state file `genie-build-waves/.genie/builder_sandbox.json`.
+2. Expect `READY` and the state file `genie-build-waves/.genie/builder_sandbox.json` with `"ready": true`.
 3. In a new Genie One chat in the same workspace, paste the hand-off prompt [`docs/prompts/level5-spikes-handoff.md`](../prompts/level5-spikes-handoff.md).
 4. Genie One reads the state file and runs, through `run_code` with `<sb>`: `databricks current-user me`; `databricks jobs list --limit 1`; `git -C ~/repo log -1 --oneline`; a detached `databricks bundle validate --strict -t dev` with its log read on a later turn.
 
@@ -32,7 +32,7 @@ Order: **S0 -> S8 -> S1**; S15 in parallel, whenever its prerequisites are ready
 | S0.2 | `current-user me` from the chat equals you | same user name |
 | S0.3 | A command longer than one call (validate) completes detached and its log is read later | exit 0 in the log |
 | S0.4 | The sandbox survives a stop and start (`action=stop`, then `start`) with the repo and profile intact | `git log` and `current-user me` still work |
-| S0.5 | Another user cannot see the sandbox by id | access denied |
+| S0.5 | Another user cannot see the sandbox by id | access denied (already shown 2026-12-20 for another identity: `run_code` refused with PERMISSION_DENIED; re-test with a second human user is optional) |
 
 **Cleanup:** keep the sandbox (it is the builder sandbox); `action=delete` when done with the project.
 
