@@ -1,0 +1,92 @@
+# L200-07 — Spikes and second builds
+
+**Author:** Matthew Giglia | Databricks Field Engineering
+**Version:** 0.2 (owner answers Q1-Q3, 2026-12-24)
+**Date:** 2026-12-23
+**Parent:** [L100](L100_level5-monitor.md) sections 7.1, 7.3 and 11 (component C11); item 37 M5 and M6; decision kinds `design_spike` and `second_build` (R1)
+**Status:** Draft. Nothing built. Spikes S7 (parallel spike) and S12 (Sandbox SDK from a job task) decide the open points.
+
+## 1. Overview
+
+When a live level 5 kind has more than one real option, the monitor settles it with a **design spike**: each option is tried side by side, and the single winner is taken (L100 7.3). A **second build** builds a listed scratch instance to compare a change before it reaches the monitored build. Both run outside the monitored instance, within budgets, and are cleaned up.
+
+## 2. Dependencies
+
+| Needs | Why | State |
+|---|---|---|
+| Databricks Sandbox SDK (Beta) | Code-only spikes; a place to run the CLI for spike instances | Enabled by assumption; S12 |
+| `deploy_instance.py`, setup, build jobs | Spike instances and second builds | Exist |
+| `automation_quota.py` | Spike instances create automations (4 to 5 each) | Exists (item 39) |
+| `level5_check.py` and C14 | Frames for `design_spike` and `second_build`; acting steps | L200-04 |
+| Protection (`protection.py`) | Protected resources copied into every spike | Exists (P6) |
+| Monitor runs as the developer (A4) | Sandboxes and spike instances belong to the developer | Decided |
+
+## 3. Design
+
+### 3.1 Two spike forms
+
+| Form | Use for | How | Cost |
+|---|---|---|---|
+| **Sandbox probe** | Code-only questions (does command X work, which API shape, which library version) | One non-persistent sandbox per option (`w.sandbox.create_sandbox`), the option's probe run with `execute_command_sync` (long commands detached with a log file), result read on a later tick | Seconds to minutes; serverless sandbox time |
+| **Spike instance** | Options that need Genie Code sessions or a deployed resource | A generated one-wave spike manifest (one session per option, each with the question, the option and a pass check) deployed as a scratch instance `-spike-<run>-<n>` and built with the genie-build-waves runner itself | Minutes to an hour; one instance's automations |
+
+The monitor picks the form in the proposal; `level5_check` checks the budget and limits for it.
+
+### 3.2 Generated spike manifest
+
+* Built by `src/notebooks/spike_manifest.py` from the proposal: `waves: [{wave_id: "s1", sessions: [one per option]}]`, each session `mode: edit` or `converge`, `owned_paths` under `spikes/<id>/<option>/`, `scope` = question + option + pass check, the project's `protected_resources` and `blackout_windows` copied in, `workflow.mode: git` on a spike branch `spike/<run>/<n>`.
+* Validated with `validate_manifest` before deploy; a manifest that fails validation escalates.
+
+### 3.3 Where the CLI runs
+
+Spike instances need `bundle deploy` and `jobs run-now`, which a Genie Code task cannot run itself. The monitor uses **its own persistent builder sandbox** (`gbw-monitor-<owner>`), created on the first spike with the Sandbox SDK, with the CLI authenticated as the developer (A4) and no Git credential beyond push to `spike/*` branches. Commands longer than one call are run detached with a log, read by later ticks (item 36 pattern). Q3.
+
+### 3.4 Running and comparing
+
+1. **Start** (one tick, one C14 step `spike_start`): create sandboxes or deploy the spike instance, run it, record ids in the journal `spikes[]`.
+2. **Wait** (no ticks needed): the spike instance's own `build_verdict` pushes the monitor (L200-01) if it is given the monitor job id; sandbox probes are checked by the hourly tick or the next push.
+3. **Compare** (the tick that sees all options finished): evidence files `monitor/spikes/<id>/option-<k>.json` (verdict, checks, changed files, repairs). Winner rule: pass first, then smallest change (files and lines), then fewest repairs; a tie or no pass escalates.
+4. **Take the winner** through the decision's own kind (for example `listed_path_fix` applies the winning change to the build branch), recorded in `owner_decisions.json` with the spike results (L200-03 3.4).
+5. **Clean up** (3.6).
+
+### 3.5 Second builds
+
+* Only instances listed in `monitor_policy.kinds.second_build.instances`; never the monitored instance, never production (validated, L200-04 3.1).
+* The monitor updates the listed instance's Git folder to the build branch (or a spike branch), redeploys and re-runs setup through its builder sandbox, starts the build and compares its verdict and evidence with the monitored build's.
+* One second build per build (v1 limit, D6).
+
+### 3.6 Budgets, timeouts and cleanup
+
+* `spike_budget` 3 per build, `max_parallel_spikes` 3, `spike_timeout_minutes` 120 (D6).
+* Before a spike instance: `automation_quota` check (stop with `AUTOMATION_QUOTA` before reaching the limit).
+* Cleanup after the comparison or on timeout: sandboxes deleted (and `GET` returns 404); spike instances' jobs and automations deleted and their bundle destroyed; spike branches kept until the build ends, then deleted. Every tick removes orphan sandboxes older than 2 hours and flags spike instances past their timeout.
+* **Exception to the never list (owner decision Q1):** destroying a spike instance is allowed only for an instance the monitor created, recorded in the journal, whose name has the `-spike-` prefix.
+
+### 3.7 Security
+
+* Sandboxes get no Git credential (sandbox probes) or push only to `spike/*` (builder sandbox); a Databricks token only when the probe needs Databricks.
+* Every spike manifest carries the project's protected resources and blackout windows; a spike never deploys to a production target.
+
+## 4. Non-functional requirements
+
+* A sandbox probe finishes within one tick interval; a spike instance within `spike_timeout_minutes`.
+* No spike runs inside a blackout window or its margin.
+
+## 5. Testing
+
+* `tests/test_spike_manifest.py`: generated manifests validate, carry protected resources and windows, own only `spikes/<id>/...`.
+* `tests/test_spike_compare.py`: winner rule, ties, no pass.
+* `tests/test_spike_budget.py`: budget, parallel limit, quota check, timeout and cleanup decisions.
+* Spikes S12 (Sandbox SDK from a Genie Code job task and a notebook task: create, long command, delete) and S7 (a generated two-option spike instance built in parallel; the monitor compares and picks).
+
+## 6. Deployment
+
+* New modules `spike_manifest.py`, `spike_runner.py`; C14 actions `spike_start`, `spike_cleanup`, `second_build_start`. No new resources in the monitored instance.
+
+## 7. Decisions (owner, 2026-12-24)
+
+1. **Q1:** the monitor may destroy spike instances it created (`-spike-` prefix, recorded in the journal); nothing else.
+2. **Q2:** spike changes on `spike/<run>/<n>` branches; the winner is applied to the build branch afterwards.
+3. **Q3:** one persistent builder sandbox per owner (`gbw-monitor-<owner>`).
+
+None open.

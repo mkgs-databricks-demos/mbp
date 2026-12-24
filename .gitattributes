@@ -4,3 +4,6 @@
 workspace-architecture/diagrams/svg/*.svg -diff linguist-generated=true
 workspace-architecture/diagrams/html/*.html -diff linguist-generated=true
 workspace-architecture/docs/enterprise_workspace_architecture.html -diff linguist-generated=true
+genie-build-waves/docs/diagrams/svg/*.svg -diff linguist-generated=true
+genie-build-waves/docs/diagrams/html/*.html -diff linguist-generated=true
+genie-build-waves/docs/design/level5-monitor/*.html -diff linguist-generated=true

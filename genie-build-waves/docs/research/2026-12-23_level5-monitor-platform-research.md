@@ -1,0 +1,171 @@
+# Research: Databricks platform capabilities for the level 5 monitor (track A)
+
+**Author:** Matthew Giglia | Databricks Field Engineering
+**Version:** 0.3 (owner decisions A1-A6 recorded 2026-12-23)
+**Date:** 2026-12-23
+**Track:** A, Level 5 autonomy: backlog items 32 (policy), 37 (Databricks-native monitor), 40, 41, 42 (bakehouse3 shadow findings), with level 5 prerequisites 10 (owner decisions in Git), 11 (machine-checked preconditions) and the item 14 / 1 gate `fresh_since`.
+**Inputs:** `docs/plans/2026-11-15_framework-backlog.md`, `docs/plans/2026-12-20_level5-prerequisites-plan.md`, `docs/plans/2026-12-20_genie-code-monitor-plan.md`, public Databricks documentation as of 2026-12-23.
+**Owner assumption (2026-12-23):** every preview feature is enabled in the build workspace. Beta and Public Preview features below are therefore in scope; each is labelled.
+
+## 1. Why this research
+
+The item 37 plan (2026-12-20) chose a 10-minute Lakeflow job schedule as the monitor's tick, a Genie Code task as its brain and a status-folder journal as its memory, because Genie Code scheduled tasks run at most hourly and Genie One scheduled tasks at most daily. Since then bakehouse3 finished with level 5 shadow data (items 40-42), and the owner asked to check the latest platform features before designing level 5. This document lists what the platform now offers, what each changes in the item 37 design, and the spikes that would settle the open choices.
+
+## 2. Findings
+
+### F1. Genie Code scheduled tasks: still hourly, still auto-approve (GA)
+
+* Scheduled tasks can't run more often than every hour; each run is a new chat; runs use the creator's permissions and only connected tools; auto-approve is always on with an AI classifier. Cite: Genie Code scheduled tasks docs.
+* **Effect on item 37:** none; M1's job-based tick stands. A scheduled task is still a good *daily* digest channel (see F7).
+
+### F2. Genie Code task for jobs (GA task type; definition through Jobs UI only)
+
+* The task inherits the owner's Genie Code settings and custom MCP connections, can read upstream task outputs, and runs with auto-approve that cannot be disabled. Docs: "Jobs UI only: defining a Genie Code task in Declarative Automation Bundles, the Jobs API, or the Databricks SDKs isn't supported." The framework's setup-job `jobs/reset` pattern still works but stays outside the documented path (risk to track; no change).
+* **Classifier rules now documented** (Navigate Genie Code, "Approve tool actions"). Auto-approve allows actions on resources the prompt named or the chat created (edits in a named folder, rows in a named table, running jobs the prompt referenced), and blocks: destructive changes to data not identified, more destructive than asked, and "high-impact" actions not clearly asked for: a production deployment, a permission or sharing change, a new token or service principal, a force push, or sending data to a place not named. Wholesale destruction is always blocked. It is "not a security boundary".
+* **Effect on level 5:** the blocked list matches item 32's "never" list almost one for one (production, permissions, secrets/tokens, force push). That is helpful defence in depth but not enforcement: level 5 limits must stay in framework code and identity, not in the prompt. It also explains item 38: a push the prompt does not name is a candidate for a block. Level 5 prompts must name every resource an action may touch (build job id, branch, `build_root`, spike instance names).
+* **Inherited MCP connections** answer most of item 37 spike S3 on paper: a Genie Code job task should see the owner's Slack and GitHub connectors. Still to be shown live.
+
+### F3. Event-driven ticks instead of a 10-minute poll
+
+Three platform routes can wake the monitor only when the build changes:
+
+* **F3a Job and task webhooks (GA; admin-configured destination).** Job notifications send HTTP webhooks on `jobs.on_start`, `jobs.on_success`, `jobs.on_failure` and `jobs.on_duration_warning_threshold_exceeded`, for a job run or for each task, with `run_id`, `parent_run_id`, `task_key` and links. Up to three system destinations per event type; Slack/Teams message formats may change, so a user-defined webhook is recommended for machine use. A receiver (a small Databricks App) could `run-now` the monitor job with the run id: ticks on every task end, no polling.
+* **F3b Table update triggers plus SQL conditions (GA trigger; SQL conditions Beta).** Table update triggers fire a job when monitored tables change, including **system tables** (up to 1,000 such triggers per workspace), with "minimum time between triggers" and "wait after last change". A SQL condition (Beta) runs a saved query or a `.sql` workspace file on a warehouse before the run starts, as the job's run-as identity, and starts the run only if the query returns rows or its value changes. A monitor job triggered on `system.lakeflow.job_task_run_timeline` (or on a ledger table the gates write) with a condition such as "a task of this build job changed state since the last tick" would be `tick_check` done by the platform. Unknown: system table latency (minutes or longer), which decides whether F3b is usable for ticks or only for a safety net.
+* **F3c Push from the build job itself (no preview needed).** The gate and `build_verdict` notebooks already run after every wave; they can `run-now` the monitor job (or a Run Job task can start it) with the run id. Crashes, hangs and cancelled runs would not push, so this needs a slow safety schedule (hourly) as back-up.
+* **Effect on item 37:** M1 can become "push (F3c) plus webhook (F3a) plus hourly safety schedule", keeping `tick_check` as the deterministic de-duplicator. Fewer empty ticks, lower latency at wave ends, and no reliance on a 10-minute cron.
+
+### F4. Databricks Sandbox (Beta)
+
+* Isolated serverless compute for agents and untrusted code, with optional persistence of the home directory. Three documented paths: a sandbox tool for agents built with the Agent Bricks CLI; the **Databricks SDK for Python** (`w.sandbox.create_sandbox`, `execute_command_sync`, `delete_sandbox`; recommended for code); the CLI (`databricks sandbox create`, `databricks sandbox ssh`, with the CLI pre-authenticated and Claude/Codex pre-configured for Unity Gateway).
+* **Effect on item 37:** M5 (spikes and second builds) and item 36 (builder sandbox) can move from raw `POST /api/2.0/sandboxes` calls to the SDK. Item 37's 2026-12-20 limits (owner-only sandboxes, about 45 s per call) must be re-checked against the SDK's `execute_command_sync` timeout and any sharing options.
+
+### F5. Agent Bricks custom agents with managed sessions and memory
+
+* The Agent Bricks CLI (`agentbricks init / dev / deploy`) scaffolds and deploys a custom agent from an `agent.toml` that declares tools (sandbox, managed MCP services, UC functions), memory, sessions and tracing. Agent **sessions** (conversation or framework state per interaction) and agent **memory** (durable facts and decisions recalled by semantic search) are fully managed and backed by Lakebase. Long-running background execution is available (`LongRunningAgentServer`, `DurableAgentServer`).
+* **Effect on level 5:** an alternative brain for the monitor (B2 in section 3): one durable agent per instance whose session holds the tick state and whose memory holds lessons and policy precedents across builds, instead of a journal file plus a fresh Genie Code chat per tick. Cost: a new deployable outside Genie Code, a second implementation of the monitor skill's rules, and its own identity and permissions.
+
+### F6. Genie Code CLI (terminal agent)
+
+* Terminal-native Genie Code with local skills (`~/.genie/skills/`, repo `.agents/skills/`), MCP servers and project instructions; usage goes through Unity Gateway budgets. It does not share skills or tools with workspace Genie Code and lacks some workspace capabilities. A headless, scriptable mode is not documented.
+* **Effect on level 5:** a possible brain inside a persistent sandbox (B3), looping at any cadence. Too many unknowns today (headless mode, parity, identity); keep as a watch item.
+
+### F7. Genie One API and channels to the owner (API Beta; push notifications Public Preview)
+
+* `POST /api/2.0/genie/one/responses` streams Server-Sent Events; conversations can be continued and listed; billed as Genie One chat; 409 `ALREADY_EXISTS` while another response is active in the conversation, 429 on rate limits, 25,000-byte question limit, OAuth `genie` scope.
+* Genie One scheduled tasks post results as a thread and email them; the Genie mobile app sends a push notification for every scheduled task run (Public Preview).
+* **Effect on item 37:** M9 (the build's Genie One thread) is confirmed as documented. Two design rules follow: one post at a time per conversation (409), and retry with backoff (429). A daily Genie One scheduled task can give the owner a phone-visible digest of open escalations and level 5 decisions.
+
+### F8. MLflow 3 judges and scorers (GA)
+
+* Custom judges (`make_judge()`) with natural-language criteria, code-based scorers, and built-in judges that can be aligned with human feedback; judge accuracy is measured with Cohen's kappa, accuracy and F1 against expert judgment.
+* **Effect on item 32:** "shadow mode first" can get a measurable exit test. Record every escalation as an evaluation row (inputs: the stop condition, ledger, journal; expected: the owner's decision), score level 5's shadow decision with a code scorer (same option?) and a judge (same reasoning and evidence?), and switch a policy kind live only when its agreement passes a threshold the owner sets. Monitor ticks can also be traced, so a level 5 decision links to the exact inputs it saw.
+
+### F9. Jobs system tables (GA)
+
+* `system.lakeflow.job_run_timeline` and `job_task_run_timeline` carry run and task states, durations per task run for multi-task jobs, and parent run ids. Useful for the ledger's history and for F3b; latency is the open question.
+
+## 3. Options for the level 5 monitor
+
+| Part | Option | Platform features | For | Against |
+|---|---|---|---|---|
+| Tick | T1 10-minute schedule + `tick_check` (item 37 M1 today) | Jobs schedule | Built on known pieces | Polls when nothing changes; up to 10 min latency |
+| Tick | T2 Webhook receiver app runs the monitor job | Job/task webhooks (F3a), Databricks Apps | Wakes on every task end | Admin-configured destination; one more app |
+| Tick | T3 Table update trigger + SQL condition | F3b (SQL conditions Beta) | No custom code to wake; platform de-duplicates | System table latency unknown; Beta |
+| Tick | T4 Build job pushes + hourly safety schedule | F3c, Jobs schedule | No preview, no app; wave ends wake it at once | Misses hangs until the safety tick |
+| Brain | B1 Genie Code job task with `genie-build-genie-monitor` (item 37 M3) | F2 | Same agent, skills and classifier as runner and integrator | Fresh chat per tick; state only in the journal |
+| Brain | B2 Agent Bricks durable agent | F5, F4 | Managed sessions and memory; long-running | Second implementation of the monitor rules; new identity |
+| Brain | B3 Genie Code CLI in a persistent sandbox | F6, F4 | Any cadence | Headless mode and parity undocumented |
+| Evidence | E1 Journal only (item 37 M2) | Workspace files | Simple | No quality measure |
+| Evidence | E2 Journal + MLflow evaluation of shadow decisions | F8 | Measured go-live per policy kind | Needs a labelled shadow set |
+
+**Recommendation for discussion (not a decision):** T4 now with T1's `tick_check` kept as the de-duplicator and an hourly safety schedule, T3 spiked as a replacement for the safety schedule; B1 for levels 1-4 parity and level 5 v1, B2 revisited after the first live level 5 build; E2 as item 32's go-live gate.
+
+## 4. Where items 40-42 land in the level 5 policy
+
+Item 32's proposed policy kinds already cover the three shadow findings; each finding narrows a kind rather than adding a new mechanism:
+
+* **Item 40 (restart from the earliest affected wave)** becomes a rule for choosing a repair root: from the fix's changed paths and the manifest's `owned_paths`, read-dependencies and wave order, the earliest wave whose inputs changed. It is computable from Git and `waves.json`, so it can be a framework helper the monitor calls, not a model judgement. Unknown impact is an escalation.
+* **Item 41 (causal evidence before accepting an unchanged artifact)** narrows `accept_identical_artifact`: accept only with verified equivalence (content hash or a named comparison) and a gate that is valid under the current inputs (W4 `fresh_since`, item 14); an unresolved rule, settings or execution question escalates.
+* **Item 42 (plan clarifications that need settings changes)** narrows `plan_clarification`: text-only clarifications stay eligible; a clarification whose effect needs a settings change (the shadow case: a metric view relationship setting) escalates unless that exact change is already authorized.
+
+The shadow rows themselves (bakehouse3 rows 1, 4 and 7, plan 07 and `ae81ddc`) were not found in the `genie-build-bakehouse3` branch's `customer-path/bakehouse3/docs/` folders; the owner to point to them (they are the first labelled set for E2).
+
+## 5. Spikes proposed (in addition to item 37 S1-S7)
+
+| # | Question | Decides | Needs |
+|---|---|---|---|
+| S8 | Push tick: can `build_verdict` and the gate start the monitor job (run-now) with the run id, as the build's run identity, without the classifier or permissions blocking it? | T4 | Scratch instance |
+| S9 | Table update trigger on `system.lakeflow.job_task_run_timeline` with a SQL condition: latency from a task ending to the monitor run starting | T3 | Scratch instance, SQL conditions preview |
+| S10 | Webhook latency and payload for task ends, received by a minimal Databricks App that runs the monitor job | T2 | Admin to add a webhook destination |
+| S11 | Classifier behaviour on level 5 actions named in the prompt: commit to a plan file, repair from a chosen `w<w>_sync`, run a named registration job, start a spike instance | B1 viability; prompt rules | Scratch instance |
+| S12 | Sandbox SDK from a Genie Code job task and a notebook task: create, execute (long command), delete; owner-only access still true? | M5, item 36 | Scratch instance |
+| S13 | MLflow evaluation harness over the bakehouse3 shadow rows: code scorer (same option) plus a `make_judge` judge (same evidence); agreement per policy kind | E2, item 32 go-live | Shadow rows; a judge model endpoint |
+| S14 | Agent Bricks durable agent with sessions and memory reading one build's ledger and journal (read-only) | B2 | Agent Bricks CLI |
+
+S13 can start without a scratch build once the shadow rows are located.
+
+## 6. Open questions for the owner
+
+1. **Shadow data:** where are the bakehouse3 shadow rows (the table behind items 40-42)? Is there more shadow data from the GOMK SDK builds still running?
+2. **Tick model:** is T4 plus an hourly safety schedule acceptable, or is a fixed 10-minute poll (Q1 of item 37) still a requirement?
+3. **Go-live gate for level 5:** item 37 Q3 allows level 5 live from the first Genie monitor build. With F8, do you want a measured gate per policy kind (for example agreement at or above a threshold on the shadow set) instead?
+4. **Brain:** B1 (Genie Code task) for v1, with B2 (Agent Bricks) as a later option?
+5. **Identity:** item 37 Q2 runs the monitor as the owner. With item 43 open and sandboxes owner-only, does that stay?
+6. **Item 35 follow-ups and item 32 shadow mode** (raised 2026-12-23, to discuss as we go): does item 36 now absorb 35a-35c, and does item 32 keep "shadow first"?
+
+## Sources
+
+* Genie Code scheduled tasks: https://learn.microsoft.com/en-us/azure/databricks/genie-code/scheduled-tasks/
+* Genie Code task for jobs: https://learn.microsoft.com/en-us/azure/databricks/jobs/tasks/genie-code/
+* Navigate Genie Code (approve tool actions): https://learn.microsoft.com/en-us/azure/databricks/genie-code/navigate-genie-code/
+* Add notifications on a job: https://learn.microsoft.com/en-us/azure/databricks/jobs/notifications/
+* Manage notification destinations: https://learn.microsoft.com/en-us/azure/databricks/admin/workspace-settings/notification-destinations/
+* Trigger jobs when source tables are updated: https://learn.microsoft.com/en-us/azure/databricks/jobs/trigger-table-update/
+* Add SQL conditions to job triggers: https://learn.microsoft.com/en-us/azure/databricks/jobs/trigger-sql-conditions/
+* Databricks Sandbox and quickstart: https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/sandbox/ and https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/sandbox-quickstart/
+* Agent Bricks CLI and agent memory and sessions: https://learn.microsoft.com/en-us/azure/databricks/agents/custom-agents/agent-bricks-cli/ and https://learn.microsoft.com/en-us/azure/databricks/agents/custom-agents/stateful-agents/
+* Genie Code CLI: https://learn.microsoft.com/en-us/azure/databricks/genie-code/genie-code-cli/
+* Genie One API, scheduled tasks, mobile: https://learn.microsoft.com/en-us/azure/databricks/genie-one/api/ , https://learn.microsoft.com/en-us/azure/databricks/genie-one/scheduled-tasks/ , https://learn.microsoft.com/en-us/azure/databricks/genie-one/mobile/
+* MLflow custom judges and scorers: https://learn.microsoft.com/en-us/azure/databricks/mlflow3/genai/eval-monitor/custom-judge/index/ and https://learn.microsoft.com/en-us/azure/databricks/mlflow3/genai/eval-monitor/concepts/scorers/
+* Jobs system table reference: https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/jobs/
+
+## 7. Owner decisions (2026-12-23)
+
+| # | Question | Decision |
+|---|---|---|
+| A1 | Where are the bakehouse3 shadow rows? | They came from Devin and will be in the GOMK SDK Build 2 results. S13 (MLflow scoring of shadow decisions) waits for them. |
+| A2 | Tick model | **T4 accepted:** the build pushes (gate and `build_verdict` start the monitor job with the run id) plus an hourly safety schedule; `tick_check` stays as the de-duplicator. Supersedes item 37 Q1 (fixed 10-minute schedule). T3 stays a spike (S9) for replacing the safety schedule. |
+| A3 | Go-live gate for level 5 | **Measured gate per policy kind** (E2), instead of item 37 Q3 "live from the first build". |
+| A4 | Monitor identity | **Runs as the developer (owner)** to start; service principals later (with item 43). Item 37 Q2 unchanged. |
+| A5 | Item 35 follow-ups | Item 35 closed; 35a and 35b in item 36's plan; 35c to the backlog's "Platform asks"; item 36 off the level 5 critical path (section 8a). |
+| A6 | Item 32 shadow first | Kept, per policy kind with a measured gate; only the owner switches a kind live (section 8b). |
+
+## 8. Question 6: item 35 follow-ups and item 32 shadow first (decided 2026-12-23: owner agreed, A5 and A6)
+
+### 8a. Item 35's follow-ups and item 36
+
+* **Close item 35 as a finished spike.** Its follow-ups are already covered: the item 36 plan absorbs 35a (planner for Genie One, its D3) and implements 35b (builder sandbox end to end, its D2). Only 35c (product asks) has no home.
+* **Move 35c to a short "platform asks" list** in the backlog (credentials for MCP-created sandboxes, API scopes for Genie One code execution, an API to enable a published skill), and re-check it against F4: the Sandbox SDK is now the documented path, so part of 35c may already be answered.
+* **Take item 36 off the level 5 critical path.** Item 37 depended on the owner's builder sandbox for two things, and A4 removes both: (1) owner answers can come through the build's Genie One thread (M9), which `tick_check` reads, so no sandbox write is needed; (2) a monitor running as the owner can create its own throwaway sandboxes and spike instances with the Sandbox SDK (F4), so it does not need to drive the owner's persistent builder sandbox. Item 36 stays a separate track (front door for builders) to schedule after track A.
+
+Why: one owner per follow-up, no work parked on a closed spike, and level 5 no longer waits for the front-door skill.
+
+### 8b. Item 32 "shadow first"
+
+* **Keep shadow first, but per policy kind and measured (A3).** The Genie monitor ships at level 4 with `level5_mode: shadow` for every kind. Each kind goes live on its own when its shadow record passes the gate; kinds that rarely occur stay in shadow without holding up the others.
+* **Proposed gate per kind** (owner to set the numbers): at least 5 shadow decisions; the shadow option matches the owner's decision in at least 90 % of them (code scorer); the evidence judge (`make_judge`) passes on at least 90 %; and no disagreement on an irreversible decision. The owner flips the kind live in `monitor_policy`; the monitor never does.
+* **Kinds that never go live by measurement alone:** irreversible kinds and `default_after_hours` need an explicit owner decision even with a perfect record.
+* **Both monitors feed the same record:** Devin's shadow rows (A1) and the Genie monitor's shadow entries go into one labelled set, so the first Genie monitor builds add to the evidence Devin started.
+* **This replaces item 37 Q3** ("live from the first build") and keeps item 32's rule that level 5 must earn trust before it acts.
+
+Why: the bakehouse3 findings (items 40-42) are exactly the cases a measured gate would have kept in shadow (a restart from the wrong wave, accepting an unchanged artifact without causal evidence, a clarification that needed a settings change); shadow data is sparse per kind (seven rows from one build), so a single all-or-nothing gate would either wait a long time or go live on too little evidence.
+
+## 8c. Addendum 2026-12-24: LLM judges and `ai_decide`
+
+* **F10 `ai_decide` (GA per owner; version 2.0 syntax):** evaluates one or more questions against text, structured data or images and returns a probability (`noul`), a choice with a probability per option and a confidence (`choice`), or a score on an ordered scale (`score`); callable from SQL or the AI Functions REST API; the version 1.0 beta syntax stops working on 2027-02-01, so always pass `options => map('version', '2.0')`. Databricks may change the underlying model. Cite: ai_decide function docs (https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/ai_decide/).
+* **F11 Judge practice (MLflow 3 on Databricks):** custom judges written from real failure modes after error analysis, simple instructions refined over time, alignment with human feedback (feedback name equal to the judge name; `MemAlignOptimizer` with at least 10 labelled traces; aligned judge registered), judge versions tracked, and awareness that LLM judges are biased. Cite: Align LLM judges with human feedback (https://learn.microsoft.com/en-us/azure/databricks/mlflow3/genai/eval-monitor/align-judges/), MLflow LLM judges and scorers (https://mlflow.org/docs/latest/genai/eval-monitor/scorers/index.html).
+* **Effect:** L200-05 uses a custom aligned judge plus `ai_decide` as a calibrated second opinion (D14); L200-04 proposes `ai_decide` to check the agent's kind classification (L200-04 Q4).
+
+## 9. Next
+
+The design review gate passed on 2026-12-23 (review questions R1-R7 answered). Decisions A1-A6 and R1-R7 are carried in the L100: [docs/design/level5-monitor/L100_level5-monitor.md](../design/level5-monitor/L100_level5-monitor.md).
