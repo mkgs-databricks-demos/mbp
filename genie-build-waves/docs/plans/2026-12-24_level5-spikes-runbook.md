@@ -1,0 +1,129 @@
+# Runbook: level 5 monitor spikes S0, S8, S1 and S15
+
+**Author:** Matthew Giglia | Databricks Field Engineering
+**Version:** 0.1
+**Date:** 2026-12-24
+**Design:** [L100](../design/level5-monitor/L100_level5-monitor.md), [L200-01](../design/level5-monitor/L200-01_monitor-job-and-tick.md), [L200-02](../design/level5-monitor/L200-02_monitor-skill-tick-mode.md), [L300-05](../design/level5-monitor/L300-05_push-contract-and-permissions.md); cross-workspace patterns in [the research note](../research/2026-12-24_cross-workspace-genie-one-control.md).
+**Where to run:** the **build workspace** (where the build jobs run). S0 and S8 can be run by a person in the web terminal or by Genie One through the S0 builder sandbox. S15 starts in the **control workspace** (where Genie One is used).
+
+Conventions: `<build-host>` is the build workspace URL, `<you>` your user name, `<sb>` the builder sandbox id from the state file, `<scratch>` a scratch folder under your home (for example `/Workspace/Users/<you>/scratch/level5-spikes`). Every spike writes its evidence to `<scratch>/out/<spike>.md` (what ran, ids, timings, pass or fail per check). Nothing here touches a real build's instance.
+
+Order: **S0 -> S8 -> S1**; S15 in parallel, whenever its prerequisites are ready.
+
+## S0. A Genie One chat drives a builder sandbox
+
+**Question:** can Genie One in the build workspace run the CLI as the user, deploy and read jobs, through a persisted sandbox created by `scripts/create_builder_sandbox`?
+**Decides:** whether S8 and S1 (and later spikes) run hands-on from chat; L200-07's builder sandbox.
+
+**Prerequisites:** Databricks Sandbox preview on in the build workspace; `system.ai.sandbox` available to Genie One there; the framework branch in a Git folder in the build workspace.
+
+**Steps**
+
+1. Open `genie-build-waves/scripts/create_builder_sandbox` in the build workspace Git folder. Set `repo_url`, `repo_branch` (a feature branch), leave `build_host` empty (`auth_mode=auto` becomes `native`), optionally `git_user_name` and a Git token in your secret scope. Run all with `action=create`.
+2. Expect `READY` and the state file `genie-build-waves/.genie/builder_sandbox.json`.
+3. In a new Genie One chat in the same workspace, paste the hand-off prompt [`docs/prompts/level5-spikes-handoff.md`](../prompts/level5-spikes-handoff.md).
+4. Genie One reads the state file and runs, through `run_code` with `<sb>`: `databricks current-user me`; `databricks jobs list --limit 1`; `git -C ~/repo log -1 --oneline`; a detached `databricks bundle validate --strict -t dev` with its log read on a later turn.
+
+**Checks (all must pass)**
+
+| # | Check | Pass |
+|---|---|---|
+| S0.1 | Notebook ends `READY`; every check `ok` | yes |
+| S0.2 | `current-user me` from the chat equals you | same user name |
+| S0.3 | A command longer than one call (validate) completes detached and its log is read later | exit 0 in the log |
+| S0.4 | The sandbox survives a stop and start (`action=stop`, then `start`) with the repo and profile intact | `git log` and `current-user me` still work |
+| S0.5 | Another user cannot see the sandbox by id | access denied |
+
+**Cleanup:** keep the sandbox (it is the builder sandbox); `action=delete` when done with the project.
+
+## S8. Push from a notebook, with a queued monitor job
+
+**Question:** does a fire-and-forget `run_now` from a notebook task start a monitor job reliably, and does `max_concurrent_runs: 1` with the queue on keep every push (none skipped)?
+**Decides:** L200-01 C1 and the queue setting (D1); L300-05 failure handling.
+
+**Prerequisites:** S0 (or the web terminal); permission to create jobs in the build workspace.
+
+**Steps** (throwaway jobs, not the framework's):
+
+1. Create `[scratch] s8-monitor`: one notebook task that records `{job.run_id}`, the job parameters and `now()` into `<scratch>/out/s8_ticks.jsonl`, then sleeps 60 s. Settings: `max_concurrent_runs: 1`, queue **enabled**, job parameters `build_run_id`, `reason`, `wave`.
+2. Create `[scratch] s8-pusher`: one notebook task that calls `jobs_api.run_now(api, <s8-monitor id>, job_parameters={...})` three times, 2 s apart, with reasons `run_start`, `wave_end`, `verdict`, and records each response (or error) in `<scratch>/out/s8_pushes.jsonl`. It must never raise (wrap each call).
+3. Run `s8-pusher` once. Wait about 4 minutes.
+4. Repeat with the monitor job's queue **disabled** (control case).
+5. Repeat step 3 with the pusher running as a different identity that has only `CAN_MANAGE_RUN` on `s8-monitor` (optional; for the later service principal case).
+
+**Checks**
+
+| # | Check | Pass |
+|---|---|---|
+| S8.1 | Queue on: three monitor runs, run one after another, each with its own `reason` | 3 entries in `s8_ticks.jsonl` |
+| S8.2 | Queue on: delay from push to run start | under 5 minutes for the third push |
+| S8.3 | Queue off: what happens to pushes 2 and 3 (skipped, error, or queued anyway) | recorded; confirms D1 |
+| S8.4 | The pusher task succeeds whatever `run_now` returns | pusher SUCCESS in every case |
+| S8.5 | (optional) `CAN_MANAGE_RUN` is enough to push | run created |
+
+**Cleanup:** delete both jobs; keep the evidence.
+
+## S1. One tick end to end
+
+**Question:** can a monitor job (deterministic `tick_check` plus a Genie Code task) notice a planted transient failure in a scratch build, repair it through a named action, record it in a journal, and stay quiet when nothing changed?
+**Decides:** L200-01 rules, L200-02 prompt rules (named resources, one acting step), tick timeout (D12), cost per tick.
+
+**Prerequisites:** S0 and S8 passed; a scratch instance of the framework in the build workspace (`instance_suffix` like `-s1-tick`) with the one-wave example manifest (`examples/waves.json` copied to `<scratch>/project/`), deployed with `scripts/deploy_instance.py` and set up with smoke.
+
+**Steps**
+
+1. **Plant a transient failure:** one session's plan step checks for a flag file `<scratch>/project/out/transient.flag` and ends `blocked` (`blocked_on: external_fix`) while it exists. Create the flag.
+2. **Monitor job (hand-made for the spike):** `[scratch] s1-monitor` with tasks:
+   * `tick_check` (notebook): reads the scratch build job's latest run and repair history, computes the signature (L200-01 3.3), compares it with `<scratch>/monitor/journal.json`, sets task values `needs_agent` and `changes`, writes `<scratch>/monitor/last_check.json`;
+   * `tick_needs_agent` (If/else);
+   * `monitor` (Genie Code task, created in the Jobs UI): prompt names the scratch build job id, the build root, and exactly one allowed action: "repair the run from `w1_sync` with `rerun_dependent_tasks` if the failed session's cause is gone; record the action in `<scratch>/monitor/journal.json`; otherwise report and stop." Parameters: `{{tasks.tick_check.values.changes}}`.
+   * queue on, `max_concurrent_runs: 1`.
+3. Run the scratch build. When wave 1 fails, run `s1-monitor` (or push it as in S8).
+4. Delete the flag file (the "fix"). Run `s1-monitor` again.
+5. Run `s1-monitor` a third time with nothing changed.
+
+**Checks**
+
+| # | Check | Pass |
+|---|---|---|
+| S1.1 | Tick 1: agent starts, reports the blocked session, does not repair (cause still present) | journal: report entry, no action |
+| S1.2 | Tick 2: agent repairs from `w1_sync`; the repair re-runs only the blocked session | repair id in the journal; Jobs API shows one repair |
+| S1.3 | The classifier allows the named repair | no "blocked" message in the task chat |
+| S1.4 | Tick 3: `tick_check` sees no change and the agent does not start | `needs_agent=false`; `monitor` Excluded |
+| S1.5 | Tick time and Genie Code usage per agent tick | recorded (sets the default `tick_timeout_minutes`) |
+| S1.6 | Build ends `BUILD_PASSED` after the repair | verdict line |
+
+**Cleanup:** delete the scratch instance's jobs and `s1-monitor`; remove the scratch automations (setup prints their ids); keep the evidence.
+
+## S15. One Genie One across workspaces (Unity Gateway MCP service)
+
+**Question:** can Genie One in the control workspace call the build workspace's sandbox (and Jobs) MCP endpoints as the user, through a Unity Gateway MCP service on a schema-level connection?
+**Decides:** pattern P3 in the research note; whether spikes and front-door work can run from one chat.
+
+**Prerequisites:** a schema you own in the control workspace (for example `<catalog>.genie_build_waves`); the build workspace's MCP endpoint URLs for its sandbox service; network path (the control workspace's serverless egress allowed by the build workspace's IP access list, if any).
+
+**Steps**
+
+1. **Stopgap first (bearer token):**
+   * create a short-lived personal access token in the build workspace; store it as a Unity Catalog secret in your schema (`<catalog>.genie_build_waves.build_ws_token`);
+   * Unity Gateway > MCPs > + MCP > Connect an existing MCP server: catalog and schema as above, name `build_ws_sandbox`, new **schema-level HTTP connection** with host `<build-host>`, base path of the sandbox MCP endpoint, bearer token from the secret;
+   * load tools, select only the sandbox tools needed (list, run code, read), create the service; grant `EXECUTE` to yourself only;
+   * in Genie One (control workspace) add the service and call: list sandboxes, then run `databricks current-user me` in `<sb>`.
+2. **Per-user OAuth (target state):** ask an account admin of the build workspace's account for a **custom OAuth app integration**: public client with PKCE, scopes `all-apis offline_access openid email profile`, access token 1440 min and refresh token 129600 min (or your policy), redirect URLs `https://<control-host>/login/oauth/http.html` for each host name of the control workspace. Then create a second connection with **OAuth user-to-machine per user**, manual configuration: client id, authorization endpoint `https://<build-host>/oidc/v1/authorize`, token endpoint `https://<build-host>/oidc/v1/token`, scopes as above; register a second service on it and repeat the calls.
+
+**Checks**
+
+| # | Check | Pass |
+|---|---|---|
+| S15.1 | `tools/list` through the service shows only the selected tools | yes |
+| S15.2 | `current-user me` in `<sb>` returns you (both auth variants) | same user |
+| S15.3 | A long command (validate) runs detached and its log is read on a later call | exit 0 |
+| S15.4 | Usage rows in `system.ai_gateway.usage` for the service | present |
+| S15.5 | A user without `EXECUTE` cannot call the service | denied |
+| S15.6 | Per-user OAuth: the build workspace's audit log shows your identity, not a shared one | yes |
+
+**Cleanup:** keep the services if they pass; revoke and delete the bearer token and its secret once per-user OAuth works.
+
+## Recording results
+
+For each spike: write `<scratch>/out/<spike>.md`, then a short session summary in `docs/sessions/` and the result line in the research doc's spike table (decided, with the date). A failed check is a finding, not a blocker for the others, except: S1 needs S0 and S8.

@@ -39,6 +39,8 @@ The monitor picks the form in the proposal; `level5_check` checks the budget and
 
 ### 3.3 Where the CLI runs
 
+For how a Genie One conversation in another workspace can drive this sandbox (or the build workspace in general), see [Driving another workspace from one Genie One](../../research/2026-12-24_cross-workspace-genie-one-control.md).
+
 Spike instances need `bundle deploy` and `jobs run-now`, which a Genie Code task cannot run itself. The monitor uses **its own persistent builder sandbox** (`gbw-monitor-<owner>`), created on the first spike with the Sandbox SDK, with the CLI authenticated as the developer (A4) and no Git credential beyond push to `spike/*` branches. Commands longer than one call are run detached with a log, read by later ticks (item 36 pattern). Q3.
 
 ### 3.4 Running and comparing

@@ -28,10 +28,12 @@ All owner decisions are logged in the L100 decision log: A1-A6 (research), R1-R7
 
 * Item 43 (found by reading code): session jobs lack `run_as`; not reproduced live.
 * The GitHub MCP connector can read but not write to the org's repos (403); Git in the workspace and in Genie Code job tasks is unaffected.
-* Genie code execution in the Genie workspace reaches the FEVM API (401 without a credential) but cannot create Databricks Sandboxes or run the CLI; a notebook-created persisted sandbox with a FEVM profile (spike S0) is proposed so a Genie One chat can drive FEVM spikes.
+* Genie One's code execution in the design workspace reaches the build workspace's API (401 without a credential) but cannot create Databricks Sandboxes or run the CLI, and the Sandbox API is not available in the design workspace. Cross-workspace options are written up in `docs/research/2026-12-24_cross-workspace-genie-one-control.md` (customer-neutral).
 
 ## Follow-ups
 
-* Spikes: S0 (Genie One driving FEVM through a notebook-created sandbox), S8 (push from a gate notebook, queue), S1 (one tick end to end), then S3/S3b, S6, S7, S11, S12; S13 when the bakehouse3 shadow rows arrive with the GOMK SDK Build 2 results.
+* Spike runbook `docs/plans/2026-12-24_level5-spikes-runbook.md` (S0, S8, S1, S15 with pass checks) and hand-off prompt `docs/prompts/level5-spikes-handoff.md` for a Genie One chat in the build workspace.
+
+* Spikes: S0 (Genie One in the build workspace driving a persisted builder sandbox created by `scripts/create_builder_sandbox` with `auth_mode=native`), S15 (one Genie One across workspaces through a Unity Gateway MCP service), S8 (push from a gate notebook, queue), S1 (one tick end to end), then S3/S3b, S6, S7, S11, S12; S13 when the bakehouse3 shadow rows arrive with the GOMK SDK Build 2 results.
 * Prerequisites before building: item 43, W1 (owner decisions), W2 (preconditions), W4 (`fresh_since`), the item 40 helper.
 * Items 44-46 (hygiene).
