@@ -12,6 +12,8 @@ Order: **S0 -> S8 -> S1**; S15 in parallel, whenever its prerequisites are ready
 
 ## S0. A Genie One chat drives a builder sandbox
 
+**Result (2026-12-25): passed.** See the research doc's spike table and `<scratch>/out/S0.md`.
+
 **Question:** can Genie One in the build workspace run the CLI as the user, deploy and read jobs, through a persisted sandbox created by `scripts/create_builder_sandbox`?
 **Decides:** whether S8 and S1 (and later spikes) run hands-on from chat; L200-07's builder sandbox.
 

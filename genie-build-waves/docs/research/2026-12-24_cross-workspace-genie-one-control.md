@@ -45,7 +45,8 @@ Nothing to build. Keep design notes, plans and decisions in Git so a conversatio
 * **Git:** the sandbox comes with a Databricks-provided Git credential helper that uses the sandbox's own Databricks credential to fetch the user's linked Git credential (the same one Git folders use), so commits and pushes run as the user with no token to manage (observed 2026-12-24: local commit and an authenticated `push --dry-run` worked). It lasts as long as the sandbox credential (up to 24 hours per start).
 * Genie One in the same workspace runs commands in it by id with `system.ai.sandbox` `run_code`; anything longer than one call runs detached with a log file read on a later turn.
 * The sandbox MCP connector offers create, run code and delete only (observed 2026-12-24: no list, stop or start), so stop, start and status stay in the notebook (or the SDK).
-* The CLI's credential file is supplied by the platform at runtime rather than stored in the persistent home; confirm it is supplied again after a stop and start before relying on long-lived sandboxes.
+* The CLI's credential file is supplied by the platform at runtime rather than stored in the persistent home; it is supplied again after a stop and start (observed 2026-12-25).
+* **A stop is not a lock:** `run_code` on a stopped sandbox starts it again by itself (observed 2026-12-25, about 20 s). Anything that can call `run_code` keeps the sandbox running and billing; to make sure it stays off, delete it, or stop it and stop calling it. Check state with the notebook's `status` action.
 * Re-run the notebook to restart after the 24-hour limit. Data in the sandbox home may be purged once at the end of the Beta, so keep nothing there that the notebook cannot recreate.
 
 ### P3. Unity Gateway MCP service across workspaces (*spike*)
