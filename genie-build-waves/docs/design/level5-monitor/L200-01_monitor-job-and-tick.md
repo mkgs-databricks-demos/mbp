@@ -35,7 +35,7 @@ The agent itself (C4) is L200-02; the journal and decision files (C5, C8) are L2
 New file `resources/build_waves_monitor.job.yml`:
 
 * `name: "${var.project_name}: Build Waves Monitor"`, `run_as: ${var.run_as}` (decision A4: the developer by default), `max_concurrent_runs: 1`.
-* **Queue: enabled** (owner decision Q1, 2026-12-23; replaces item 37 M1's "no queueing"). With queueing off, a push that arrives while a tick runs is skipped, and if that push was the run's final `build_verdict`, nothing looks again until the hourly tick. With queueing on, the push waits and runs right after; `tick_check` makes a run with no change cost seconds.
+* **Queue: enabled** (owner decision Q1, 2026-12-23; replaces item 37 M1's "no queueing"; **confirmed by spike S8, 2026-12-25**: with the queue off, overlapping pushes were `SKIPPED` with `MAXIMUM_CONCURRENT_RUNS_REACHED` although `run_now` returned a run id; with it on, every push ran in order). With queueing off, a push that arrives while a tick runs is skipped, and if that push was the run's final `build_verdict`, nothing looks again until the hourly tick. With queueing on, the push waits and runs right after; `tick_check` makes a run with no change cost seconds.
 * **Schedule:** `quartz_cron_expression: "0 7 * * * ?"` (minute 7 of every hour), `timezone_id: UTC`, `pause_status: PAUSED` at deploy. `monitor start` unpauses it (section 3.6); `tick_pause` pauses it.
 * **Job parameters:** `build_job_id` (default `${resources.jobs.build_waves.id}`), `build_run_id` (empty on scheduled ticks), `reason` (`schedule`, `run_start`, `wave_end`, `verdict`, `owner`), `wave`, `level` (`0`-`5`, default `0` = off), `max_repairs`, `level5_mode` (`shadow` default), plus the existing `build_root`, `manifest_path`, `branch`.
 * **Tasks:**
@@ -105,7 +105,7 @@ These are owner actions; the monitor itself never runs them.
 
 | Requirement | Target |
 |---|---|
-| Wave end to tick start | Under 5 minutes (serverless notebook start + queue) |
+| Wave end to tick start | Under 5 minutes when no agent tick is running (S8: about 0 s for an idle job; each queued push waits about one tick length). A push queued behind an agent tick waits for that tick (up to `tick_timeout_minutes`); acceptable because the next tick reads the latest state, and several queued pushes collapse into one agent start through the signature check |
 | Hang detection | Within 1 hour (safety schedule) |
 | Empty tick cost | One serverless notebook run of seconds; no Genie Code usage |
 | Push effect on the build | None: never raises, adds one API call to the gate |

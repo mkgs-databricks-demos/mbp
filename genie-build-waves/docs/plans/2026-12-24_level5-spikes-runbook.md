@@ -40,6 +40,8 @@ Order: **S0 -> S8 -> S1**; S15 in parallel, whenever its prerequisites are ready
 
 ## S8. Push from a notebook, with a queued monitor job
 
+**Result (2026-12-25): passed; D1 confirmed.** See the research doc's spike table and `<scratch>/out/S8.md`.
+
 **Question:** does a fire-and-forget `run_now` from a notebook task start a monitor job reliably, and does `max_concurrent_runs: 1` with the queue on keep every push (none skipped)?
 **Decides:** L200-01 C1 and the queue setting (D1); L300-05 failure handling.
 

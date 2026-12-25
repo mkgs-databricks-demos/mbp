@@ -39,6 +39,9 @@ A failed push never changes a task's result.
 
 ## 4. Queue behaviour
 
+Spike S8 (2026-12-25) results: queue on, three pushes 2 s apart all ran in order (waits 0, 72, 142 s behind a 60 s tick); queue off, pushes 2 and 3 got run ids from `run_now` but ended `SKIPPED` (`MAXIMUM_CONCURRENT_RUNS_REACHED`, termination `MAX_CONCURRENT_RUNS_EXCEEDED`) within about 1 s. Therefore: `status: pushed` means **queued**, not ticked; the heartbeat (`last_check.json`) is the proof that a tick ran; latency is measured as `start_time + queue_duration` (a queued run's `start_time` is its queue time).
+
+
 With `max_concurrent_runs: 1` and the queue on, a push during a running tick is queued and starts when the tick ends. Several queued pushes each run `tick_check`; only the first after a state change starts the agent (same signature afterwards). Spike S8 confirms queued runs are kept (not skipped) and measures the delay.
 
 ## 5. Identities and permissions
