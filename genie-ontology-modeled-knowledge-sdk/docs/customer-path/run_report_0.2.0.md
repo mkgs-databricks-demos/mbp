@@ -13,7 +13,7 @@ P2-5 runs the customer path twice on `samples.bakehouse` with the published 0.2.
 | Git folder, branch | repo `159535215544795`, `genie-build-bakehouse2` | repo `159535215548363`, `genie-build-bakehouse3` |
 | Build job, passing run | `666197277893038`, run `557758343291315` | `570254609566374`, run `780404945425020` |
 | Target schema | `hls_fde_dev.bakehouse2_ontology` | `hls_fde_dev.bakehouse3_ontology` |
-| Pages domain | `03bc5dd2-aefe-4081-acc3-570eb6e6c78b` | `d3e01d7d-3bd8-4049-80f2-a4f9a1ffc8c3` |
+| Pages domain | `<bakehouse2_pages_domain_id>` | `<bakehouse3_pages_domain_id>` |
 | Preview settings | all `off` | `mv_relationships`, `query_time_joins`, `wikis`, `pages_publish` apply; `domain_creation` requested apply, effective suggest; `subagents_mode`, `local_mv_mode` suggest |
 
 ## Verdict
