@@ -56,6 +56,8 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 44 | Internal identifiers in a public repo (added 2026-12-23) | Open. Plan and session docs on `main` carry the workspace host, job, run and object ids, a Genie Code automation path, service principal application ids, the owner's email and admin group names | Adopt (owner, 2026-12-23) | No |
 | 45 | `prod` target hardcodes the owner (added 2026-12-23) | Open. `databricks.yml` says "keep it generic" but `prod` sets the owner's email in `root_path`, `run_as` and the `run_as` variable | Adopt (owner, 2026-12-23) | No |
 | 46 | Backlog document upkeep (added 2026-12-23) | Open. The header still says items 14-32 are not on `main`; items 36, 37 and 39-42 have summary rows but no sections | Adopt (owner, 2026-12-23) | No |
+| 47 | Superseded Genie automations from before the item 39 fix stay forever (added 2026-12-25) | Open. A 2026-12-25 read-only audit of one workspace found 56 automations recorded by older setup runs of five live instances, replaced by later setup runs and referenced by no job task; the user's automation list hides API-created automations, so they were found only by joining setup runs' `configuration_ids` with every job's tasks. Orphans recorded only by deleted setup jobs cannot be found this way | Adopt (owner, 2026-12-25) | No; helps automation headroom (L400) |
+| 48 | Scratch-instance classification by suffix is too broad (added 2026-12-25) | Open. The audit's rule "suffix starts with `-s`" also matched non-scratch instances (`-sgt-…`); no deletion was affected | Adopt (owner, 2026-12-25; with 47) | No |
 | P1-P8 | Build efficiency proposals from Clean Rooms SDK Build 2 (added 2026-12-15) | P2, P4, P8 done 2026-12-15 (branch `mg-genie-build-waves-efficiency-p2-p4-p8`); P5 done 2026-12-21 (the build ledger is the monitor hand-off file; monitor skill section 0 step 9 reads it, checks it is fresh and takes the repair budget from it); P1 done with item 7 (2026-12-22: `status_check` fails a `blocked` iteration whatever its `blocked_on`, so a repair re-runs it); P6 done 2026-12-22 (`protected_resources`, `blackout_windows`, `blackout_margin_minutes`: setup checks, session prompt, gate `protected_hits`, `BLACKOUT` at `w<w>_sync`, ledger `budget.blackout_repairs`; scratch end-to-end passed; plan `2026-12-22_protected-resources-and-monitor-read-plan.md`); P3 open; P7 deferred | Decided: see [2026-12-13_build-efficiency-proposals.md](2026-12-13_build-efficiency-proposals.md#decisions-2026-12-15) | P3 recommended before the next build in a shared folder |
 
 Items that should be built together (each section also says so):
@@ -636,6 +638,22 @@ Proposed: **adopt** (owner, 2026-12-23). Use `${workspace.current_user.userName}
 
 Proposed: **adopt** (owner, 2026-12-23). Refresh the header, add short sections for 39-42 (36 and 37 keep pointing to their plans), and keep the "Done when" decision state in step with the table.
 
+## 47. Superseded Genie automations stay forever
+
+Before item 39's fix, every redeploy or re-setup created four new Genie automations and left the old ones. They count toward the Genie automation limit (200, reported by the platform as `maximum number of Genie automations`), are not shown in the user's automation list when created through the API, and are never reused (setup reuses only the newest successful setup run's ids). A 2026-12-25 audit found 56 such leftovers across five live instances and freed them by hand, after a reference check against every job's tasks.
+
+Proposed: **adopt** (owner, 2026-12-25). Add `scripts/cleanup_superseded_automations.py` (and a setup option, default off):
+
+1. Collect every `configuration_id` referenced by any task of any job the caller can see (`jobs/list?expand_tasks=true`, all pages, including `for_each` inner tasks; `jobs/get` for jobs with more than 100 tasks).
+2. Collect the ids recorded by each instance's setup runs (successful runs' `configuration_ids`), grouped by instance and by run.
+3. Candidates: recorded, still existing, readable by the caller, and referenced by no job task; exclude the newest successful setup run's ids of every instance.
+4. `--list` (default) writes a report (id, name, created time, recording setup run, instance, live or destroyed); `--delete` requires the exact id list from a report produced in the same run, re-checks references immediately before each delete, deletes one id at a time, stops on the first non-2xx other than 404, and verifies 404 afterwards.
+5. Document the limit: orphans recorded only by deleted setup jobs are invisible to this method.
+
+## 48. Scratch-instance classification
+
+Grouping candidates by "scratch" instance used "suffix starts with `-s`", which also matches ordinary suffixes. Proposed: **adopt** (owner, 2026-12-25; with item 47). Classify an instance as scratch only by an explicit marker: a `scratch: true` manifest field or bundle variable, or a job name prefix `[scratch]`; treat everything else as live. Never let the classification alone select ids for deletion.
+
 ## Platform asks
 
 Product gaps found by spikes that the framework cannot fix itself. Re-check each against current docs before raising it.
@@ -663,5 +681,6 @@ Decision state (2026-12-19):
 * **Next session, from 2026-12-20 (`docs/sessions/2026-12-20_item-34-spn-run-as-setup-fixes.md`):** confirm item 34's decision; a deploy with `run_as` in the vars file; setup on a real instance with `monitor_principal` set; item 7 / P1 phases 2-7 and ledger phases 2, 3, 5, 6 after build 2.
 
 * **Confirmed adopt 2026-12-23, not started:** 43, 44, 45, 46 (from the 2026-12-23 review of `main` after PR #26).
+* **Confirmed adopt 2026-12-25, not started:** 47, 48 (from the automation audit during spike S1).
 
 The owner confirmed items 23-32 on 2026-12-19: 23, 24, 27, 28, 29, 30 (already built in batch A), 25, 26, 31 (adopt) and 32 (defer). The same day the owner confirmed adopt for the remaining proposed items: 4, 8, 10, 11, 12, 16, 17, 18 and 22. On 2026-12-21 the owner confirmed adopt for items 33 and 38 (then numbered 34).
