@@ -16,7 +16,7 @@
   "start_checks": {"at": "...", "identity": "...", "effective_level": 4, "skill_source": "mcp:<fqn>",
                    "skill_matches_repo": true, "git_folder_read": "ok", "ledger_read": "ok",
                    "routes": {"genie_one": "ok", "slack": "ok|failed: <error>|none"}},
-  "cursor": {"sig": "<sha256>", "run_id": "<id>", "repair_count": 0, "last_post_at": "...",
+  "cursor": {"sig": "<sha256>", "run_id": "<id>", "repair_count": 0, "branch_head": "<sha>", "last_post_at": "...",
              "last_owner_message_at": "...", "last_item_id": "..."},
   "actions": [{"id": "a-0001", "at": "...", "tick_run_id": "<id>", "kind": "repair|fresh_run|commit_push|run_job|setup_run|spike_start|spike_cleanup|second_build_start|escalate|post|answer|record_decision|label",
                "args": {}, "result": "ok|refused: <check>|error: <msg>", "frame_id": null, "decision_id": null,
@@ -38,7 +38,9 @@ Rules: `actions`, `escalations`, `spikes` append-only (state changes are new fie
 
 ## 2. Heartbeat (`<status_dir>/monitor/last_check.json`)
 
-`{"at", "tick_run_id", "reason", "sig", "needs_agent", "pause", "changes_count", "notes": []}` (overwritten each tick).
+`{"at", "tick_run_id", "reason", "sig", "branch_head", "needs_agent", "pause", "changes_count", "notes": []}` (overwritten each tick).
+
+**Signature inputs** (L200-01 3.3 rule 4), hashed with SHA-256 over a canonical JSON array: `[run_id, repair_count, sorted([task_key, life_cycle_state, result_state] per task), ledger.updated_at, branch_head]`. `branch_head` is the 40-character remote head SHA of the build branch, or `"unknown"` when `ls-remote` fails (recorded in `notes`; an unknown head never wakes the agent by itself).
 
 ## 3. Decision frame (`<status_dir>/monitor/frames/<frame_id>.json`)
 

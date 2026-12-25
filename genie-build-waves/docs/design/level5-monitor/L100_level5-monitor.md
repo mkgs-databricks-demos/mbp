@@ -226,6 +226,7 @@ Planned documents in `docs/design/level5-monitor/` (each L200 is one assignable 
 | D21 | 2026-12-24 | One persistent builder sandbox per owner (L200-07 Q3) |
 | D22 | 2026-12-24 | General gate: 20 labelled decisions from 3 projects, 0.9 same option, 0.9 evidence pass, no irreversible disagreement (L200-05) |
 | D23 | 2026-12-24 | `ai_decide` checks the agent's kind classification, confidence 0.8 (L200-04 Q4) |
+| D24 | 2026-12-25 | `tick_check` signature includes the build branch's remote head SHA, so an owner push wakes the monitor; fixes outside Git and the run still need an owner answer (L200-01 3.3, L300-02) |
 
 ## 16. Open questions
 
