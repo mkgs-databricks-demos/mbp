@@ -1,6 +1,6 @@
 # Report: Regional sales, Europe 1995 (as produced by Genie, build 2)
 
-Persona: Regional sales manager, Europe. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`01f1fb07f107188b9b8c59f40dc3031f`) on space `01f1e8a428241105b01bbc2f4e355e30`, started 2026-12-18T17:24:55Z. Ground truth (unchanged file, md5 `7a4f5e3aa923cbc6e5eba21b70f42445`) ran 17:20:59Z-17:21:11Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
+Persona: Regional sales manager, Europe. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`<regional_sales_europe_conv_id>`) on space `<genie_space_id>`, started 2026-12-18T17:24:55Z. Ground truth (unchanged file, md5 `<regional_sales_europe_gt_md5>`) ran 17:20:59Z-17:21:11Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
 
 | Turn | Question | Metric view used | Genie answer | Grade |
 |---|---|---|---|---|

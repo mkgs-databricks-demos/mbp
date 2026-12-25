@@ -235,7 +235,7 @@ IDs start at C1. Requests marked **(genie-build-waves)** change the framework, n
 
 **Evidence.** Row 41; `.local/build-2.json` read 2026-12-24.
 
-**Change.** Owner adds `customer_path_baseline_root` = `/Workspace/Users/matthew.giglia@databricks.com/mbp-bakehouse2/customer-path/bakehouse2` (passing run `557758343291315`). For build 3, the run plan template lists both keys in its last step.
+**Change.** Owner adds `customer_path_baseline_root` = `<customer_path_baseline_root>` (passing run `557758343291315`). For build 3, the run plan template lists both keys in its last step.
 
 **Files.** `.local/build-2.json` (owner), `docs/customer-path/run_plan.md` step 15.
 

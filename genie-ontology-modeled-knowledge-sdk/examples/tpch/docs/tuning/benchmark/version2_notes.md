@@ -1,6 +1,6 @@
 # TPC-H benchmark version 2 notes (build-2 session 69, B39)
 
-Checked 2026-12-18. Method: each tokenized `expected_sql` rendered with `examples/tpch/docs/registration/resolved_target.json` (`hls_fde_dev.dev_matthew_giglia_ontology`) and run read-only on warehouse `24087b85239cacac` through the Statement Execution API.
+Checked 2026-12-18. Method: each tokenized `expected_sql` rendered with `examples/tpch/docs/registration/resolved_target.json` (`${catalog}.${schema}`) and run read-only on warehouse `24087b85239cacac` through the Statement Execution API.
 
 ## What changed in version 2
 

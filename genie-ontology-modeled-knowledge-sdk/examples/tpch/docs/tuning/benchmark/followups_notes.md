@@ -1,6 +1,6 @@
 # TPC-H follow-up chain notes (build-2 session 69, B38)
 
-Checked 2026-12-18. Method: each turn's tokenized `expected_sql` rendered with `examples/tpch/docs/registration/resolved_target.json` (`hls_fde_dev.dev_matthew_giglia_ontology`) and run read-only on warehouse `24087b85239cacac` through the Statement Execution API. Chains were written from the metric views and `docs/evaluation/personas.md`, not from the report ground-truth SQL.
+Checked 2026-12-18. Method: each turn's tokenized `expected_sql` rendered with `examples/tpch/docs/registration/resolved_target.json` (`${catalog}.${schema}`) and run read-only on warehouse `24087b85239cacac` through the Statement Execution API. Chains were written from the metric views and `docs/evaluation/personas.md`, not from the report ground-truth SQL.
 
 ## Chains per persona report theme
 

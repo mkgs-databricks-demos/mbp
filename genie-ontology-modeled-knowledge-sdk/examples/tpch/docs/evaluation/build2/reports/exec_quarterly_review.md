@@ -1,6 +1,6 @@
 # Report: Executive 1997 quarterly review (as produced by Genie, build 2)
 
-Persona: VP Supply Chain. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`01f1fb07818b14019a7f35931223d211`) on space `01f1e8a428241105b01bbc2f4e355e30`, started 2026-12-18T17:21:48Z. Ground truth (unchanged file, md5 `4a8813aa35d07df61ddb9bac68a2c59f`) ran 17:20:49Z-17:20:59Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
+Persona: VP Supply Chain. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`<exec_quarterly_review_conv_id>`) on space `<genie_space_id>`, started 2026-12-18T17:21:48Z. Ground truth (unchanged file, md5 `<exec_quarterly_review_gt_md5>`) ran 17:20:49Z-17:20:59Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
 
 | Turn | Question | Metric view used | Genie answer | Grade |
 |---|---|---|---|---|

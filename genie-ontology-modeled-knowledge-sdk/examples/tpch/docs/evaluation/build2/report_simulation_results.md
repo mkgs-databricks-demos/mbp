@@ -1,6 +1,6 @@
 # Report simulation results: TPC-H Supply Chain Agent (build 2 rerun)
 
-Build 2, wave 2-16, session 78, job run 178094543742064, run 2026-12-18 (UTC). Agent: space `01f1e8a428241105b01bbc2f4e355e30` (`[dev matthew_giglia] TPC-H Supply Chain Agent`, as deployed by session 77), warehouse `24087b85239cacac`. Personas, briefs and rubric: [../personas.md](../personas.md) (unchanged). Ground truth: [../ground_truth/](../ground_truth/) (unchanged). Build-1 results: [../report_simulation_results.md](../report_simulation_results.md). Reports as Genie produced them in this run: [reports/](reports/).
+Build 2, wave 2-16, session 78, job run 178094543742064, run 2026-12-18 (UTC). Agent: space `<genie_space_id>` (`[dev matthew_giglia] TPC-H Supply Chain Agent`, as deployed by session 77), warehouse `24087b85239cacac`. Personas, briefs and rubric: [../personas.md](../personas.md) (unchanged). Ground truth: [../ground_truth/](../ground_truth/) (unchanged). Build-1 results: [../report_simulation_results.md](../report_simulation_results.md). Reports as Genie produced them in this run: [reports/](reports/).
 
 Independence: as in build 1, nothing under `examples/tpch/docs/tuning/` and no agent instructions, example SQL or benchmarks were read. The turn wording was taken verbatim from the `-- turn N:` comments.
 
@@ -15,10 +15,10 @@ Independence: as in build 1, nothing under `examples/tpch/docs/tuning/` and no a
 
 | Report | Ground-truth md5 | GT ran (UTC) | Genie conversation | Started (UTC) | GT SUCCEEDED |
 |---|---|---|---|---|---|
-| exec_quarterly_review | `4a8813aa35d07df61ddb9bac68a2c59f` | 17:20:49-17:20:59 | `01f1fb07818b14019a7f35931223d211` | 17:21:48 | 10/10 |
-| regional_sales_europe | `7a4f5e3aa923cbc6e5eba21b70f42445` | 17:20:59-17:21:11 | `01f1fb07f107188b9b8c59f40dc3031f` | 17:24:55 | 10/10 |
-| procurement_supplier_profit | `b251ceab9ec9adaf288ad293c2bba5a1` | 17:21:11-17:21:22 | `01f1fb085d8714829d6c0544a3b645d1` | 17:27:57 | 10/10 |
-| fulfillment_quality | `2572b3c32538f64037e78fc3e054a158` | 17:21:22-17:21:30 | `01f1fb08c82d1458a2b9f137c0c4c6f5` | 17:30:56 | 10/10 |
+| exec_quarterly_review | `<exec_quarterly_review_gt_md5>` | 17:20:49-17:20:59 | `<exec_quarterly_review_conv_id>` | 17:21:48 | 10/10 |
+| regional_sales_europe | `<regional_sales_europe_gt_md5>` | 17:20:59-17:21:11 | `<regional_sales_europe_conv_id>` | 17:24:55 | 10/10 |
+| procurement_supplier_profit | `<procurement_supplier_profit_gt_md5>` | 17:21:11-17:21:22 | `<procurement_supplier_profit_conv_id>` | 17:27:57 | 10/10 |
+| fulfillment_quality | `<fulfillment_quality_gt_md5>` | 17:21:22-17:21:30 | `<fulfillment_quality_conv_id>` | 17:30:56 | 10/10 |
 
 Ground-truth statement ids (turn: id):
 

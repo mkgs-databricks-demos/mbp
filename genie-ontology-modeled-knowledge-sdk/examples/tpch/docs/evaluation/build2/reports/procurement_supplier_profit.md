@@ -1,6 +1,6 @@
 # Report: Procurement supplier profit and stock value (as produced by Genie, build 2)
 
-Persona: Procurement lead. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`01f1fb085d8714829d6c0544a3b645d1`) on space `01f1e8a428241105b01bbc2f4e355e30`, started 2026-12-18T17:27:57Z. Ground truth (unchanged file, md5 `b251ceab9ec9adaf288ad293c2bba5a1`) ran 17:21:11Z-17:21:22Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
+Persona: Procurement lead. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`<procurement_supplier_profit_conv_id>`) on space `<genie_space_id>`, started 2026-12-18T17:27:57Z. Ground truth (unchanged file, md5 `<procurement_supplier_profit_gt_md5>`) ran 17:21:11Z-17:21:22Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
 
 | Turn | Question | Metric view used | Genie answer | Grade |
 |---|---|---|---|---|

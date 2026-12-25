@@ -9,7 +9,7 @@ P2-5 runs the customer path twice on `samples.bakehouse` with the published 0.2.
 | | Previews off (baseline) | Previews on |
 |---|---|---|
 | `.local/build-2.json` key | `customer_path_baseline_root` (**missing**, owner action [C18](../plans/build-3/REQUESTS.md#c18-record-both-customer-path-roots)) | `customer_path_root` |
-| Root | `/Workspace/Users/matthew.giglia@databricks.com/mbp-bakehouse2/customer-path/bakehouse2` | `/Workspace/Users/matthew.giglia@databricks.com/mbp-bakehouse3/customer-path/bakehouse3` |
+| Root | `<customer_path_baseline_root>` | `<customer_path_root>` |
 | Git folder, branch | repo `159535215544795`, `genie-build-bakehouse2` | repo `159535215548363`, `genie-build-bakehouse3` |
 | Build job, passing run | `666197277893038`, run `557758343291315` | `570254609566374`, run `780404945425020` |
 | Target schema | `hls_fde_dev.bakehouse2_ontology` | `hls_fde_dev.bakehouse3_ontology` |
@@ -51,7 +51,7 @@ Shared benchmark: **version 6**, 139 single-turn questions plus 8 follow-up chai
 
 | Metric (version 6, Chat) | `bakehouse2`, previews off | `bakehouse3`, previews on |
 |---|---|---|
-| Source | owner rescore of the final agent (after tuning iteration 6), eval run `01f1fcb7354413f69cf1e31bb28e6c9f` | like-for-like number in `docs/tuning/tuning_summary.md`, tuning iteration 7 |
+| Source | owner rescore of the final agent (after tuning iteration 6), eval run `<bakehouse2_eval_run_id>` | like-for-like number in `docs/tuning/tuning_summary.md`, tuning iteration 7 |
 | All 139 single-turn | **131/139 (94.2%)** | **133/139 (95.7%)** |
 | Tuning split | 102/106 (96.2%) | 102/104 (98.1%) |
 | Holdout split | 29/33 (87.9%) | 31/35 (88.6%) |
@@ -118,6 +118,6 @@ Every intervention links a documented prerequisite or a build-3 request. Full ro
 
 ## Owner actions
 
-1. Add `customer_path_baseline_root` = `/Workspace/Users/matthew.giglia@databricks.com/mbp-bakehouse2/customer-path/bakehouse2` to `.local/build-2.json` (P2-5 done_when; session 81 cannot edit `.local/`).
+1. Add `customer_path_baseline_root` = `<customer_path_baseline_root>` to `.local/build-2.json` (P2-5 done_when; session 81 cannot edit `.local/`).
 2. Decide the build-3 requests C1-C18.
 3. `bakehouse3` open items R1-R6 (domain probe, domain decision, re-apply and publish wikis, source-table wikis, page certification).

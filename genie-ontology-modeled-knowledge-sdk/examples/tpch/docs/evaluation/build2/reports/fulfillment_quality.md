@@ -1,6 +1,6 @@
 # Report: Fulfillment and quality (as produced by Genie, build 2)
 
-Persona: Fulfillment and quality lead. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`01f1fb08c82d1458a2b9f137c0c4c6f5`) on space `01f1e8a428241105b01bbc2f4e355e30`, started 2026-12-18T17:30:56Z. Ground truth (unchanged file, md5 `2572b3c32538f64037e78fc3e054a158`) ran 17:21:22Z-17:21:30Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
+Persona: Fulfillment and quality lead. Build 2, wave 2-16, session 78, job run 178094543742064. One Genie conversation (`<fulfillment_quality_conv_id>`) on space `<genie_space_id>`, started 2026-12-18T17:30:56Z. Ground truth (unchanged file, md5 `<fulfillment_quality_gt_md5>`) ran 17:21:22Z-17:21:30Z the same day, before the conversation. Text below is Genie's reply per turn (cut at about 260 characters).
 
 | Turn | Question | Metric view used | Genie answer | Grade |
 |---|---|---|---|---|
