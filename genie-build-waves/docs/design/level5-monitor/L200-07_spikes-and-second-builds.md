@@ -39,6 +39,8 @@ The monitor picks the form in the proposal; `level5_check` checks the budget and
 
 ### 3.3 Where the CLI runs
 
+**Launch rule (spike S1, 2026-12-26):** the builder sandbox must not start or repair runs that contain Genie Code tasks: those runs failed on every Genie Code attempt with the sandbox's delegated credential. The sandbox creates, edits and reads jobs; Genie Code runs are launched by a push notebook task (as the monitor's push already is, L300-05), from the Jobs UI, or by Genie Code itself.
+
 For how a Genie One conversation in another workspace can drive this sandbox (or the build workspace in general), see [Driving another workspace from one Genie One](../../research/2026-12-24_cross-workspace-genie-one-control.md).
 
 Spike instances need `bundle deploy` and `jobs run-now`, which a Genie Code task cannot run itself. The monitor uses **its own persistent builder sandbox** (`gbw-monitor-<owner>`), created on the first spike with the Sandbox SDK, with the CLI authenticated as the developer (A4) and no Git credential beyond push to `spike/*` branches. Commands longer than one call are run detached with a log, read by later ticks (item 36 pattern). Q3. Spike S0 (2026-12-25): the sandbox restarts by itself on the next `run_code` after an idle stop, so a tick needs no start step; home and credential survive a restart. Because any call restarts it, cost control is the inactivity stop plus not calling it, and `delete` when the project ends.

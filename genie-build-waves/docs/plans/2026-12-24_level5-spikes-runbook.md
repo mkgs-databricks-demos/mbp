@@ -69,6 +69,12 @@ Order: **S0 -> S8 -> S1**; S15 in parallel, whenever its prerequisites are ready
 
 ## S1. One tick end to end
 
+**Result (2026-12-27): passed.** S1.1-S1.4 and S1.6 pass; S1.5: agent ticks 79-93 s, tick with no change 16 s; proposed `tick_timeout_minutes` 5. See the research doc and `<scratch>/out/S1.md`.
+
+**Update (2026-12-26): resumed.** Cause of the failures: Genie Code runs launched or repaired from the builder sandbox fail; launch from the browser or a push notebook instead. T0 re-run from the browser gave the planned baseline (run 182919028981129: 01 pass, 02 blocked on `external_fix`, gate fail, `BUILD_FAILED`). Remaining steps: create `tick_check` and `[scratch] s1-monitor` from the sandbox, add the Genie Code `monitor` task in the UI, launch ticks outside the sandbox.
+
+**Status (2026-12-25): paused before T0.** The scratch instance `-s1-tick` is deployed and set up (branch `mg-gbw-s1-tick`, manifest and vars in `<scratch>/s1/project/`, evidence in `<scratch>/out/S1.md`). Genie Code job tasks failed workspace-wide from about 07:07Z with a platform error (backlog item 49), so smoke and the first build run could not start sessions. To resume: run the `-s1-tick` smoke once; when it passes, re-run setup (it also restores the capability probe task changed during troubleshooting), then T0. Decisions already taken: tick 2 is driven by an owner answer (D-A); four ticks (D-B); `repair_run` without `job_parameters`; the agent writing the journal is a spike shortcut. Also note: CLI 1.31 needs `jobs run-now --json '{"job_id": <id>, ...}'` (no positional id with `--json`).
+
 **Question:** can a monitor job (deterministic `tick_check` plus a Genie Code task) notice a planted transient failure in a scratch build, repair it through a named action, record it in a journal, and stay quiet when nothing changed?
 **Decides:** L200-01 rules, L200-02 prompt rules (named resources, one acting step), tick timeout (D12), cost per tick.
 
