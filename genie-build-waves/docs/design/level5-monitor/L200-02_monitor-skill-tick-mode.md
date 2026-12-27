@@ -79,7 +79,7 @@ Stored in the journal and reported in the first post:
 
 ### 3.6 Limits and timeouts
 
-* Task timeout `tick_timeout_minutes` (default 20; decision Q3); Genie Code step limit as configured. If a tick ends before recording, C14 has either recorded the step (it records before returning) or not acted; the next tick reads the journal and the run, never assumes.
+* Task timeout `tick_timeout_minutes` (default 12, revised 2026-12-27 from 20 after spike S1; decision Q3); Genie Code step limit as configured. If a tick ends before recording, C14 has either recorded the step (it records before returning) or not acted; the next tick reads the journal and the run, never assumes.
 * Retries: the monitor task gets the framework's `task_retries` for `start_agent_run` errors only.
 
 ## 4. Non-functional requirements
@@ -105,6 +105,6 @@ Stored in the journal and reported in the first post:
 
 1. **Q1 How the agent calls C14:** import the module in Genie Code's own code execution from the deployed bundle files. C14 is also built as its own executable (a `python -m` entry point that can be packaged as a small SDK command line tool), so the same code runs from a notebook, a sandbox or a terminal.
 2. **Q2 Code review at the end of the build:** done by the monitor task with Git in the build Git folder (`runGit`: diff of the build branch against `main`), which works in the workspace and in Genie Code job tasks. The review is written to the repo (session summary) and posted to the owner channels; the 403 seen on 2026-12-23 was only the GitHub MCP connector's write path, so pull-request comments wait for that connector, not the review itself.
-3. **Q3 Tick timeout:** default 20 minutes, configurable (`tick_timeout_minutes` monitor job parameter); raised if spikes S1 and S7 show longer ticks (for example a design spike's comparison).
+3. **Q3 Tick timeout:** default 12 minutes (was 20; revised 2026-12-27 from spike S1, where successful agent ticks took 79-93 s), configurable (`tick_timeout_minutes` monitor job parameter); raised if spikes S1 and S7 show longer ticks (for example a design spike's comparison).
 
 None open.

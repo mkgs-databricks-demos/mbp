@@ -214,7 +214,7 @@ Planned documents in `docs/design/level5-monitor/` (each L200 is one assignable 
 | D9 | 2026-12-23 | One project-level labelled set `<plans_dir>/level5_labelled.jsonl`, rows tagged with build and run id (L200-03 Q3) |
 | D10 | 2026-12-23 | Monitor imports C14 in Genie Code code execution; C14 is also a stand-alone executable (L200-02 Q1) |
 | D11 | 2026-12-23 | End-of-build code review with Git in the build Git folder; PR comments wait for the GitHub connector (L200-02 Q2) |
-| D12 | 2026-12-23 | Tick timeout 20 minutes by default, configurable, revisited after spikes (L200-02 Q3) |
+| D12 | 2026-12-23 | Tick timeout 20 minutes by default, configurable, revisited after spikes (L200-02 Q3). **Revised 2026-12-27: default 12 minutes** after spike S1 (successful agent ticks 79-93 s; owner chose 12 over the computed 5 to leave room for real builds); revisit after the first real build |
 | D13 | 2026-12-24 | Project rows decide a project's gate; all projects' rows form a general record ("trained in general") (L200-05 Q1) |
 | D14 | 2026-12-24 | Evidence judge per Databricks and MLflow practice (custom `make_judge`, aligned, versioned) plus `ai_decide` as a calibrated second opinion (L200-05 Q2) |
 | D15 | 2026-12-24 | Evaluation on label ticks, verdict tick and on demand (L200-05 Q3) |
