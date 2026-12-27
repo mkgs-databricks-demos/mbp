@@ -65,6 +65,10 @@ Flow: Genie One (control) -> Unity Catalog MCP service -> HTTP connection -> tar
 
 Open points to settle in the spike: the exact MCP endpoint of the target's sandbox (and Jobs) services, whether they accept calls through a Unity Gateway connection, and the round trip of a long-running command.
 
+### P3b. Launcher App with its own MCP (option)
+
+A Databricks App in the target workspace exposes a small set of named MCP tools (status, push a tick, start or repair a build, answer an escalation). The App's own service principal makes the launch calls, so runs still execute as the job's `run_as` while the launcher is a real principal rather than a delegated or sandbox token; launches by a service principal started Genie Code runs normally where sandbox launches did not (2026-12-27). Genie One reaches the App's MCP directly in the same workspace, or through a Unity Gateway MCP service with per-user OAuth from another workspace (P3). The App checks the forwarded caller identity and applies the same guard rules as the job-based monitor. Costs: an always-on App, a principal to grant, and tools to build and test. Avoid the App's on-behalf-of-user token for launches until tested.
+
 ### P4. OAuth device code from a headless machine
 
 `databricks auth login --host <target-host> --profile <name> --use-device-code` shows a verification URL and code; the user approves in a browser on any device and enters the confirmation code back. Requirements: **Workspace Device Code Authorization** enabled in the target workspace, CLI 1.29.0 or later, the default `databricks-cli` client. The token refreshes for up to 24 hours, then the user signs in again. Treat the user code and confirmation code like passwords and only enter a code for a sign-in you started. The bootstrap notebook supports this (`auth_mode=device_code`) by running the login detached in the sandbox and passing the confirmation code through a named pipe.
