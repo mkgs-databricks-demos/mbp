@@ -650,6 +650,7 @@ Proposed: **adopt** (owner, 2026-12-25). Add `scripts/cleanup_superseded_automat
 3. Candidates: recorded, still existing, readable by the caller, and referenced by no job task; exclude the newest successful setup run's ids of every instance.
 4. `--list` (default) writes a report (id, name, created time, recording setup run, instance, live or destroyed); `--delete` requires the exact id list from a report produced in the same run, re-checks references immediately before each delete, deletes one id at a time, stops on the first non-2xx other than 404, and verifies 404 afterwards.
 5. Document the limit: orphans recorded only by deleted setup jobs are invisible to this method.
+6. Verify deletion by name form: a deleted `users/`-parented automation returns 404, but a deleted `tree/`-parented one (setup's current form) returns 403 (observed 2026-12-27). Treat 403 as deleted only when the same caller got 200 just before the DELETE, the DELETE returned 2xx, and the id is absent from the automation list and from every job task; otherwise report it as unverified. The audit log's delete rows confirm it later.
 
 ## 48. Scratch-instance classification
 
