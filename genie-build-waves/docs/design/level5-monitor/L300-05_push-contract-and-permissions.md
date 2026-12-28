@@ -39,6 +39,8 @@ A failed push never changes a task's result.
 
 ## 4. Queue behaviour
 
+**Clean origin required (2026-12-28):** a push only works if its chain did not start with the Databricks Sandbox credential (see L200-01 'Start paths must have a clean origin'); a sandbox-started build or pusher makes every downstream Genie Code task fail.
+
 Spike S8 (2026-12-25) results: queue on, three pushes 2 s apart all ran in order (waits 0, 72, 142 s behind a 60 s tick); queue off, pushes 2 and 3 got run ids from `run_now` but ended `SKIPPED` (`MAXIMUM_CONCURRENT_RUNS_REACHED`, termination `MAX_CONCURRENT_RUNS_EXCEEDED`) within about 1 s. Therefore: `status: pushed` means **queued**, not ticked; the heartbeat (`last_check.json`) is the proof that a tick ran; latency is measured as `start_time + queue_duration` (a queued run's `start_time` is its queue time).
 
 
