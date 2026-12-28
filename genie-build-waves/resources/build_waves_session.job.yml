@@ -55,6 +55,8 @@ resources:
           default: ${var.manifest_path}
         - name: skip_passed_from_run
           default: ""
+        - name: rerun_sessions
+          default: ""
       tasks:
         - task_key: reuse_check
           notebook_task:

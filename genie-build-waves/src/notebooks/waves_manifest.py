@@ -709,15 +709,17 @@ def make_verdict_task(gate_keys: list[str], notebook_path: str) -> dict:
 # run_id is the BUILD run id (the plan's parent_run_id): status files are keyed by it.
 # skip_passed_from_run (plan phase 6, D5): an earlier BUILD run id whose pass status files the
 # session job's reuse_check may copy (session committed on the branch head); empty = never.
+# rerun_sessions (item 40): comma-separated session ids a restart forces to run again; reuse_check
+# never reuses them, even from skip_passed_from_run.
 SESSION_JOB_PARAMS = ["session_id", "title", "wave", "run_id", "continuation", "authorizations",
-                      "branch", "build_root", "manifest_path", "skip_passed_from_run"]
+                      "branch", "build_root", "manifest_path", "skip_passed_from_run", "rerun_sessions"]
 SESSION_TASK_KEY = "session"
 SESSION_CHECK_TASK_KEY = "status_check"
 SESSION_REUSE_TASK_KEY = "reuse_check"  # notebook: copies a passed status file, never raises
 SESSION_REUSED_TASK_KEY = "reused"      # If/else on reuse_check's `reused` value
 SESSION_REUSE_TIMEOUT_MIN = 10
 # Build job parameters (setup resets their defaults; repair_run falls back to them).
-BUILD_JOB_PARAMS = ["branch", "build_root", "manifest_path", "skip_passed_from_run"]
+BUILD_JOB_PARAMS = ["branch", "build_root", "manifest_path", "skip_passed_from_run", "rerun_sessions"]
 
 
 def build_job_parameters(m: dict, build_root: str, manifest_path: str) -> list[dict]:
@@ -773,7 +775,8 @@ def make_session_run_task(task_key: str, session_job_id, params: dict, timeout_m
     task run, so a re-run session in status_check has the same limit. No retries: a failed
     iteration is a deliberate session verdict, and a retry would start a new session job run.
     """
-    job_params = {"skip_passed_from_run": "{{job.parameters.skip_passed_from_run}}", **params,
+    job_params = {"skip_passed_from_run": "{{job.parameters.skip_passed_from_run}}",
+                  "rerun_sessions": "{{job.parameters.rerun_sessions}}", **params,
                   "title": "{{input.title}}"}
     missing = [p for p in SESSION_JOB_PARAMS if p not in job_params]
     if missing:

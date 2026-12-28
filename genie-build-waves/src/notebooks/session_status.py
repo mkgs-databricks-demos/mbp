@@ -563,16 +563,19 @@ def reuse_git_facts(git, files, plan_path=None, since_epoch=None) -> dict | None
 
 
 def reuse_decision(source_run_id, run_id, continuation, source_status, source_problem=None,
-                   current_exists: bool = False, facts: dict | None = None) -> dict:
+                   current_exists: bool = False, facts: dict | None = None, forced: bool = False) -> dict:
     """{"reuse": bool, "reason": str} for one session of a skip-passed fresh run.
 
     source_status / source_problem: read_status_file of status_dir/<source_run_id>/<sid>.json.
     current_exists: this run already has a status file for the session (never overwritten).
     facts: reuse_git_facts, or None when Git could not be read.
+    forced: the session is in the run's rerun_sessions (item 40 restart): never reused.
     """
     src = str(source_run_id or "").strip()
     if not src:
         return {"reuse": False, "reason": "skip_passed_from_run not set"}
+    if forced:
+        return {"reuse": False, "reason": "in rerun_sessions: the restart re-runs this session (item 40)"}
     if src == str(run_id or "").strip():
         return {"reuse": False, "reason": "skip_passed_from_run is this run"}
     if str(continuation or "0").strip() != "0":
@@ -591,6 +594,11 @@ def reuse_decision(source_run_id, run_id, continuation, source_status, source_pr
         return {"reuse": False, "reason": f"plan file changed since run {src}"}
     note = "" if facts.get("plan_changed") is False else " (plan change not checked)"
     return {"reuse": True, "reason": f"run {src} passed and its work is on {str(facts.get('head'))[:12]}{note}"}
+
+
+def rerun_session_ids(value) -> set:
+    """Session ids from the rerun_sessions parameter (comma or whitespace separated)."""
+    return {x.strip() for x in str(value or "").replace(",", " ").split() if x.strip()}
 
 
 def reused_status(source_status: dict, source_run_id, run_id, head, copied_at) -> dict:

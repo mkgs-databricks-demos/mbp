@@ -33,6 +33,10 @@ resources:
         # passed sessions are reused when their work is on the branch head. Empty = run all.
         - name: skip_passed_from_run
           default: ""
+        # Restart after a fix (backlog item 40): comma-separated session ids that run again even
+        # when skip_passed_from_run would reuse them. Empty = none.
+        - name: rerun_sessions
+          default: ""
       tasks:
         # Single placeholder — setup notebook replaces this with the full wave graph
         - task_key: placeholder

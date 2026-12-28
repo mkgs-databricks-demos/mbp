@@ -694,7 +694,8 @@ def test_build_job_parameters():
     params = wm.build_job_parameters(_manifest(), "/b", "/b/waves.json")
     assert [p["name"] for p in params] == wm.BUILD_JOB_PARAMS
     assert {p["name"]: p["default"] for p in params} == {
-        "branch": "feature-x", "build_root": "/b", "manifest_path": "/b/waves.json", "skip_passed_from_run": ""}
+        "branch": "feature-x", "build_root": "/b", "manifest_path": "/b/waves.json", "skip_passed_from_run": "",
+        "rerun_sessions": ""}
 
 
 def test_build_job_params_match_the_bundle_resource():
@@ -710,6 +711,7 @@ def test_session_run_task_forwards_skip_passed_from_run():
     for key in ("w2-0_sessions", "w2-0_continue"):
         jp = tasks[key]["for_each_task"]["task"]["run_job_task"]["job_parameters"]
         assert jp["skip_passed_from_run"] == "{{job.parameters.skip_passed_from_run}}"
+        assert jp["rerun_sessions"] == "{{job.parameters.rerun_sessions}}"  # item 40
     # The inline runner never gets it (not a RUNNER_PARAMS entry)
     inline = _by_key(wm.generate_wave_tasks(m, CFG, GATE))
     assert "skip_passed_from_run" not in inline["w2-0_sessions"]["for_each_task"]["task"]["genie_task"]["parameters"]
@@ -734,7 +736,7 @@ def test_session_job_parameters():
     d = {p["name"]: p["default"] for p in params}
     assert d == {"session_id": "", "title": "", "wave": "", "run_id": "", "continuation": "0",
                  "authorizations": "", "branch": "feature-x", "build_root": "/b",
-                 "manifest_path": "/b/waves.json", "skip_passed_from_run": ""}
+                 "manifest_path": "/b/waves.json", "skip_passed_from_run": "", "rerun_sessions": ""}
 
 
 def test_session_job_params_match_the_bundle_resources():

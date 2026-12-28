@@ -4,7 +4,7 @@
 **Version:** 0.1 (draft)
 **Date:** 2026-12-24
 **Parent:** [L200-04](L200-04_level5-policy-and-decision-helpers.md) 3.3 (`choose_restart_point`); backlog item 40
-**Status:** Draft. Implemented by `src/notebooks/restart_point.py`; pure function over the manifest and a list of changed paths.
+**Status:** Implemented 2026-12-28 in `src/notebooks/restart_point.py` (`choose_restart_point`, `manifest_diff_hits`, `restart_plan`), tests in `tests/test_restart_point.py`. Not yet exercised on a live build.
 
 ## 1. Problem
 
@@ -56,6 +56,21 @@ return {status: "ok", wave: waves[W].wave_id,
 ```
 
 If `affected` is empty and nothing is unknown (only R1 paths), the result is the failed wave (a plain repair).
+
+## 5a. Restart plan: repair or fresh run (added 2026-12-28)
+
+A repair re-runs only **failed** `for_each` iterations, so "repair from `w<W>_sync`" re-runs a session only if its iteration failed. Two cases need a fresh run instead:
+
+* a **passed** session is affected by the fix (the bakehouse3 shape: the fix is in a wave 3 file while wave 4 failed; wave 3's passed sessions must run again);
+* the session's final status came from a **continuation pass** (spike S1: `w<W>_find_incomplete` sees a final status and Excludes `w<W>_continue`, so the session is not re-run).
+
+`restart_plan(manifest, point, session_runs, build_run_id, task_keys, session_jobs)` returns:
+
+* `repair` (`task_key` `w<W>_sync`, or `w<W>_sessions` without sync, `rerun_dependent_tasks`) when every session that must run again failed its iteration in the first pass, or belongs to a wave after the failure that never ran;
+* `fresh_run` otherwise: `only` = every task of wave `W` and later plus `build_verdict`; job parameters `skip_passed_from_run` = the failed run (unaffected passed sessions are reused) and **`rerun_sessions`** = the sessions that must run again (affected sessions plus every session of wave `W` or later whose status is not `pass`); the inline runner always gets a fresh run;
+* `escalate` when the point is `unknown`.
+
+`rerun_sessions` is a new build and session job parameter (default empty); `reuse_check` never reuses a session listed in it (`reuse_decision(..., forced=True)`).
 
 ## 6. Known limit
 
