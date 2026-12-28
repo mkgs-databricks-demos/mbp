@@ -101,6 +101,27 @@ def _sync_problem(wid: str, task_states, sync) -> str | None:
     return None
 
 
+def _precondition_problems(wid: str, task_states, pre) -> list:
+    """Why wave wid's preconditions (w<wid>_preconditions, item 11 / W2) fail the run, or [].
+
+    A failed precondition sets passed=false, so the wave's sessions, integrator and gate are
+    Excluded; the result file has to fail the run itself. Not in the run, Excluded, Disabled or
+    no preconditions: no problem.
+    """
+    from preconditions import precondition_problems
+    key = f"w{wid}_preconditions"
+    state = None if task_states is None else task_states.get(key)
+    if task_states is not None and (state is None or state in SKIPPED_GATE_STATES):
+        return []
+    if state is not None and state != "SUCCESS":
+        return [f"preconditions task {key} ended {state} (the notebook did not finish)"]
+    if pre is not None and not pre.get("passed"):
+        return precondition_problems(pre) or [f"preconditions failed: {pre.get('failed')}"]
+    if pre is None and state == "SUCCESS" and task_states.get(f"w{wid}_gate") in (None, "EXCLUDED"):
+        return [f"preconditions task {key} wrote no wave_{wid}_preconditions.json and the wave did not run"]
+    return []
+
+
 # Inline runner (no session jobs): a session that wrote one of these still ends its for_each
 # iteration SUCCESS, and a repair keeps SUCCESS iterations, so a repair does not run the session
 # again (backlog item 7). The verdict then advises a fresh run instead of a repair.
@@ -122,7 +143,7 @@ def uses_session_jobs(run) -> bool:
 
 
 def build_verdict(wave_ids, task_states, results, sync_results=None, session_statuses=None,
-                  session_jobs=False, platform_waves=None) -> dict:
+                  session_jobs=False, platform_waves=None, precondition_results=None) -> dict:
     """Run verdict from every runnable wave's gate.
 
     wave_ids: runnable wave ids in manifest order.
@@ -138,6 +159,9 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
         error sessions are listed and rerun_by is "repair" (their iterations failed); otherwise
         blocked / fail sessions are listed and rerun_by is "fresh_run".
 
+    precondition_results: {wave_id: wave_<w>_preconditions.json or None} (item 11 / W2); a failed
+        precondition fails its wave (its gate was Excluded) with PRECONDITION_FAILED problems and
+        the advice to repair from w<w>_preconditions after the fix.
     platform_waves: {wave_id: [session ids or task keys]} whose Genie Code attempts all had the
         platform start-failure signature (platform_failures, item 49). A failed wave with entries is
         marked platform; when every failed wave is, the verdict is paused_platform
@@ -158,7 +182,14 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
         if task_states is not None and f"w{wid}_sync" in task_states:
             entry["sync_task_state"] = task_states[f"w{wid}_sync"]
         sync_problem = _sync_problem(wid, task_states, (sync_results or {}).get(wid))
-        if sync_problem:
+        # A preconditions result means the sync succeeded (the task runs after it), so it wins over a
+        # missing sync file.
+        pre_problems = _precondition_problems(wid, task_states, (precondition_results or {}).get(wid))
+        if pre_problems:
+            if task_states is not None:
+                entry["task_state"] = task_states.get(key)
+            entry.update(result="fail", problems=pre_problems, precondition_failed=True)
+        elif sync_problem:
             if task_states is not None:
                 entry["task_state"] = task_states.get(key)
             entry.update(result="fail", problems=[sync_problem], sync_failed=True)
@@ -268,7 +299,11 @@ def verdict_message(verdict: dict, per_wave: int = 5) -> str:
             lines.append(f"  ... and {len(probs) - per_wave} more (see wave_{e['wave']}_gate_result.json)")
     first = verdict["failed"][0]
     first_entry = next(e for e in verdict["waves"] if e["wave"] == first)
-    if first_entry.get("blackout"):
+    if first_entry.get("precondition_failed"):
+        lines.append(f"No session ran. Fix what the hint says, then repair from w{first}_preconditions with "
+                     f"rerun_dependent_tasks (w{first}_sync if the fix was pushed to the branch); see "
+                     f"docs/prompts/repair-failed-wave.md")
+    elif first_entry.get("blackout"):
         lines.append(f"Blackout window: start nothing until it is clear (see wave_{first}_sync.json). Then repair "
                      f"from w{first}_sync with rerun_dependent_tasks; that repair does not count against "
                      f"max_repairs; see docs/prompts/repair-failed-wave.md")
@@ -294,6 +329,67 @@ def verdict_message(verdict: dict, per_wave: int = 5) -> str:
         lines.append(f"Fix the cause, then repair from w{first}_integrate (or w{first}_sessions / w{first}_gate) "
                      f"with rerun_dependent_tasks; see docs/prompts/repair-failed-wave.md")
     return "\n".join(lines)
+
+
+# --- Freshness baseline (backlog items 1 and 14, W4) ----------------------------------
+# A runtime target's freshness is measured from `fresh_since`: run_start (default: the build run's
+# start), wave_start (the first sync, preconditions or sessions task of this wave in this run, so a
+# fresh run started with `only` still counts the earlier waves' deployments as fresh only if they
+# happened in this run's wave) or an ISO 8601 timestamp (an owner-approved fixed point).
+
+FRESH_SINCE_KEYWORDS = ("run_start", "wave_start")
+
+
+def parse_iso(value):
+    """datetime (UTC) for an ISO 8601 string ('Z' accepted), else None."""
+    from datetime import datetime, timezone
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def fresh_since_problem(value):
+    """Validation message for a fresh_since value, or None when it is valid (or absent)."""
+    if value is None or value in FRESH_SINCE_KEYWORDS or parse_iso(value) is not None:
+        return None
+    return f"fresh_since must be one of {list(FRESH_SINCE_KEYWORDS)} or an ISO 8601 timestamp, not {value!r}"
+
+
+def wave_start_ms(run_tasks, wave):
+    """Earliest start_time (ms) of this wave's w<w>_sync, w<w>_preconditions or w<w>_sessions task
+    attempts in the run, or None. run_tasks: runs/get tasks (dicts or SDK objects)."""
+    keys = {f"w{wave}_sync", f"w{wave}_preconditions", f"w{wave}_sessions"}
+    starts = []
+    for t in run_tasks or []:
+        key = t.get("task_key") if isinstance(t, dict) else getattr(t, "task_key", None)
+        st = t.get("start_time") if isinstance(t, dict) else getattr(t, "start_time", None)
+        if key in keys and st:
+            starts.append(int(st))
+    return min(starts) if starts else None
+
+
+def freshness_baseline(tgt: dict, run_start, wave_start):
+    """(baseline datetime or None, basis text) for one runtime target.
+
+    run_start / wave_start: datetimes or None. wave_start falls back to run_start (said in the
+    basis) when the wave's start is unknown; an invalid value falls back to run_start too (the
+    manifest validator reports it before a run).
+    """
+    v = (tgt or {}).get("fresh_since", "run_start")
+    if v == "wave_start":
+        if wave_start is not None:
+            return wave_start, "wave_start"
+        return run_start, "run_start (wave start unknown)"
+    if v == "run_start":
+        return run_start, "run_start"
+    ts = parse_iso(v)
+    if ts is not None:
+        return ts, f"fixed {v}"
+    return run_start, f"run_start (invalid fresh_since {v!r})"
 
 
 # --- Required gate checks -----------------------------------------------------------

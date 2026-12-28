@@ -10,7 +10,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 
 | # | Item | State | Decision | Before a new level 4 project? |
 |---|---|---|---|---|
-| 1 | Freshness is measured from the run start | Planner rule done 2026-11-15; gate change open | Adopt | Done (planner) |
+| 1 | Freshness is measured from the run start | Planner rule done 2026-11-15; gate `fresh_since` (`run_start` \| `wave_start` \| ISO timestamp) done 2026-12-28 (W4) | Adopt | Done (planner) |
 | 2 | Tracked gate waivers and gate preconditions | Planner guidance done 2026-11-15; `waivers` block open | Adopt (planner guidance now, `waivers` block later) | Done (planner) |
 | 3 | Owner-interactive steps | Planner list done 2026-11-15; `owner_steps` field open | Adopt (planner list now, `owner_steps` field later) | Done (planner) |
 | 4 | Sessions cannot edit dashboard objects | Open (evidence added 2026-12-18) | Adopt (confirmed 2026-12-19; planner guidance) | Only if the project has dashboards |
@@ -20,7 +20,7 @@ The **State** column is the state of the branch that holds this file, as of its 
 | 8 | Error patterns that match the redaction placeholder | Open | Adopt (confirmed 2026-12-19; planner note) | Only if telemetry gates are used |
 | 9 | Tooling versions (CLI, Node) | Partly | Defer | Only for JS projects |
 | 10 | Owner decisions recorded in Git (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19; design; absorbs item 2's `waivers`) | No |
-| 11 | Machine-checked wave preconditions (added 2026-11-25) | Open | Adopt (confirmed 2026-12-19; design; with item 22's `requires_release`) | No |
+| 11 | Machine-checked wave preconditions (added 2026-11-25) | Done in code 2026-12-28 (W2): `preconditions.py`, `w<w>_preconditions` task, `PRECONDITION_FAILED` verdict; `discover_domain_exists`, `bundle_validates` and item 22's `requires_release` not yet; live check open | Adopt (confirmed 2026-12-19; design; with item 22's `requires_release`) | No |
 | 12 | No build-level verdict across runs (added 2026-11-25) Done 2026-12-21: `build_ledger.py` written by every `w<wave>_gate` and `build_verdict` (`BUILD_COMPLETE` / `BUILD_INCOMPLETE` line), validated live on a scratch instance (plan `2026-12-19_build-ledger-handoff-plan.md`, branches `mg-genie-build-waves-build-ledger` then `mg-genie-build-waves-level5-prereqs`); README "Build ledger" | Adopt (confirmed 2026-12-19); build together with item 31 and [P5](2026-12-13_build-efficiency-proposals.md#p5-monitor-hand-off-file) (monitor hand-off file = this ledger plus uncommitted files and repair budget) | No |
 | 13 | Repair guide still says a repair reruns a failed session (added 2026-11-25) | Done 2026-12-19 (repair guide rows split); 2026-12-22 rows back to a plain repair with session jobs (item 7 phase 5), fresh run only for instances without them | Adopt (confirmed 2026-12-19) | Done |
 | 14 | A fresh run discards finished, freshness-checked evidence (added 2026-12-18) | Monitor rule and repair guide done 2026-12-19; 2026-12-22 the untested keep-the-run path was removed: with session jobs a plain repair keeps the run and its evidence (item 7 phase 5); gate `fresh_since` open | Adopt (confirmed 2026-12-19; gate part with item 1) | Done (monitor rule); covered by item 7's phase 7 scratch end-to-end |
@@ -178,6 +178,8 @@ Proposed:
 * Values that must not be committed (catalog names, schema names) are read from the files the check names, so manifests stay workspace-neutral.
 
 Related: item 22's `requires_release` is one more check kind for this list; build them together.
+
+**Progress (2026-12-28, W2):** built the checks `file_exists`, `uc_object_exists` (`object_type` + `object`) and `json_value_matches` (`src/notebooks/preconditions.py`, validated by `validate_manifest`); a `w<w>_preconditions` notebook (never raises, `max_retries` 0, task value `passed`) plus If/else `w<w>_preconditions_ok` between the sync and the sessions, only for waves that list preconditions; `build_verdict` fails the wave with `PRECONDITION_FAILED: <name>: <hint>` and advises a repair from `w<w>_preconditions`. A UC object the run identity cannot see counts as missing. Not built: `discover_domain_exists` (API to confirm), `bundle_validates` (the CLI is interactive-only in some compute, spike S11) and item 22's `requires_release`. Still open: a live check on a scratch build, and the monitor's decision row (escalate with the hint; `clear_owner_stop` once the precondition passes).
 
 ## 12. No build-level verdict across runs
 

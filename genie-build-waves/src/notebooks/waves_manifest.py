@@ -38,6 +38,7 @@ DEFAULT_CONTINUATION_PASSES = 1
 MAX_CONTINUATION_PASSES = 3
 FIND_INCOMPLETE_TIMEOUT_MIN = 10
 SYNC_TIMEOUT_MIN = 10
+PRECONDITIONS_TIMEOUT_MIN = 10
 SYNC_WORKFLOW_MODES = {"git", "hybrid"}
 MAX_JOB_TASKS = 1000  # Lakeflow Jobs limit per job
 
@@ -137,12 +138,18 @@ def sync_keys(prefix: str) -> dict:
     return {"sync": f"{prefix}_sync", "synced": f"{prefix}_synced"}
 
 
+def has_preconditions(wave_cfg: dict) -> bool:
+    """The wave lists machine-checked preconditions (item 11 / W2): it gets w<w>_preconditions."""
+    return bool(wave_cfg.get("preconditions"))
+
+
 def job_task_count(m: dict) -> int:
-    """Tasks generate_wave_tasks makes per runnable wave: 4, + 2 with branch sync, + 3 per
-    continuation pass; + build_verdict."""
+    """Tasks generate_wave_tasks makes per runnable wave: 4, + 2 with branch sync, + 2 with
+    preconditions, + 3 per continuation pass; + build_verdict."""
     waves = runnable_waves(m)
     per_sync = 2 if sync_enabled(m) else 0
-    return sum(4 + per_sync + 3 * continuation_passes(m, wv) for wv in waves) + (1 if waves else 0)
+    return sum(4 + per_sync + (2 if has_preconditions(wv) else 0) + 3 * continuation_passes(m, wv)
+               for wv in waves) + (1 if waves else 0)
 
 
 def continuation_keys(prefix: str, k: int) -> dict:
@@ -183,7 +190,13 @@ def _validate_targets(m: dict, targets: dict, errors: list, warnings: list) -> N
     if m.get("probe_auth") is not None:
         errors += [f"probe_auth: {e}" for e in validate_probe_auth(m["probe_auth"])]
 
+    from gate_helpers import fresh_since_problem
     for tname, t in targets.items():
+        fsp = fresh_since_problem(t.get("fresh_since"))
+        if fsp:
+            errors.append(f"runtime_targets.{tname}: {fsp}")
+        elif "fresh_since" in t and t.get("require_fresh_deployment", True) is False:
+            warnings.append(f"runtime_targets.{tname}: fresh_since is ignored when require_fresh_deployment is false")
         if t.get("type") not in VALID_TARGET_TYPES:
             errors.append(f"runtime_targets.{tname}: type must be one of {sorted(VALID_TARGET_TYPES)}")
         if not t.get("name") and not t.get("id"):
@@ -282,7 +295,9 @@ def validate_manifest(m: dict) -> tuple[list[str], list[str]]:
     cp = m.get("continuation_passes")
     if cp is not None and not _valid_passes(cp):
         errors.append(f"continuation_passes must be an integer from 0 to {MAX_CONTINUATION_PASSES} (got {cp!r})")
+    from preconditions import validate_preconditions
     for wv in m.get("waves") or []:
+        errors += validate_preconditions(wv.get("wave_id"), wv.get("preconditions"))
         wcp = wv.get("continuation_passes")
         if wcp is not None and not _valid_passes(wcp):
             errors.append(f"wave {wv.get('wave_id')}: continuation_passes must be an integer from 0 to "
@@ -662,6 +677,12 @@ def find_incomplete_notebook_path(gate_notebook_path: str) -> str:
     return os.path.join(os.path.dirname(gate_notebook_path), f"find_incomplete_sessions{ext}")
 
 
+def preconditions_notebook_path(gate_notebook_path: str) -> str:
+    """wave_preconditions sits next to the gate notebook, with the same extension."""
+    ext = os.path.splitext(gate_notebook_path)[1]
+    return os.path.join(os.path.dirname(gate_notebook_path), f"wave_preconditions{ext}")
+
+
 def sync_notebook_path(gate_notebook_path: str) -> str:
     """sync_branch sits next to the gate notebook, with the same extension."""
     ext = os.path.splitext(gate_notebook_path)[1]
@@ -860,7 +881,8 @@ def session_only_job_tasks(m: dict, configuration_ids: dict, retries: dict | Non
 def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: str,
                         retries: dict | None = None, verdict_path: str | None = None,
                         find_incomplete_path: str | None = None, sync_path: str | None = None,
-                        monitor_kept: dict | None = None, session_job_id=None) -> list[dict]:
+                        monitor_kept: dict | None = None, session_job_id=None,
+                        preconditions_path: str | None = None) -> list[dict]:
     """Generate the build job's task graph from the manifest's runnable waves.
 
     Archived waves generate nothing, so the first runnable wave has no upstream
@@ -890,6 +912,7 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
     retries = genie_task_retries(m) if retries is None else retries
     find_path = find_incomplete_path or find_incomplete_notebook_path(gate_notebook_path)
     sync_nb = sync_path or sync_notebook_path(gate_notebook_path)
+    pre_nb = preconditions_path or preconditions_notebook_path(gate_notebook_path)
     sync = sync_enabled(m)
     tasks = []
     sync_task_keys = []
@@ -938,6 +961,32 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
             })
             sync_task_keys.append(skeys["sync"])
             upstream = [{"task_key": skeys["synced"], "outcome": "true"}]
+
+        # --- Preconditions (item 11 / W2; notebook + If/else, only when the wave lists any) ---
+        if has_preconditions(wave_cfg):
+            from preconditions import preconditions_keys
+            pkeys = preconditions_keys(prefix)
+            pre_task = make_notebook_task(
+                task_key=pkeys["check"],
+                notebook_path=pre_nb,
+                params={"wave": wid, "run_id": "{{job.run_id}}", "build_root": "{{job.parameters.build_root}}",
+                        "manifest_path": "{{job.parameters.manifest_path}}"},
+                timeout_minutes=PRECONDITIONS_TIMEOUT_MIN,
+            )
+            pre_task["max_retries"] = 0  # never raises; a retry would not change the answer
+            if upstream:
+                pre_task["depends_on"] = upstream
+            tasks.append(pre_task)
+            tasks.append({
+                "task_key": pkeys["ok"],
+                "condition_task": {
+                    "op": "EQUAL_TO",
+                    "left": "{{" + f"tasks.{ref_ident(pkeys['check'])}.values.passed" + "}}",
+                    "right": "true",
+                },
+                "depends_on": [{"task_key": pkeys["check"]}],
+            })
+            upstream = [{"task_key": pkeys["ok"], "outcome": "true"}]
 
         # --- Sessions (for_each) ---
         # Include title in inputs so iterations are identifiable in the UI.
