@@ -238,6 +238,21 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
             "paused_platform": bool(failed) and all(e.get("platform") for e in failed)}
 
 
+def owner_decision_note(results) -> str | None:
+    """' | OWNER_DECISIONS: ...' summary of deferred sessions and waived checks in the gate results
+    (item 10 / W1), or None. A build that passed with them must say so."""
+    deferred, waived = [], []
+    for wid, res in sorted((results or {}).items(), key=lambda kv: str(kv[0])):
+        od = (res or {}).get("owner_decisions") or {}
+        deferred += [f"w{wid} {sid} ({did})" for sid, did in (od.get("deferred") or {}).items()]
+        waived += [f"w{wid} {name!r} ({did})" for name, did in (od.get("waived") or {}).items()]
+    if not deferred and not waived:
+        return None
+    parts = ([f"{len(deferred)} deferred: {', '.join(deferred)}"] if deferred else []) + \
+        ([f"{len(waived)} waived: {', '.join(waived)}"] if waived else [])
+    return " | OWNER_DECISIONS: " + "; ".join(parts)
+
+
 def platform_waves_from(results, run_tasks=None) -> dict:
     """{wave_id: [session ids / task keys]} with the platform start-failure signature (item 49).
 
@@ -395,10 +410,12 @@ def freshness_baseline(tgt: dict, run_start, wave_start):
 # --- Required gate checks -----------------------------------------------------------
 
 
-def required_check_problems(wave_cfg: dict, gate) -> list:
+def required_check_problems(wave_cfg: dict, gate, waived=None) -> list:
     """Every name in the wave's required_checks must be in the gate file's checks with result pass.
 
-    A missing gate file is reported elsewhere, so nothing is added for it here.
+    A missing gate file is reported elsewhere, so nothing is added for it here. waived: check names
+    an owner decision waived (owner_decisions.py, item 10); a reported, failing waived check is not a
+    problem (the gate records it as waived). A waived check that was not reported is still a problem.
     """
     required = wave_cfg.get("required_checks") or []
     if not required or gate is None:
@@ -409,6 +426,8 @@ def required_check_problems(wave_cfg: dict, gate) -> list:
         c = checks.get(name)
         if c is None:
             probs.append(f"required check {name!r} not reported in the gate file's checks")
+        elif c.get("result") != "pass" and name in (waived or ()):
+            continue
         elif c.get("result") != "pass":
             detail = f": {c.get('detail')}" if c.get("detail") else ""
             probs.append(f"required check {name!r} result={c.get('result')!r}{detail}")

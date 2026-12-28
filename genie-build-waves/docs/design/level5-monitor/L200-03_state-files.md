@@ -29,7 +29,7 @@ Each tick is a fresh conversation (L100 principle 4), so everything the monitor 
 | `build_ledger.write_ledger` pattern | Atomic writes on the workspace file system | Exists (temp file, then `os.replace`) |
 | Git journal reader | `build_ledger.read_monitor_journal` | Exists (ledger plan O1) |
 | Monitor guardrails for commits (trailers, no commit during an active run unless the next step is a repair from `w<w>_sync`) | Commits of C6, C8, labelled set, escalation files | Exist in `genie-build-monitor` (guardrails 4, items 29) |
-| W1 integrator and gate support | Applying owner decisions | Open: part of this workstream |
+| W1 integrator and gate support | Applying owner decisions | Built 2026-12-28 (`owner_decisions.py`, gate, integrator skill, setup, verdict); C14 recording and ledger display open |
 
 ## 3. Design
 

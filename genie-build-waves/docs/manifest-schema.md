@@ -354,3 +354,22 @@ A manifest can keep every build's waves as history. Mark finished waves `"archiv
 | Infrastructure setup | `workspace` | `configure` | All schemas, volumes, and grants exist |
 | Documentation generation | `git` | `edit` | All markdown files pass lint |
 | Testing campaign | `workspace` | `execute` | All test notebooks pass |
+
+## Owner decisions file (`<plans_dir>/owner_decisions.json`)
+
+Not part of the manifest, but read next to it (backlog item 10; schema in `docs/design/level5-monitor/L300-02_journal-and-decision-schemas.md` section 4). A JSON array tracked on the build branch, so a decision that changes a wave's outcome is a commit, not a hand edit of a status file; a repair from `w<wave>_sync` pulls it in. Setup validates it (shape errors stop setup) and prints the active entries.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | `od-<n>`, unique |
+| `at` | yes | ISO time of the decision |
+| `build` | no | The waves' `build` label it applies to; only entries of the current build apply (empty matches a manifest without labels) |
+| `wave` | yes | Wave id |
+| `session_id` | `pass_deferred` | Session in that wave |
+| `decision` | yes | `pass_deferred` (the session counts as pass, reported `deferred`), `waive_check` (`check`: a failing check of that name is reported `waived`), `waive_gate_line` (`gate_line`: the same for the check that reports that line), `level5` (written only by the monitor's executor; never applied by the gate) |
+| `reason`, `decided_by` | yes | `decided_by`: `owner` or `monitor_level5` |
+| `quote`, `via`, `request_id` | no | The owner's words and channel when the monitor recorded the decision |
+| `expires_build` | no | A build label at which the entry stops applying |
+| `supersedes` | no | Id of an earlier entry this one replaces |
+
+The gate applies deferrals and waivers independently of the integrator and records them in `wave_<wave>_gate_result.json` (`owner_decisions`); `build_verdict` appends `OWNER_DECISIONS: ...` to its message, so a build that passed with them always says so. An unreadable file applies nothing.

@@ -20,7 +20,7 @@ The agent (L200-02) classifies the stop condition and proposes options. The help
 
 | Needs | Why | State |
 |---|---|---|
-| W1 owner decisions (`owner_decisions.json`) | Where every decision is recorded | Open (level 5 prerequisites plan step 4) |
+| W1 owner decisions (`owner_decisions.json`) | Where every decision is recorded | Built 2026-12-28 (applied by gate and integrator); C14 recording open |
 | W2 wave preconditions | `clear_owner_stop` needs a machine-checked precondition | Built 2026-12-28 (backlog item 11 progress); live check open |
 | W4 gate `fresh_since` | `accept_identical_artifact` needs a gate valid under current inputs | Built 2026-12-28 (per-target `fresh_since`; the gate records the basis); live check open |
 | P6 protection (`protection.py`) | Protected resources and blackout windows | Done |
