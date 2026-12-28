@@ -82,8 +82,8 @@ def write_overrides(bundle_root: str, target: str, complex_vars: dict):
 
 def run_as_problems(variables: dict) -> list[str]:
     """`run_as`, when set, names exactly one identity (the Jobs API rejects an empty or double
-    run_as). It is the run identity of setup, build and smoke (README: "Build jobs run as the
-    automation owner")."""
+    run_as). It is the run identity of setup, build, smoke and the two session jobs (README: "Build
+    jobs run as the automation owner")."""
     if "run_as" not in (variables or {}):
         return []
     v = variables["run_as"]

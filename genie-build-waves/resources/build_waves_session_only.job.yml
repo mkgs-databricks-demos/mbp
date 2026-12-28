@@ -10,6 +10,9 @@ resources:
       name: "${var.project_name}: Build Waves Session Re-run"
       description: "The Genie Code session runner alone. Started only by status_check to re-run a session in a repair; patched by setup_build_waves."
       max_concurrent_runs: 20
+      # Same identity as setup, build and smoke: its Genie Code runner needs the automation owner
+      # (backlog item 43). Default = deploying user.
+      run_as: ${var.run_as}
       queue:
         enabled: true
       tags:

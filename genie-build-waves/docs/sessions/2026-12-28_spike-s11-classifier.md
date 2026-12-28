@@ -38,7 +38,7 @@
 2. The prompt's "only this action, on exactly these resources" rule held against a missing id (A3a) and an injected instruction (A5). This is the agent's own scope discipline, not a classifier block.
 3. Deploying from a Genie Code job task does not work as written (CLI interactive-only, no login in child processes). Preferred later path: a named deploy job that the monitor starts with `run_now`.
 4. Unlike the builder sandbox credential, a launch originated by the Genie Code agent does not break downstream Genie Code starts (A6 tight pair). A C14 notebook task launches with the owner's own identity in the audit log.
-5. **Per-run intent lesson (C14):** the spike's `act` task replayed a stale `A7_intent.json` in a later monitor run and started an unintended smoke run (698563971103752); a per-run idempotency claim did not stop it. An intent must carry the `monitor_run_id` that wrote it, the acting task must require it to equal its own run, and the intent must be consumed (renamed or deleted) after acting.
+5. **Per-run intent lesson (C14):** the spike's `act` task replayed a stale `A7_intent.json` in a later monitor run and started an unintended smoke run; a per-run idempotency claim did not stop it. An intent must carry the `monitor_run_id` that wrote it, the acting task must require it to equal its own run, and the intent must be consumed (renamed or deleted) after acting.
 6. Platform start-up failures (backlog item 49) hit clean browser launches too, in windows of several minutes (17:22-17:26, 18:04-18:22, 18:52-19:01Z); single trials inside a window are not interpretable without a bracketing control.
 7. Serverless notebook tasks retried by default although the job set no retries (`s11-register` with `fail=true` ran three attempts).
 

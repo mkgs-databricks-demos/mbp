@@ -23,6 +23,9 @@ resources:
       name: "${var.project_name}: Build Waves Session"
       description: "One Genie Code build session plus its status check. Started by the build job; patched by setup_build_waves."
       max_concurrent_runs: 20
+      # Same identity as setup, build and smoke: its Genie Code runner needs the automation owner
+      # (backlog item 43). Default = deploying user.
+      run_as: ${var.run_as}
       queue:
         enabled: true
       tags:

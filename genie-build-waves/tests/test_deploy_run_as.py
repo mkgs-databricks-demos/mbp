@@ -52,8 +52,11 @@ def test_run_as_problems():
     assert any("unknown" in p for p in deploy_instance.run_as_problems({"run_as": {**SPN, "group": "x"}}))
 
 
-def test_all_three_jobs_take_run_as_from_the_variable():
-    for name in ("build_waves.job.yml", "build_waves_smoke.job.yml", "setup_build_waves.job.yml"):
+def test_all_five_jobs_take_run_as_from_the_variable():
+    # Item 43: the session jobs hold the Genie Code runner since item 7, so they need the
+    # automation owner's identity too.
+    for name in ("build_waves.job.yml", "build_waves_smoke.job.yml", "setup_build_waves.job.yml",
+                 "build_waves_session.job.yml", "build_waves_session_only.job.yml"):
         with open(os.path.join(ROOT, "resources", name)) as f:
             text = f.read()
         assert "      run_as: ${var.run_as}\n" in text, name
@@ -83,3 +86,12 @@ def test_for_each_iteration_stats_without_stats_is_zero():
     run = {"tasks": [{"task_key": "s", "for_each_task": {"task": {}}}, {"task_key": "t"}]}
     assert jobs_api.for_each_iteration_stats(run)["completed_iterations"] == 0
     assert jobs_api.for_each_iteration_stats({})["total_iterations"] == 0
+
+
+def test_every_job_resource_sets_run_as():
+    """Any job added under resources/ must take the shared run identity (item 43)."""
+    folder = os.path.join(ROOT, "resources")
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".job.yml"):
+            with open(os.path.join(folder, name)) as f:
+                assert "      run_as: ${var.run_as}\n" in f.read(), name
