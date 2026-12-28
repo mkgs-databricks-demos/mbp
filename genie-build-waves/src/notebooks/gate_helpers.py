@@ -122,7 +122,7 @@ def uses_session_jobs(run) -> bool:
 
 
 def build_verdict(wave_ids, task_states, results, sync_results=None, session_statuses=None,
-                  session_jobs=False) -> dict:
+                  session_jobs=False, platform_waves=None) -> dict:
     """Run verdict from every runnable wave's gate.
 
     wave_ids: runnable wave ids in manifest order.
@@ -137,6 +137,11 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
     session_jobs: the run's sessions run as session jobs (uses_session_jobs). Then blocked / fail /
         error sessions are listed and rerun_by is "repair" (their iterations failed); otherwise
         blocked / fail sessions are listed and rerun_by is "fresh_run".
+
+    platform_waves: {wave_id: [session ids or task keys]} whose Genie Code attempts all had the
+        platform start-failure signature (platform_failures, item 49). A failed wave with entries is
+        marked platform; when every failed wave is, the verdict is paused_platform
+        (BUILD_PAUSED_PLATFORM): nothing the sessions did caused it, so no repair now.
 
     Per wave: gate task not in this run (`only` subset) -> not_in_run; EXCLUDED (an earlier wave
     failed) -> excluded; DISABLED (task disabled in the job) -> disabled; SUCCESS -> the result
@@ -187,6 +192,9 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
             if entry.get("sync_failed") and is_blackout(((sync_results or {}).get(wid) or {}).get("error")):
                 entry.pop("rerun_sessions", None)
                 entry.update(blackout=True, rerun_by="repair")
+            plat = [str(x) for x in ((platform_waves or {}).get(wid) or [])]
+            if plat:
+                entry["platform"] = plat
             failed.append(entry)
         waves.append(entry)
     checked = [e for e in waves if e["result"] in ("pass", "fail")]
@@ -195,7 +203,8 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
     return {"passed": not failed, "waves": waves, "failed": [e["wave"] for e in failed],
             "checked": len(checked), "api_used": task_states is not None,
             "disabled": [e["wave"] for e in waves if e["result"] == "disabled"],
-            "warning": not failed and not checked}
+            "warning": not failed and not checked,
+            "paused_platform": bool(failed) and all(e.get("platform") for e in failed)}
 
 
 def verdict_message(verdict: dict, per_wave: int = 5) -> str:
@@ -214,6 +223,15 @@ def verdict_message(verdict: dict, per_wave: int = 5) -> str:
         return f"BUILD_WARNING: no wave gate was checked in this run{detail}"
     if verdict["passed"]:
         return f"BUILD_PASSED: {verdict['checked']} wave gate(s) passed{skipped}"
+    if verdict.get("paused_platform"):
+        first = verdict["failed"][0]
+        items = "; ".join(f"wave {e['wave']}: {', '.join(e.get('platform') or [])}"
+                          for e in verdict["waves"] if e["result"] == "fail")
+        return (f"BUILD_PAUSED_PLATFORM: Genie Code tasks could not start ({items}); every attempt ended "
+                f"INTERNAL_ERROR in about a minute with no conversation. Not caused by the build's work. "
+                f"Run one smoke run; when it passes, repair from w{first}_sync with rerun_dependent_tasks "
+                f"(does not count against max_repairs). If the chain was started from a Databricks Sandbox, "
+                f"start it from the UI, a schedule or a service principal instead")
     lines = [f"BUILD_FAILED: {len(verdict['failed'])} wave gate(s) failed: {', '.join(verdict['failed'])}{skipped}"]
     for e in verdict["waves"]:
         if e["result"] != "fail":

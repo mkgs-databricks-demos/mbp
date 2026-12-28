@@ -162,8 +162,13 @@ def is_step_limit(response) -> bool:
 FINAL_STATUSES = frozenset({"pass", "fail", "blocked", "error"})
 
 
-def session_outcome(response, status, unreadable: bool = False) -> dict:
-    """{"outcome": complete | step_limit | in_progress | unreadable | missing, "warning": str | None}.
+def session_outcome(response, status, unreadable: bool = False, platform: bool = False) -> dict:
+    """{"outcome": complete | step_limit | in_progress | unreadable | missing | platform_unavailable,
+    "warning": str | None}.
+
+    platform: every Genie Code attempt of the session had the platform start-failure signature
+    (platform_failures.attempts_summary(...)["all_platform"]); an incomplete session is then
+    platform_unavailable instead of missing / in_progress (backlog item 49).
 
     response: the iteration's agent response text (None when unknown).
     status: the parsed status file, or None when it does not exist or cannot be read.
@@ -178,6 +183,8 @@ def session_outcome(response, status, unreadable: bool = False) -> dict:
     if status is not None and status.get("status") in FINAL_STATUSES:
         warn = "hit the step limit after writing its final status" if hit else None
         return {"outcome": "complete", "warning": warn}
+    if platform:
+        return {"outcome": "platform_unavailable", "warning": None}
     if hit:
         return {"outcome": "step_limit", "warning": None}
     return {"outcome": "in_progress" if status is not None else "missing", "warning": None}
@@ -195,7 +202,7 @@ def read_status_file(path):
     return (st, None) if isinstance(st, dict) else (None, "unreadable")
 
 
-def incomplete_sessions(wave_cfg: dict, status_dir: str) -> list[dict]:
+def incomplete_sessions(wave_cfg: dict, status_dir: str, platform_sessions=None) -> list[dict]:
     """Sessions with no final status in status_dir, in manifest order.
 
     Returns [{"session_id", "title", "reason"}], reason = missing | unreadable | in_progress
@@ -206,7 +213,8 @@ def incomplete_sessions(wave_cfg: dict, status_dir: str) -> list[dict]:
     for s in wave_cfg.get("sessions") or []:
         sid = s.get("session_id")
         st, problem = read_status_file(os.path.join(status_dir, f"{sid}.json"))
-        oc = session_outcome(None, st, unreadable=problem == "unreadable")["outcome"]
+        oc = session_outcome(None, st, unreadable=problem == "unreadable",
+                             platform=str(sid) in {str(x) for x in (platform_sessions or ())})["outcome"]
         if oc != "complete":
             out.append({"session_id": sid, "title": s.get("title", sid), "reason": oc})
     return out
@@ -223,12 +231,17 @@ def session_problem(session_id, outcome: str, conversation_id, wave, progress=No
         "in_progress": "stopped before finishing (status file has no final status)",
         "missing": "wrote no status file",
         "unreadable": "wrote a status file that is not a readable JSON object",
+        "platform_unavailable": ("could not start (every Genie Code attempt ended INTERNAL_ERROR in about a "
+                                 "minute with no conversation: platform_unavailable)"),
     }.get(outcome, outcome)
     if continued:
         what += f" after continuation pass {continued}"
     nxt = ""
     if isinstance(progress, dict) and progress.get("next"):
         nxt = f"; next step: {progress['next']}"
+    if outcome == "platform_unavailable":
+        return (f"session {session_id} {what}: not caused by the session's work; when one smoke run "
+                f"passes, repair from w{wave}_sync (does not count against max_repairs)")
     return (f"session {session_id} {what} ({conv}{nxt}): resume that conversation, "
             f"then repair from w{wave}_integrate")
 
