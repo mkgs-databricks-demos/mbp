@@ -435,7 +435,7 @@ def _genie(output: dict):
 
 def iteration_session(iteration_output: dict, get_run, get_run_output,
                       session_key: str = "session", check_key: str = "status_check",
-                      reuse_key: str = "reuse_check"):
+                      reuse_key: str = "reuse_check", with_attempts: bool = False):
     """(info, warnings) for one for_each iteration, inline runner or session job run.
 
     iteration_output: runs/get-output of the iteration. get_run / get_run_output: callables taking
@@ -443,6 +443,8 @@ def iteration_session(iteration_output: dict, get_run, get_run_output,
     the step-limit check), child_run_id (session job run, None inline) and session_run_id (the run
     of the Genie Code task the conversation belongs to: the iteration, the child's session task,
     or the session-only re-run). API errors become warnings; the status file still decides.
+    with_attempts: also set info["genie_attempts"], every attempt of the child's session task
+    (item 49, platform start failures); off by default so the info shape is unchanged.
     """
     conv, resp = _genie(iteration_output)
     run_id = ((iteration_output or {}).get("metadata") or {}).get("run_id")
@@ -466,6 +468,11 @@ def iteration_session(iteration_output: dict, get_run, get_run_output,
         warnings.append(f"session job run {child_id} has no {session_key} task run")
     else:
         info["session_run_id"] = session.get("run_id")
+        # Every attempt of the Genie Code session task (item 49: platform start failures).
+        if with_attempts:
+            info["genie_attempts"] = sorted((x for x in tasks if x.get("task_key") == session_key),
+                                            key=lambda x: (int(x.get("attempt_number") or 0),
+                                                           int(x.get("start_time") or 0)))
         try:
             info["conversation_id"], info["response"] = _genie(get_run_output(session["run_id"]))
         except Exception as e:
@@ -494,6 +501,23 @@ def iteration_session(iteration_output: dict, get_run, get_run_output,
             warnings.append(f"session re-run {rerun['run_id']} unreadable ({type(e).__name__})")
         break
     return info, warnings
+
+
+def attach_inline_attempts(entries) -> None:
+    """Inline runner: set entry["genie_attempts"] to every attempt of the same for_each iteration.
+
+    entries: the gate's iteration entries, one per iteration attempt, each with "index" and "raw"
+    (the iteration's runs/get dict: state, start_time, end_time, attempt_number). Entries of session
+    jobs (child_run_id set) keep the attempts iteration_session read from the child run.
+    """
+    by_index = {}
+    for e in entries or []:
+        by_index.setdefault(e.get("index"), []).append(e.get("raw") or {})
+    for e in entries or []:
+        if e.get("child_run_id") or e.get("genie_attempts"):
+            continue
+        e["genie_attempts"] = sorted(by_index.get(e.get("index")) or [],
+                                     key=lambda x: (int(x.get("attempt_number") or 0), int(x.get("start_time") or 0)))
 
 
 # --- Skip passed sessions in a fresh run (item 7 / P1, plan phase 6, D5) --------------------------

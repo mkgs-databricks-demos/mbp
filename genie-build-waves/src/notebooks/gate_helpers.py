@@ -207,6 +207,31 @@ def build_verdict(wave_ids, task_states, results, sync_results=None, session_sta
             "paused_platform": bool(failed) and all(e.get("platform") for e in failed)}
 
 
+def platform_waves_from(results, run_tasks=None) -> dict:
+    """{wave_id: [session ids / task keys]} with the platform start-failure signature (item 49).
+
+    results: {wave_id: gate result dict}; sessions whose outcome is platform_unavailable count.
+    run_tasks: the build run's runs/get tasks (every attempt); a w<w>_integrate task whose attempts
+    all had the signature counts too (its gate then ends UPSTREAM_FAILED without a result file).
+    """
+    from platform_failures import attempts_summary
+    out = {}
+    for wid, res in (results or {}).items():
+        for sid, s in ((res or {}).get("sessions") or {}).items():
+            if (s or {}).get("outcome") == "platform_unavailable":
+                out.setdefault(str(wid), []).append(str(sid))
+    by_key = {}
+    for t in run_tasks or []:
+        k = t.get("task_key") or ""
+        if k.startswith("w") and k.endswith("_integrate"):
+            by_key.setdefault(k, []).append(t)
+    for k, attempts in by_key.items():
+        attempts.sort(key=lambda x: (int(x.get("attempt_number") or 0), int(x.get("start_time") or 0)))
+        if attempts_summary([(a, None) for a in attempts])["all_platform"]:
+            out.setdefault(k[1:-len("_integrate")], []).append(k)
+    return out
+
+
 def verdict_message(verdict: dict, per_wave: int = 5) -> str:
     """BUILD_FAILED / BUILD_WARNING / BUILD_PASSED summary with the first problems of each failed wave
     and the repair step. BUILD_WARNING: no wave gate was checked (nothing failed, nothing passed)."""
