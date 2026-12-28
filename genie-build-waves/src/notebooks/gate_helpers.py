@@ -376,7 +376,11 @@ def fresh_since_problem(value):
 
 def wave_start_ms(run_tasks, wave):
     """Earliest start_time (ms) of this wave's w<w>_sync, w<w>_preconditions or w<w>_sessions task
-    attempts in the run, or None. run_tasks: runs/get tasks (dicts or SDK objects)."""
+    attempts in the run, or None. run_tasks: runs/get tasks (dicts or SDK objects).
+
+    Earliest, not latest, on purpose (owner decision 2026-12-28, L5P T2): a repair re-runs only failed
+    iterations, so a target deployed by a session the repair kept was deployed before the repair's
+    start; measuring from the repair would fail it although it is this run's evidence."""
     keys = {f"w{wave}_sync", f"w{wave}_preconditions", f"w{wave}_sessions"}
     starts = []
     for t in run_tasks or []:

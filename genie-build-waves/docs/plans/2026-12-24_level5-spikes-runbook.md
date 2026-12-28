@@ -167,8 +167,8 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 | # | Step | Expected |
 |---|---|---|
 | T1 | Build run | `w1_preconditions` fails `ready` in seconds; sessions Excluded; verdict `BUILD_FAILED` with `PRECONDITION_FAILED: ready: create l5p/flags/ready.flag` and "repair from w1_preconditions" |
-| T2 | Create `ready.flag`; repair T1 from `w1_preconditions` (rerun dependent) | sessions run: 01 pass (table written), 02 `blocked`, 03 pass; runtime `l5p_out` passes with `fresh_since.basis: wave_start` and `at` = the repair's wave start; gate fails on 02; verdict advises a repair re-running 02 |
-| T3 | Commit `docs/plans/owner_decisions.json` with `pass_deferred` for 02 (`build: l5p-1`, `decided_by: owner`) and push; repair from `w1_sync` | sync pulls the file; 02 still `blocked` but deferred: gate passes with `owner_decisions.deferred`; integrator gate file lists it; verdict `BUILD_PASSED ... OWNER_DECISIONS: 1 deferred` |
+| T2 | Create `ready.flag`; repair T1 from `w1_preconditions` (rerun dependent) | sessions run: 01 pass (table written), 02 `blocked`, 03 pass; gate fails on 02 and skips the runtime checks (they run only when the static gate passes); verdict advises a repair re-running 02 |
+| T3 | Commit `docs/plans/owner_decisions.json` with `pass_deferred` for 02 (`build: l5p-1`, `decided_by: owner`) and push; repair from `w1_sync` | sync pulls the file; 02 still `blocked` but deferred: gate passes with `owner_decisions.deferred`; integrator gate file lists it; runtime `l5p_out` passes with `fresh_since.basis: wave_start` and `at` = the run's original wave start (T1's `w1_sync`), although the table was written in T2 (W4 check); verdict `BUILD_PASSED ... OWNER_DECISIONS: 1 deferred` |
 | T4 | Delete `blocked.flag`; commit a one-line change to session 01's plan file (the "fix") and push; in the sandbox compute `choose_restart_point` (changed paths from `git diff --name-only <T3 synced head>..HEAD`) and `restart_plan` (session results from the T3 gate result: 01 and 03 pass, 02 deferred-not-pass) | point: wave 1, affected 01; plan: `fresh_run`, `only` = wave 1 tasks plus `build_verdict`, `skip_passed_from_run` = the T1 run, `rerun_sessions` = `01,02` |
 | T5 | Start the T4 fresh run from the browser with that `only` and those job parameters | 03 reused (`reuse_check` copies its pass), 01 re-runs although its earlier status was pass (`rerun_sessions`), 02 re-runs and passes (flag gone); verdict `BUILD_PASSED`; the deferral still applies but is not needed |
 | T6 (optional, owner OK) | Start one build run **from the sandbox** (sandbox-origin chain) | every Genie Code attempt fails at about 55 s; gate records `platform_unavailable`; verdict `BUILD_PAUSED_PLATFORM` with the sandbox advice |
@@ -190,7 +190,7 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 | # | Check | Pass |
 |---|---|---|
 | L5P.1 | W2: failed precondition stops the wave in seconds with the hint; repair from `w1_preconditions` runs it | T1, T2 |
-| L5P.2 | W4: `fresh_since: wave_start` recorded and measured from the wave start of the repair | T2 runtime file |
+| L5P.2 | W4: `fresh_since: wave_start` recorded; in a repaired run it is the run's original wave start | T3 runtime file |
 | L5P.3 | W1: a committed deferral makes the gate pass as `deferred`, reported in the verdict | T3 |
 | L5P.4 | Item 40: `restart_plan` picks a fresh run with `rerun_sessions`; the forced session re-runs and the unaffected one is reused | T4, T5 |
 | L5P.5 | Item 49: sandbox-origin run ends `BUILD_PAUSED_PLATFORM` | T6 (optional) |

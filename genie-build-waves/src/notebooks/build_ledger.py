@@ -40,7 +40,7 @@ SCHEMA_VERSION = 1
 LEDGER_FILE = "build_ledger.json"
 FRAMEWORK_COMPONENTS = ("planner", "runner", "integrator", "monitor", "gate", "setup", "docs")
 
-_WAVE_FILE = re.compile(r"^wave_(.+?)_(gate_result|gate|sync|blackouts)\.json$")
+_WAVE_FILE = re.compile(r"^wave_(.+?)_(gate_result|gate|sync|blackouts|preconditions)\.json$")
 _PROBLEMS_PER_WAVE = 5
 
 
@@ -185,13 +185,14 @@ def read_status_root(status_root: str, manifest: dict) -> dict:
         run_dir = os.path.join(status_root, run_id)
         if not os.path.isdir(run_dir):
             continue
-        rec = {"gate_results": {}, "gates": {}, "syncs": {}, "sessions": {}, "blackouts": {}, "problems": []}
+        rec = {"gate_results": {}, "gates": {}, "syncs": {}, "sessions": {}, "blackouts": {}, "preconditions": {},
+               "problems": []}
         for name in sorted(os.listdir(run_dir)):
             path = os.path.join(run_dir, name)
             m = _WAVE_FILE.match(name)
             if m and m.group(1) in waves:
                 bucket = {"gate_result": "gate_results", "gate": "gates", "sync": "syncs",
-                          "blackouts": "blackouts"}[m.group(2)]
+                          "blackouts": "blackouts", "preconditions": "preconditions"}[m.group(2)]
             elif name.endswith(".json") and name[:-5] in session_ids:
                 bucket = "sessions"
             else:
@@ -202,7 +203,7 @@ def read_status_root(status_root: str, manifest: dict) -> dict:
                 continue
             key = m.group(1) if bucket != "sessions" else name[:-5]
             rec[bucket][key] = {"data": data, "mtime": os.path.getmtime(path)}
-        if any(rec[b] for b in ("gate_results", "gates", "syncs", "sessions")) or rec["problems"]:
+        if any(rec[b] for b in ("gate_results", "gates", "syncs", "sessions", "preconditions")) or rec["problems"]:
             out[run_id] = rec
     return out
 
@@ -244,10 +245,12 @@ def compute_ledger(manifest: dict, run_files: dict, runs: dict | None = None, *,
     # Which runs belong to the build, in start order.
     def earliest_file(rid):
         rec = run_files[rid]
-        times = [e["mtime"] for b in ("gate_results", "syncs", "gates", "sessions") for e in rec[b].values()]
+        times = [e["mtime"] for b in ("gate_results", "syncs", "gates", "sessions", "preconditions")
+                 for e in rec.get(b, {}).values()]
         return min(times) if times else 0.0
 
-    members = [rid for rid, rec in run_files.items() if rec["gate_results"] or rec["syncs"]]
+    members = [rid for rid, rec in run_files.items()
+               if rec["gate_results"] or rec["syncs"] or rec.get("preconditions")]
     members.sort(key=lambda rid: ((runs.get(rid) or {}).get("start_time") or earliest_file(rid) * 1000, rid))
     for rid in run_files:
         problems.extend(run_files[rid]["problems"])
@@ -258,6 +261,23 @@ def compute_ledger(manifest: dict, run_files: dict, runs: dict | None = None, *,
     for w in wave_ids:
         tries = sorted(((rid, run_files[rid]["gate_results"][w]) for rid in members
                         if w in run_files[rid]["gate_results"]), key=lambda t: _order_key(t[1]))
+        # Item 11 / W2: a failed precondition newer than the wave's latest gate result means the wave
+        # was stopped before its sessions, not "never run".
+        pre = sorted(((rid, run_files[rid].get("preconditions", {})[w]) for rid in members
+                      if w in run_files[rid].get("preconditions", {})), key=lambda t: _order_key(t[1]))
+        if pre and not (pre[-1][1]["data"] or {}).get("passed") and (
+                not tries or _order_key(pre[-1][1]) >= _order_key(tries[-1][1])):
+            prid, pentry = pre[-1]
+            pdata = pentry["data"] or {}
+            pprobs = [f"precondition {r.get('name')}: {r.get('hint')} ({r.get('detail')})"
+                      for r in pdata.get("results") or [] if r.get("result") != "pass"][:_PROBLEMS_PER_WAVE]
+            ledger_waves.append({"wave": w, "status": "precondition_failed", "run_id": prid,
+                                 "checked_at": _order_key(pentry) or None, "commit_sha": None,
+                                 "problems": pprobs, "tried_in_runs": [t[0] for t in tries],
+                                 "history": [str((t[1]["data"] or {}).get("status")) for t in tries]})
+            latest_by_wave[w] = (prid, "precondition_failed")
+            not_passed.append((w, "precondition_failed", prid))
+            continue
         if not tries:
             ledger_waves.append({"wave": w, "status": "not_run", "run_id": None, "checked_at": None,
                                  "commit_sha": None, "problems": [], "tried_in_runs": [], "history": []})
