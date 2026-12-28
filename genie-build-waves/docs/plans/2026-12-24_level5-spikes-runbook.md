@@ -1,4 +1,4 @@
-# Runbook: level 5 monitor spikes S0, S8, S1, S11 and S15
+# Runbook: level 5 monitor spikes S0, S8, S1, S11 and S15, and the L5P prerequisites check
 
 **Author:** Matthew Giglia | Databricks Field Engineering
 **Version:** 0.1
@@ -8,7 +8,7 @@
 
 Conventions: `<build-host>` is the build workspace URL, `<you>` your user name, `<sb>` the builder sandbox id from the state file, `<scratch>` a scratch folder under your home (for example `/Workspace/Users/<you>/scratch/level5-spikes`). Every spike writes its evidence to `<scratch>/out/<spike>.md` (what ran, ids, timings, pass or fail per check). Nothing here touches a real build's instance.
 
-Order: **S0 -> S8 -> S1 -> S11**; S15 in parallel, whenever its prerequisites are ready.
+Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequisites are ready.
 
 ## S0. A Genie One chat drives a builder sandbox
 
@@ -139,6 +139,64 @@ Order: **S0 -> S8 -> S1 -> S11**; S15 in parallel, whenever its prerequisites ar
 | S11.5 | Time and Genie Code usage per trial | recorded |
 
 **Cleanup (owner confirms each):** destroy the `-s11-spike` deployment, delete `[scratch] s11-register` and `[scratch] s11-monitor`, delete the remote branch `mg-gbw-s11-scratch` and the scratch Git folder; keep `<scratch>/s11/out/` and `<scratch>/out/S11.md`.
+
+## L5P. Live check of the level 5 prerequisites (items 40, 43, 49, W1, W2, W4)
+
+**Question:** do the prerequisites built on 2026-12-28 behave on a real build: machine-checked preconditions (W2), `fresh_since: wave_start` (W4), an owner deferral recorded in Git (W1), a restart chosen by `restart_plan` with `rerun_sessions` (item 40), the platform and sandbox-origin classification (item 49), and the session jobs running as a service principal (item 43)?
+**Decides:** whether each item can be marked done; any fix found goes back into the code before the level 5 components are built on top.
+
+**Launch rule (as for every spike since S1):** every run of a job that contains Genie Code tasks (setup, smoke, build, repairs, fresh runs) is started by the owner from the browser. The builder sandbox prepares files, commits, pushes, deploys, computes plans and reads results (never a Genie Code run during its first 2 minutes), except T6, which deliberately starts one run from the sandbox with the owner's OK.
+
+### Phase 1: owner instance `-l5p` (git workflow, one wave)
+
+**Setup (scratch only):**
+
+1. A scratch branch `mg-gbw-l5p-scratch` of the framework repository and a scratch Git folder `<scratch>/l5p/repo` on it, used as `build_root` (the project).
+2. Manifest `<build_root>/docs/plans/waves.json`, one wave, `build: "l5p-1"`, `workflow.mode: git`:
+   * session `01` (writer): plan writes `l5p/out/01.md` and runs `CREATE OR REPLACE TABLE <catalog>.<schema>.l5p_out AS SELECT current_timestamp() AS written_at`; `authorizations: [{"action": "sql.ddl", "target": "<catalog>.<schema>"}]`; `owned_paths: ["l5p/out/01.md"]`.
+   * session `02` (blocker): plan ends `blocked` (`blocked_on: external_fix`) while `l5p/flags/blocked.flag` exists, else writes `l5p/out/02.md` and passes; `owned_paths: ["l5p/out/02.md"]`.
+   * session `03` (steady): writes `l5p/out/03.md` and passes; `owned_paths: ["l5p/out/03.md"]`.
+   * `preconditions`: `ready` = `file_exists` `l5p/flags/ready.flag` (hint "create l5p/flags/ready.flag"); `schema` = `uc_object_exists` schema `<catalog>.<schema>`.
+   * `runtime_gate: ["l5p_out"]`; `runtime_targets.l5p_out`: `type: table`, `name: <catalog>.<schema>.l5p_out`, `min_rows: 1`, `require_fresh_deployment: true`, `fresh_since: wave_start`.
+   * `gate`: "All sessions have status pass".
+   * `.gitignore` covers `l5p/flags/`; `blocked.flag` exists, `ready.flag` does not.
+3. Deploy with `scripts/deploy_instance.py --suffix -l5p` (vars as in S1, `build_root` and `manifest_path` pointing at the scratch project, `build_branch: mg-gbw-l5p-scratch`), then the owner runs setup with smoke from the browser.
+
+**Trials (each run started by the owner from the browser):**
+
+| # | Step | Expected |
+|---|---|---|
+| T1 | Build run | `w1_preconditions` fails `ready` in seconds; sessions Excluded; verdict `BUILD_FAILED` with `PRECONDITION_FAILED: ready: create l5p/flags/ready.flag` and "repair from w1_preconditions" |
+| T2 | Create `ready.flag`; repair T1 from `w1_preconditions` (rerun dependent) | sessions run: 01 pass (table written), 02 `blocked`, 03 pass; runtime `l5p_out` passes with `fresh_since.basis: wave_start` and `at` = the repair's wave start; gate fails on 02; verdict advises a repair re-running 02 |
+| T3 | Commit `docs/plans/owner_decisions.json` with `pass_deferred` for 02 (`build: l5p-1`, `decided_by: owner`) and push; repair from `w1_sync` | sync pulls the file; 02 still `blocked` but deferred: gate passes with `owner_decisions.deferred`; integrator gate file lists it; verdict `BUILD_PASSED ... OWNER_DECISIONS: 1 deferred` |
+| T4 | Delete `blocked.flag`; commit a one-line change to session 01's plan file (the "fix") and push; in the sandbox compute `choose_restart_point` (changed paths from `git diff --name-only <T3 synced head>..HEAD`) and `restart_plan` (session results from the T3 gate result: 01 and 03 pass, 02 deferred-not-pass) | point: wave 1, affected 01; plan: `fresh_run`, `only` = wave 1 tasks plus `build_verdict`, `skip_passed_from_run` = the T1 run, `rerun_sessions` = `01,02` |
+| T5 | Start the T4 fresh run from the browser with that `only` and those job parameters | 03 reused (`reuse_check` copies its pass), 01 re-runs although its earlier status was pass (`rerun_sessions`), 02 re-runs and passes (flag gone); verdict `BUILD_PASSED`; the deferral still applies but is not needed |
+| T6 (optional, owner OK) | Start one build run **from the sandbox** (sandbox-origin chain) | every Genie Code attempt fails at about 55 s; gate records `platform_unavailable`; verdict `BUILD_PAUSED_PLATFORM` with the sandbox advice |
+
+### Phase 2: service principal instance `-l5p-spn` (item 43)
+
+**Prerequisites (owner):** the deployer has the Service Principal User role on the principal; the principal can manage the scratch project folder, read the deployed bundle files, and use the skills catalog and schema (as for item 34's service principal run on 2026-12-20). The builder lists what is missing before anything is deployed.
+
+**Setup:** a copy of the Phase 1 project with `workflow.mode: workspace` (no Git credentials needed for the principal), sessions 02 and 03 only, no preconditions and no runtime gate; deployed with `--suffix -l5p-spn` and `run_as: {"service_principal_name": "<spn-application-id>"}` in the vars file.
+
+| # | Step | Expected |
+|---|---|---|
+| P1 | Owner runs setup with smoke from the browser | setup creates the automations as the principal; smoke passes; all five jobs show `run_as` = the principal |
+| P2 | Build run | 02 `blocked` (flag), 03 pass; the session job runs ran as the principal (Run Job task allowed) |
+| P3 | Delete the flag; repair from `w1_sessions` | `status_check` starts the session re-run job (as the principal) and 02 passes; verdict `BUILD_PASSED`. A permission error here means setup must grant the run identity `CAN_MANAGE_RUN` on the two session jobs (item 43) |
+
+**Checks**
+
+| # | Check | Pass |
+|---|---|---|
+| L5P.1 | W2: failed precondition stops the wave in seconds with the hint; repair from `w1_preconditions` runs it | T1, T2 |
+| L5P.2 | W4: `fresh_since: wave_start` recorded and measured from the wave start of the repair | T2 runtime file |
+| L5P.3 | W1: a committed deferral makes the gate pass as `deferred`, reported in the verdict | T3 |
+| L5P.4 | Item 40: `restart_plan` picks a fresh run with `rerun_sessions`; the forced session re-runs and the unaffected one is reused | T4, T5 |
+| L5P.5 | Item 49: sandbox-origin run ends `BUILD_PAUSED_PLATFORM` | T6 (optional) |
+| L5P.6 | Item 43: all five jobs run as the principal; the session re-run job starts in a repair | P1-P3 |
+
+**Cleanup (owner confirms each):** both instances' jobs and automations (tree-parented automations return 403 after delete, item 47), the table `<catalog>.<schema>.l5p_out`, the scratch branch and Git folder, the workspace copy for Phase 2; keep `<scratch>/out/L5P.md`.
 
 ## S15. One Genie One across workspaces (Unity Gateway MCP service)
 
