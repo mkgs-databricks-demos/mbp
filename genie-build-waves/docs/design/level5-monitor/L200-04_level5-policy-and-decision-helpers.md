@@ -103,6 +103,8 @@ Irreversible handling: a helper marks a decision irreversible when its undo cann
 
 ### 3.4 Guarded executor (C14)
 
+**How it runs (spike S11, 2026-12-28):** a child process started by the Genie Code agent (for example `python -m ...` or the `databricks` CLI) does not inherit the task's login, and the CLI refuses non-interactive use in that compute. So C14 runs **in the agent's own Python session** (imported and called, using the session's SDK client), or as a **notebook task after the agent task** that reads the agent's intent. Both launched Genie Code runs cleanly in S11 (the agent's `run_now`: `run_by` the Genie Code agent, `auth/runtime`; the notebook's: `run_by` the owner). With the notebook-task form, every intent carries the monitor run id and an action id, the task acts only on an intent from its own run, and it marks the intent consumed after acting (S11's test notebook acted on a stale intent and started an extra run).
+
 `scripts/monitor_act.py <action> --frame <id> ...` (a module with a `python -m` entry point, so it can also ship as a small SDK command line tool; L100 D10) is the only route for monitor acting steps at levels 4 and 5:
 
 * actions: `repair --from <task_key>`, `fresh_run [--skip-passed-from <run>]`, `commit_push --paths ...`, `run_job --name ...`, `setup_run`, `spike_start`, `second_build_start`, `escalate`;

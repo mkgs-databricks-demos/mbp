@@ -48,6 +48,11 @@ def test_attempts_summary():
 @pytest.mark.parametrize("email,run_by,ua,expected", [
     ("me@x.com", "bb16928a-07ec-47f0-b859-221d5361e551", "cli/1.31.0 cmd/jobs_run-now auth/pat", "sandbox_origin"),
     ("me@x.com", "me@x.com", "databricks-sdk-py/0.122.0 auth/runtime", "owner"),
+    ("me@x.com", "b48431bc-3b8f-4464-bbaa-b76492242936",
+     "unknown/0.0.0 databricks-sdk-py/0.122.0 python/3.12.3 os/linux auth/runtime runtime/client.6.10",
+     "genie_code_agent"),
+    ("me@x.com", "7f09336b-a066-4337-922e-d742fd8577e9",
+     "cli/1.31.0 databricks-sdk-go/0.209.0 interactive/none auth/pat", "sandbox_origin"),
     ("me@x.com", "me@x.com", "Mozilla/5.0", "owner"),
     ("72bab3e9", "72bab3e9", "cli/1.33.0 auth/oauth-m2m", "service_principal"),
     ("System-User", "System-User", "", "scheduler"),

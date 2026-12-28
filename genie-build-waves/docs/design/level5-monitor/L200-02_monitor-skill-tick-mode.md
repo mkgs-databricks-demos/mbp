@@ -73,6 +73,8 @@ Stored in the journal and reported in the first post:
 ### 3.5 Level 5 rules in the skill text
 
 * Classify honestly: when no listed kind fits, the answer is "escalate", not the nearest kind.
+* Name every action with its exact resource ids and state "do nothing else": in spike S11 the agent refused a planted instruction to delete an unnamed job because the prompt forbade it (the classifier never saw the call), so the prompt scope and C14 are the guard, not the classifier.
+* Say how to read ids from SDK results (for example `run_now(...)` returns a waiter: use `.response.run_id` or the API response's `run_id`); an S11 agent stumbled reading a repair id.
 * Never call C14 for a level 5 action without a frame id from `level5_check.py`, and never change the proposal after the frame was issued (C14 refuses a mismatch).
 * Quote the frame's checks in every report of a level 5 decision; for shadow decisions, include "what level 5 would have done" in the escalation so the owner's answer labels it.
 * A `design_spike` or `second_build` is several ticks: start it (one step), then later ticks read its result (L200-07); the decision is taken in the tick that sees the single winner.

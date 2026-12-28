@@ -96,7 +96,11 @@ def classify_origin(email=None, run_by=None, user_agent=None) -> str:
     owner: run_by equals the user (browser session, interactive Genie Code, a notebook runtime);
     scheduler: the System-User (cron, file arrival, table update);
     service_principal: OAuth machine-to-machine;
+    genie_code_agent: auth/runtime with a delegated run_by (a Genie Code job task's agent calling the
+        SDK in its own session); clean: its run_now and repair_run start Genie Code tasks normally
+        (spikes S1 and S11, 2026-12-25..28);
     sandbox_origin: auth/pat with a delegated run_by that is not the user (Databricks Sandbox);
+        a chain it starts fails every Genie Code attempt;
     unknown: anything else.
     """
     ua = str(user_agent or "").lower()
@@ -105,8 +109,11 @@ def classify_origin(email=None, run_by=None, user_agent=None) -> str:
         return "scheduler"
     if "auth/oauth-m2m" in ua:
         return "service_principal"
-    if "auth/pat" in ua and rb and rb.lower() != em.lower():
+    delegated = bool(rb) and rb.lower() != em.lower()
+    if "auth/pat" in ua and delegated:
         return "sandbox_origin"
+    if "auth/runtime" in ua and delegated:
+        return "genie_code_agent"
     if rb and em and rb.lower() == em.lower():
         return "owner"
     return "unknown"
