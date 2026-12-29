@@ -43,3 +43,27 @@ def test_post_retry_on_409():
     assert r["status"] == 200 and slept == [60] and len(calls) == 2
     r = post_with_retry(lambda t, c: {"status": 409}, "x", "c", sleep=lambda s: None)
     assert r["skipped"]
+
+
+def test_parse_sse_stream():
+    from owner_channels import parse_sse
+    lines = [
+        'data: {"type": "response.created", "response": {"id": "r1", "conversation_id": "c1", "status": "in_progress"}}',
+        'data: {"type": "response.output_item.done", "item": {"role": "assistant", "content": [{"type": "output_text", "text": "ACK"}]}}',
+        'data: {"type": "response.completed", "response": {"id": "r1", "conversation_id": "c1", "status": "completed"}}',
+        "data: [DONE]",
+    ]
+    assert parse_sse(lines) == {"conversation_id": "c1", "response_id": "r1", "status": "completed", "text": "ACK"}
+
+
+def test_list_items_follows_pages():
+    from owner_channels import list_items
+
+    class Api:
+        def __init__(self):
+            self.pages = [{"data": [{"id": "a"}], "next_page_token": "t"}, {"data": [{"id": "b"}]}]
+
+        def do(self, method, path, query=None, body=None):
+            return self.pages.pop(0)
+
+    assert [i["id"] for i in list_items(Api(), "c")] == ["a", "b"]

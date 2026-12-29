@@ -15,6 +15,8 @@ S6 facts this module relies on:
 * Genie One kept to "ACK" and ran no tools on monitor posts and on the owner's answer.
 """
 
+import json
+
 MARKER = "[gbw-monitor tick"
 MAX_BYTES = 25000
 FOOTER = ("Monitor post for the owner. This thread is the build monitor's mailbox. Reply only ACK. "
@@ -71,3 +73,65 @@ def post_with_retry(post, text: str, conversation_id=None, sleep=None, wait_s: i
     if r.get("status") in (409, 429):
         return {**r, "skipped": True}
     return r
+
+
+# --- Genie One API calls (Beta; S6) --------------------------------------------------------------
+GENIE_ONE = "/api/2.0/genie/one"
+
+
+def parse_sse(lines) -> dict:
+    """conversation_id, response_id, status and the final assistant text from a responses stream."""
+    out = {"conversation_id": None, "response_id": None, "status": None, "text": ""}
+    for raw in lines:
+        line = raw.decode() if isinstance(raw, bytes) else raw
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            continue
+        try:
+            ev = json.loads(data)
+        except ValueError:
+            continue
+        resp = ev.get("response") or {}
+        out["conversation_id"] = out["conversation_id"] or resp.get("conversation_id") or ev.get("conversation_id")
+        out["response_id"] = out["response_id"] or resp.get("id") or ev.get("response_id")
+        if resp.get("status"):
+            out["status"] = resp["status"]
+        item = ev.get("item") or {}
+        if ev.get("type") == "response.output_item.done" and item.get("role") == "assistant":
+            out["text"] = item_text(item)
+    return out
+
+
+def http_post(host: str, headers: dict, text: str, conversation_id=None, timeout: int = 120) -> dict:
+    """POST one question and read the stream; {"status": <http>, "conversation_id", "response_id", "text"}."""
+    import requests
+    body = {"input": text, **({"conversation_id": conversation_id} if conversation_id else {})}
+    r = requests.post(f"{host.rstrip('/')}{GENIE_ONE}/responses", json=body, stream=True, timeout=timeout,
+                      headers={**headers, "Content-Type": "application/json", "Accept": "text/event-stream"})
+    if r.status_code != 200:
+        return {"status": r.status_code, "error": r.text[:300]}
+    return {"status": 200, **parse_sse(r.iter_lines())}
+
+
+def workspace_post(config):
+    """post(text, conversation_id) for post_with_retry, from an SDK Config (session or notebook auth)."""
+    return lambda text, cid: http_post(config.host, config.authenticate(), text, cid)
+
+
+def list_items(api, conversation_id) -> list:
+    """Every item of a conversation, oldest first (follows next_page_token)."""
+    items, token = [], None
+    for _ in range(100):
+        page = api.do("GET", f"{GENIE_ONE}/conversations/{conversation_id}/items",
+                      query={"page_size": "100", **({"page_token": token} if token else {})})
+        items.extend(page.get("data") or [])
+        token = page.get("next_page_token")
+        if not token:
+            break
+    return items
+
+
+THREAD_HINT = ("In Genie One the thread is listed only with the 'Genie API' source filter on; "
+               "find it by conversation id {cid}.")

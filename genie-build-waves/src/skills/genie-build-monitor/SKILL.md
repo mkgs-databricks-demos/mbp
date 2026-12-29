@@ -276,8 +276,12 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `monitor_act`) with the changed paths (`git diff --name-only <synced head>..<branch head>`) and the
   gate's session outcomes. `repair` gives the task key for `act.repair`; `fresh_run` gives `only` and
   `job_parameters` for `act.fresh_run`; `escalate` means escalate.
-* **Owner answers:** an escalation in `act.journal["escalations"]` with `answered_at` set and no
-  `closed_at` is the owner's answer. Re-read the run and the branch, act only on the chosen option
+* **Owner answers:** `act.owner_answers()` lists the owner's messages in the build's Genie One thread
+  (any message without the monitor marker after the last monitor post; the owner may write just "1" or
+  "option 1, repair from w1_sync"). Record the one you act on with `act.answer(escalation_id, text,
+  answered_by, "genie_one", close=False)` before acting, then `act.close_escalation` after. An escalation in `act.journal["escalations"]` with
+  `answered_at` set and no `closed_at` (recorded by `monitor_ctl.py answer`) is also the owner's answer.
+  `act.report` and `act.escalate` also post to the thread; never post to it yourself. Re-read the run and the branch, act only on the chosen option
   (guardrail 10), then call `act.close_escalation(id, outcome)` in the same tick.
 * **Escalate, then end the tick.** `act.escalate` records the stop and its options; the tick's
   `tick_report` task then fails with `ESCALATION: ...`, which emails the owner. Do not wait for an answer.

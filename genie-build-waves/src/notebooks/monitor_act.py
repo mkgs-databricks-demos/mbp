@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 
 import jobs_api
 import monitor_journal as mj
+import owner_channels as oc
 from protection import active_blackout
 from tick_state import cursor_for, signature, signature_inputs
 
@@ -68,10 +69,13 @@ class Act:
         self.params = params or {}
         self.tick_run_id = str(tick_run_id or "")
         self._now = now
+        self.poster = None          # post(text, conversation_id) -> dict; set by open() (Genie One thread)
+        self.thread_items = None    # the thread's items as read when the tick opened (answers, cursor)
 
     # -- construction -----------------------------------------------------------------------
     @classmethod
-    def open(cls, api, build_root: str, manifest_path: str, params: dict, tick_run_id, now=None):
+    def open(cls, api, build_root: str, manifest_path: str, params: dict, tick_run_id, now=None,
+             genie_one: bool = True):
         import json
         with open(manifest_path) as f:
             manifest = json.load(f)
@@ -79,7 +83,17 @@ class Act:
         journal = mj.load(path)
         if journal is None:
             raise RuntimeError("no tick journal: run scripts/monitor_ctl.py start first")
-        return cls(api, manifest, path, journal, params, tick_run_id, now=now, build_root=build_root)
+        act = cls(api, manifest, path, journal, params, tick_run_id, now=now, build_root=build_root)
+        if genie_one and str(params.get("genie_one", "on")) != "off":
+            from databricks.sdk import WorkspaceClient
+            act.poster = oc.workspace_post(WorkspaceClient().config)
+            cid = (journal.get("genie_one") or {}).get("conversation_id")
+            if cid:
+                try:
+                    act.thread_items = oc.list_items(api, cid)
+                except Exception:
+                    act.thread_items = None  # unreadable this tick: no answers, no cursor change
+        return act
 
     # -- helpers ----------------------------------------------------------------------------
     def now(self):
@@ -101,6 +115,30 @@ class Act:
         mj.save(self.path, self.journal, new)
         self.journal = new
         return aid
+
+    def _post_thread(self, kind: str, body: str) -> dict:
+        """Post to the build's Genie One thread (creating it on the first post). Never raises: the
+        result goes into the action entry; the journal keeps the conversation id (L200-06 3.3)."""
+        if not self.poster:
+            return {"status": "off"}
+        cid = (self.journal.get("genie_one") or {}).get("conversation_id")
+        try:
+            r = oc.post_with_retry(self.poster, oc.build_post(kind, self.tick_run_id, body), cid)
+        except Exception as e:
+            return {"status": "error", "error": f"{type(e).__name__}: {str(e)[:200]}"}
+        if r.get("status") == 200 and r.get("conversation_id") and not cid:
+            new = mj.copy_of(self.journal)
+            new["genie_one"] = {"conversation_id": r["conversation_id"], "created_at": mj.now_iso(self.now())}
+            mj.save(self.path, self.journal, new)
+            self.journal = new
+        return {k: r.get(k) for k in ("status", "conversation_id", "response_id", "skipped", "error") if r.get(k)}
+
+    def owner_answers(self) -> list:
+        """Owner messages in the thread after the last monitor post that no tick has acted on yet."""
+        if self.thread_items is None:
+            return []
+        seen = (self.journal.get("cursor") or {}).get("last_owner_item_id")
+        return oc.owner_answers(self.thread_items, after_item_id=seen)
 
     def _refuse(self, kind, args, check, reason):
         aid = self._record(kind, args, f"refused: {check}", reason)
@@ -163,8 +201,9 @@ class Act:
         if check:
             return self._refuse("post", {"text": text[:4000]}, check, "report")
         marker = f"[gbw-monitor tick {self.tick_run_id}]"
-        aid = self._record("post", {"text": f"{marker}\n{text}"[:4000]}, "ok", "report")
-        return {"ok": True, "result": "recorded", "action_id": aid}
+        thread = self._post_thread("REPORT", text)
+        aid = self._record("post", {"text": f"{marker}\n{text}"[:4000], "genie_one": thread}, "ok", "report")
+        return {"ok": True, "result": "recorded", "action_id": aid, "genie_one": thread}
 
     def escalate(self, run_id, wave, stop: str, options: list, reason: str = "") -> dict:
         """Open an escalation; tick_report then fails the tick with ESCALATION: ... (failure email)."""
@@ -185,7 +224,10 @@ class Act:
                                               "result": "ok", "reason": reason, "frame_id": None, "decision_id": None})
         mj.save(self.path, self.journal, new)
         self.journal = new
-        return {"ok": True, "result": eid, "action_id": aid}
+        lines = [f"Run {run_id} wave {wave}: {stop}"] + [
+            f"{o['id']}. {o['summary']}{' (recommended)' if o['recommended'] else ''}" for o in opts]
+        thread = self._post_thread("ESCALATION", "\n".join(lines + ["Answer in this thread with the option number."]))
+        return {"ok": True, "result": eid, "action_id": aid, "genie_one": thread}
 
     def answer(self, escalation_id: str, answer: str, answered_by: str, via: str, close: bool = True) -> dict:
         """Record the owner's answer to an escalation (the agent then acts on the chosen option)."""
@@ -292,6 +334,9 @@ class Act:
             sig = signature(run, ledger_updated_at, branch_head)
             new["cursor"] = {**(new.get("cursor") or {}), **cursor_for(run, {"sig": sig}, branch_head),
                              "last_tick_at": mj.now_iso(self.now()), "last_tick_run_id": self.tick_run_id}
+            seen_answers = self.owner_answers()
+            if seen_answers:  # read when the tick opened: a later answer still wakes the next tick
+                new["cursor"]["last_owner_item_id"] = seen_answers[-1]["id"]
             life = (run.get("state") or {}).get("life_cycle_state")
             if final_verdict and life in ("TERMINATED", "SKIPPED", "INTERNAL_ERROR"):
                 new["final_report"] = {"run_id": str(run.get("run_id")), "at": mj.now_iso(self.now()),

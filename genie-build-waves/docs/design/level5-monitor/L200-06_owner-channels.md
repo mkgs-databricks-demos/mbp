@@ -4,7 +4,7 @@
 **Version:** 0.2 (owner answers Q1-Q3, 2026-12-24)
 **Date:** 2026-12-23
 **Parent:** [L100](L100_level5-monitor.md) sections 5, 9 and 11 (component C12); item 37 M4 and M9, decision Q5 of the item 37 plan
-**Status:** Draft. Nothing built. Spikes S3 (connectors in job tasks) and S6 (Genie One thread) decide the open points.
+**Status:** Building (2026-12-29). Spike S6 passed (S6.1-S6.5; cost per post S6.6 open). Built: the Genie One thread channel: `src/notebooks/owner_channels.py` (marker posts with the ACK footer, cut at 25,000 bytes; answer detection: any unmarked user item after the last monitor post; 409 retry once after 60 s; streamed POST; item paging), C14 `act.report` and `act.escalate` post to the build's thread (created on the first post, id kept in the journal's `genie_one`), `act.owner_answers()`, the cursor's `last_owner_item_id`, `tick_check` reads the thread so an owner answer wakes the agent, and `tick_report`'s ESCALATION text names the conversation id and the "Genie API" list filter. `monitor_ctl.py answer` stays as the fallback. Not yet: Slack (S3, S3b), the repo escalation file, the daily digest.
 
 ## 1. Overview
 
@@ -55,6 +55,15 @@ One post per channel per tick at most; a tick with several events posts one comb
 * **One thread per monitored build** (created on the first tick after `monitor start`), titled `genie-build-waves monitor: <instance> build <build>`; its `conversation_id` is stored in the journal. Fresh runs of the same build post in the same thread with their run id.
 * Posts use `POST /api/2.0/genie/one/responses` with the stored conversation id. `409 ALREADY_EXISTS` (another response active in the conversation): wait up to 60 s for it to finish, then skip and post next tick (noted in the journal). `429`: exponential back-off, then skip. Stream errors: the post is retried once, by response id (dropped-connection recovery).
 * **Answers:** `tick_check` reads the conversation items after the last monitor post. A user message without the marker is an owner message: it wakes the agent (L200-01 rule 5). Authority: the monitor runs as the owner (A4), so only the owner can write to the owner's conversation; an unmarked user message in the conversation whose id is in the journal is therefore the owner's. Genie One's own replies (assistant items) are ignored.
+
+### 3.3a S6 findings (2026-12-29)
+
+* Monitor posts and owner replies are both `role: user` items from the owner's identity with no source field: the marker first line is the only way to tell them apart, so every monitor post starts with it and any unmarked user item after the last post is an answer, with no required wording ("option 1, repair from w1_sync" worked).
+* Genie One renamed the thread after the owner's reply: the monitor uses the conversation id only.
+* API-created conversations appear in the owner's Genie One list only with the "Genie API" source filter: the escalation email and the posts say so and give the id.
+* Genie One answered only ACK and ran no tools on five monitor posts and on the owner's answer.
+* A post while a response was active got 409 `ALREADY_EXISTS`; one retry after 60 s succeeded.
+* A Genie Code job task (the monitor agent) can post and read with its own session credential, so C14 posts from the agent's session; `tick_check` (a notebook) reads.
 
 ### 3.4 Slack
 

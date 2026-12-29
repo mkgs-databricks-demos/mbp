@@ -242,6 +242,8 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 ## S6. Genie One thread as the owner channel (L200-06)
 
+**Result (2026-12-29): passed** S6.1-S6.5 (thread create and post from a job notebook and from a Genie Code task; the owner's unprefixed UI reply read from `/items` and separable only by the marker; Genie One answered ACK and ran no tools; 409 then a successful retry after 60 s). S6.6 cost per post open (no Genie rows in `system.billing.usage` yet). Findings: threads are hidden in the Genie One list without the "Genie API" filter; Genie One renames the thread (track by id). Evidence: `<scratch>/out/S6.md`.
+
 **Question:** can the monitor create and post to one Genie One thread per build, can `tick_check` (a notebook running as the owner) read the owner's replies from it, and does Genie One keep to "reply only ACK" on monitor posts?
 **Decides:** L200-06 3.3 (thread posts and answer detection), whether `monitor_ctl answer` stays only a fallback, and the item schema the answer reader parses.
 **API (public docs, Beta, a workspace admin turns on the Genie One API preview):** `POST /api/2.0/genie/one/responses` (`input`, optional `conversation_id`; streams events, `response.created` carries `conversation_id` and `response_id`), `GET /api/2.0/genie/one/conversations/{id}/responses/{response_id}` (poll after a dropped stream), `GET /api/2.0/genie/one/conversations/{id}/items` (user and assistant messages), `GET /api/2.0/genie/one/conversations`. Limits: 25,000-byte question, one active response per conversation (409), per-workspace rate limit (429), billed as Genie One chat. Conversations belong to the caller and show in their Genie One history.

@@ -227,3 +227,39 @@ def test_end_tick_signature_matches_tick_check(tmp_path, monkeypatch):
     params = {"level": "4", "reason": "schedule", "build_job_id": "7", "build_root": "/r"}
     d = tick_state.decide(params, j, run, ledger_updated_at=ledger_at, branch_head=head)
     assert d["needs_agent"] is False and d["pause"] is True
+
+
+def test_report_and_escalate_post_to_the_thread_and_keep_its_id(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    posts = []
+
+    def poster(text, cid):
+        posts.append((text, cid))
+        return {"status": 200, "conversation_id": "conv-1", "response_id": f"r{len(posts)}"}
+
+    act.poster = poster
+    r = act.report("wave 1 passed")
+    assert r["genie_one"]["conversation_id"] == "conv-1" and mj.load(path)["genie_one"]["conversation_id"] == "conv-1"
+    assert posts[0][1] is None and posts[0][0].startswith("[gbw-monitor tick 555] REPORT:")
+    act.escalate(100, "1", "session 02 blocked", [{"summary": "remove the flag", "recommended": True}])
+    assert posts[1][1] == "conv-1" and "1. remove the flag (recommended)" in posts[1][0]
+
+
+def test_thread_failure_never_blocks_the_action(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    act.poster = lambda text, cid: (_ for _ in ()).throw(RuntimeError("boom"))
+    r = act.report("x")
+    assert r["ok"] and r["genie_one"]["status"] == "error"
+
+
+def test_owner_answers_and_cursor(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    act.thread_items = [
+        {"type": "message", "id": "i1", "role": "user", "content": [{"text": "[gbw-monitor tick 1] ESCALATION:\n1. x"}]},
+        {"type": "message", "id": "i2", "role": "assistant", "content": [{"text": "ACK"}]},
+        {"type": "message", "id": "i3", "role": "user", "content": [{"text": "1"}]},
+    ]
+    assert [a["id"] for a in act.owner_answers()] == ["i3"]
+    act.end_tick(FakeApi().run, branch_head="a" * 40)
+    assert mj.load(path)["cursor"]["last_owner_item_id"] == "i3"
+    assert act.owner_answers() == []
