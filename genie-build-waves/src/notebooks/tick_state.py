@@ -31,6 +31,40 @@ def _parse(ts):
         return None
 
 
+def ledger_updated_at(build_root: str, manifest: dict):
+    """The build ledger's generated_at (signature input), or None."""
+    import os
+    path = os.path.join(build_root, manifest["status_dir"], "build_ledger.json")
+    try:
+        with open(path) as f:
+            return json.load(f).get("generated_at")
+    except (OSError, ValueError):
+        return None
+
+
+def remote_branch_head(build_root: str, manifest: dict, branch: str = "") -> str:
+    """The build branch's remote head SHA (signature input), or "unknown" (no Git workflow, ls-remote failed)."""
+    import subprocess
+    mode = (manifest.get("workflow") or {}).get("mode") or "git"
+    branch = branch or manifest.get("branch") or ""
+    if mode not in ("git", "hybrid") or not branch:
+        return "unknown"
+    try:
+        r = subprocess.run(["git", "-C", build_root, "ls-remote", "origin", f"refs/heads/{branch}"],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode == 0 and r.stdout.split():
+            return r.stdout.split()[0]
+    except Exception:
+        pass
+    return "unknown"
+
+
+def signature_inputs(build_root: str, manifest: dict, branch: str = "") -> tuple:
+    """(ledger_updated_at, branch_head) exactly as tick_check reads them. C14's end_tick uses the same
+    function, so the cursor and final report it writes compare equal to the next tick's signature (MC2 F10)."""
+    return ledger_updated_at(build_root, manifest), remote_branch_head(build_root, manifest, branch)
+
+
 def task_states(run: dict) -> list:
     """Sorted [task_key, life_cycle_state, result_state] for every task attempt of a runs/get payload."""
     out = []

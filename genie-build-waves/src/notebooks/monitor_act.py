@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 import jobs_api
 import monitor_journal as mj
 from protection import active_blackout
-from tick_state import cursor_for, signature
+from tick_state import cursor_for, signature, signature_inputs
 
 MIN_LEVEL = {"report": 1, "escalate": 1, "answer": 1, "lesson": 1, "repair": 2, "fresh_run": 2}
 ACTIVE = {"PENDING", "QUEUED", "RUNNING", "TERMINATING", "BLOCKED"}
@@ -61,8 +61,9 @@ def repair_parameters(run: dict) -> dict:
 
 class Act:
     def __init__(self, api, manifest: dict, journal_file: str, journal: dict, params: dict, tick_run_id,
-                 now=None):
+                 now=None, build_root: str | None = None):
         self.api, self.manifest, self.path = api, manifest, journal_file
+        self.build_root = build_root
         self.journal = journal
         self.params = params or {}
         self.tick_run_id = str(tick_run_id or "")
@@ -78,7 +79,7 @@ class Act:
         journal = mj.load(path)
         if journal is None:
             raise RuntimeError("no tick journal: run scripts/monitor_ctl.py start first")
-        return cls(api, manifest, path, journal, params, tick_run_id, now=now)
+        return cls(api, manifest, path, journal, params, tick_run_id, now=now, build_root=build_root)
 
     # -- helpers ----------------------------------------------------------------------------
     def now(self):
@@ -277,7 +278,15 @@ class Act:
         return {"ok": True, "result": "recorded", "action_id": aid}
 
     def end_tick(self, run: dict | None, branch_head=None, ledger_updated_at=None, final_verdict=None) -> dict:
-        """Advance the cursor to the state this tick saw (the next tick compares against it)."""
+        """Advance the cursor to the state this tick saw (the next tick compares against it).
+
+        The ledger time and branch head are read here with tick_check's own function, not taken from the
+        caller, so the signature matches the next tick's (MC2 F10: an agent-supplied head or a missing
+        ledger time made every later tick see "state changed" and never pause). The arguments are used
+        only when the build root is unknown (tests)."""
+        if self.build_root:
+            ledger_updated_at, branch_head = signature_inputs(self.build_root, self.manifest,
+                                                              str(self.params.get("branch") or ""))
         new = mj.copy_of(self.journal)
         if run:
             sig = signature(run, ledger_updated_at, branch_head)

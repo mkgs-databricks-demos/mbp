@@ -206,3 +206,24 @@ def test_repair_of_a_run_from_before_a_redeploy_is_refused_first(tmp_path):
     assert not r["ok"] and "job structure changed" in r["result"] and "fresh_run" in r["result"]
     assert not [c for c in api.calls if c[1].endswith("/runs/repair")]
     assert mj.load(path)["budget_used"]["repairs"] == 0
+
+
+def test_end_tick_signature_matches_tick_check(tmp_path, monkeypatch):
+    # MC2 F10: the cursor end_tick wrote never matched tick_check's signature, so every tick woke the agent.
+    import tick_state
+    build_root = tmp_path / "b"
+    (build_root / ".s").mkdir(parents=True)
+    (build_root / ".s" / "build_ledger.json").write_text(json.dumps({"generated_at": "2026-12-29T17:11:00Z"}))
+    manifest = {"status_dir": ".s", "branch": "feat", "workflow": {"mode": "git"}}
+    monkeypatch.setattr(tick_state, "remote_branch_head", lambda root, m, branch="": "c" * 40)
+    act, path = _act(tmp_path, level="4", manifest=manifest)
+    act.build_root = str(build_root)
+    run = {**FakeApi().run, "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}
+    act.end_tick(run, branch_head="short", ledger_updated_at=None, final_verdict="BUILD_PASSED")
+    ledger_at, head = tick_state.signature_inputs(str(build_root), manifest)
+    expected = tick_state.signature(run, ledger_at, head)
+    j = mj.load(path)
+    assert j["cursor"]["sig"] == expected and j["final_report"]["sig"] == expected
+    params = {"level": "4", "reason": "schedule", "build_job_id": "7", "build_root": "/r"}
+    d = tick_state.decide(params, j, run, ledger_updated_at=ledger_at, branch_head=head)
+    assert d["needs_agent"] is False and d["pause"] is True

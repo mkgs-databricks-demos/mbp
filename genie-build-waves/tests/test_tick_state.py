@@ -130,3 +130,11 @@ def test_no_pause_while_an_escalation_is_open_or_after_a_repair():
                    life="TERMINATED", result="SUCCESS", repairs=1)
     d = decide(P, j, repaired, branch_head="a" * 40, now=NOW)
     assert d["pause"] is False and d["needs_agent"] is True
+
+
+def test_signature_inputs_without_git(tmp_path):
+    from tick_state import signature_inputs
+    (tmp_path / ".s").mkdir()
+    (tmp_path / ".s" / "build_ledger.json").write_text('{"generated_at": "t1"}')
+    assert signature_inputs(str(tmp_path), {"status_dir": ".s", "workflow": {"mode": "workspace"}}) == ("t1", "unknown")
+    assert signature_inputs(str(tmp_path / "none"), {"status_dir": ".s", "branch": "b", "workflow": {"mode": "git"}})[0] is None

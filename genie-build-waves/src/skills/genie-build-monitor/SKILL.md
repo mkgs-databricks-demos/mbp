@@ -248,14 +248,15 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   from databricks.sdk import WorkspaceClient
   api = WorkspaceClient().api_client
   act = Act.open(api, "{{build_root}}", "{{manifest_path}}",
-                 {"level": "{{level}}", "max_repairs": "{{max_repairs}}", "build_job_id": "{{build_job_id}}"},
+                 {"level": "{{level}}", "max_repairs": "{{max_repairs}}", "build_job_id": "{{build_job_id}}",
+                  "branch": "{{branch}}"},
                  "{{tick_run_id}}")
   ```
 
   `act.report(text)` (once per tick), `act.escalate(run_id, wave, stop, options, reason)`,
   `act.answer(escalation_id, answer, answered_by, via)`, `act.repair(run_id, [task_key], reason)`,
   `act.fresh_run(job_parameters, only, reason)`, `act.lesson(text)`, and always last
-  `act.end_tick(run, branch_head=..., final_verdict=...)`. Pass `final_verdict` only when the run has ended
+  `act.end_tick(run, final_verdict=...)` (it reads the ledger time and branch head itself). Pass `final_verdict` only when the run has ended
   and nothing is left to do (no open escalation, no repair or fresh run started this tick); otherwise omit it.
   Give escalation options as plain text without numbers; mark the recommended one with `{"summary": ...,
   "recommended": True}`. Each returns `{ok, result, action_id}`; a refusal
