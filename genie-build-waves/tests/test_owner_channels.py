@@ -95,3 +95,10 @@ def test_project_from_job_name_and_partial_context():
     assert project_from_job_name("[dev matthew_giglia] mc3: Build Waves") == "mc3"
     assert project_from_job_name("bakehouse3: Build Waves") == "bakehouse3"
     assert context_lines({"project": "mc3", "build_job_id": "7"}) == ["Project: mc3", "Build: (no build label) (build job 7)"]
+
+
+def test_parse_sse_finds_nested_ids():
+    from owner_channels import parse_sse
+    lines = ['data: {"type": "response.created", "response": {"id": "r9", "conversation": {"conversation_id": "c9"}}}']
+    out = parse_sse(lines)
+    assert out["conversation_id"] == "c9" and out["response_id"] == "r9"

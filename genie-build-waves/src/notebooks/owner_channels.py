@@ -79,8 +79,29 @@ def post_with_retry(post, text: str, conversation_id=None, sleep=None, wait_s: i
 GENIE_ONE = "/api/2.0/genie/one"
 
 
+def _find_key(obj, key):
+    """The first value of `key` anywhere in a nested event (the stream's field layout is not documented)."""
+    if isinstance(obj, dict):
+        if obj.get(key):
+            return obj[key]
+        for v in obj.values():
+            found = _find_key(v, key)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for v in obj:
+            found = _find_key(v, key)
+            if found:
+                return found
+    return None
+
+
 def parse_sse(lines) -> dict:
-    """conversation_id, response_id, status and the final assistant text from a responses stream."""
+    """conversation_id, response_id, status and the final assistant text from a responses stream.
+
+    MC3 finding F1/F3: the conversation id was not found in the stream, so it was never stored and every
+    post opened a new thread. It is now looked up anywhere in each event, and http_post falls back to
+    reading the finished response when the stream had none."""
     out = {"conversation_id": None, "response_id": None, "status": None, "text": ""}
     for raw in lines:
         line = raw.decode() if isinstance(raw, bytes) else raw
@@ -94,14 +115,33 @@ def parse_sse(lines) -> dict:
         except ValueError:
             continue
         resp = ev.get("response") or {}
-        out["conversation_id"] = out["conversation_id"] or resp.get("conversation_id") or ev.get("conversation_id")
-        out["response_id"] = out["response_id"] or resp.get("id") or ev.get("response_id")
+        out["conversation_id"] = (out["conversation_id"] or resp.get("conversation_id") or ev.get("conversation_id")
+                                  or _find_key(ev, "conversation_id"))
+        out["response_id"] = out["response_id"] or resp.get("id") or ev.get("response_id") or _find_key(ev, "response_id")
         if resp.get("status"):
             out["status"] = resp["status"]
         item = ev.get("item") or {}
         if ev.get("type") == "response.output_item.done" and item.get("role") == "assistant":
             out["text"] = item_text(item)
     return out
+
+
+def find_conversation(api, first_line: str, recent: int = 5):
+    """Fallback when the stream gave no conversation id: the newest of the caller's last `recent`
+    conversations whose first user item starts with `first_line` (the post's unique marker line)."""
+    page = api.do("GET", f"{GENIE_ONE}/conversations", query={"page_size": str(recent)}) or {}
+    for conv in page.get("conversations") or page.get("data") or []:
+        cid = conv.get("id") or conv.get("conversation_id")
+        if not cid:
+            continue
+        try:
+            items = list_items(api, cid)
+        except Exception:
+            continue
+        first = next((i for i in items if i.get("role") == "user"), None)
+        if first and item_text(first).lstrip().startswith(first_line):
+            return cid
+    return None
 
 
 def http_post(host: str, headers: dict, text: str, conversation_id=None, timeout: int = 120) -> dict:

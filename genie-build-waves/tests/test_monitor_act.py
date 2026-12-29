@@ -277,3 +277,17 @@ def test_escalation_keeps_option_actions_and_posts_context(tmp_path):
     assert opt["action"] == "repair" and opt["args"] == {"rerun_tasks": ["w1_sync"]} and opt["effect"] == "re-runs 02 only"
     assert "Run: 100 https://h/jobs/7/runs/100" in posts[0] and "Evidence:" in posts[0] and "monitor-data" in posts[0]
     assert "Project: mc3" in posts[0]  # from the build job's name when the manifest has no name
+
+
+def test_thread_id_found_when_the_stream_has_none(tmp_path, monkeypatch):
+    # MC3 F1/F3: no conversation id in the stream left the journal without one, so every post opened a thread.
+    import owner_channels
+    act, path = _act(tmp_path, level="4")
+    act.poster = lambda text, cid: {"status": 200}
+    monkeypatch.setattr(owner_channels, "find_conversation", lambda api, line: "conv-found")
+    r = act.report("x")
+    assert r["genie_one"]["conversation_id"] == "conv-found" and mj.load(path)["genie_one"]["conversation_id"] == "conv-found"
+    posts = []
+    act.poster = lambda text, cid: (posts.append(cid), {"status": 200})[1]
+    act.escalate(100, "1", "blocked", ["x"])
+    assert posts == ["conv-found"]  # later posts reuse the stored thread

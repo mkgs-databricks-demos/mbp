@@ -133,16 +133,26 @@ class Act:
         if not self.poster:
             return {"status": "off"}
         cid = (self.journal.get("genie_one") or {}).get("conversation_id")
+        text = oc.build_post(kind, self.tick_run_id, body)
         try:
-            r = oc.post_with_retry(self.poster, oc.build_post(kind, self.tick_run_id, body), cid)
+            r = oc.post_with_retry(self.poster, text, cid)
         except Exception as e:
             return {"status": "error", "error": f"{type(e).__name__}: {str(e)[:200]}"}
+        if r.get("status") == 200 and cid and not r.get("conversation_id"):
+            r["conversation_id"] = cid
+        if r.get("status") == 200 and not cid and not r.get("conversation_id"):
+            try:  # MC3 F1/F3: the stream carried no id; find the thread this post created
+                r["conversation_id"] = oc.find_conversation(self.api, text.splitlines()[0])
+                r["found_by"] = "conversation list"
+            except Exception as e:
+                r["error"] = f"no conversation id in the stream, lookup failed: {type(e).__name__}: {str(e)[:150]}"
         if r.get("status") == 200 and r.get("conversation_id") and not cid:
             new = mj.copy_of(self.journal)
             new["genie_one"] = {"conversation_id": r["conversation_id"], "created_at": mj.now_iso(self.now())}
             mj.save(self.path, self.journal, new)
             self.journal = new
-        return {k: r.get(k) for k in ("status", "conversation_id", "response_id", "skipped", "error") if r.get(k)}
+        return {k: r.get(k) for k in ("status", "conversation_id", "response_id", "skipped", "error", "found_by")
+                if r.get(k)}
 
     def project_name(self) -> str:
         """The monitored project: the manifest's `name`, else the project part of the build job's name
