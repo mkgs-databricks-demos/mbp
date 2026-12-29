@@ -29,7 +29,7 @@ class FakeApi:
         if path.endswith("/runs/get"):
             return self.run
         if path.endswith("/jobs/get"):
-            return {"settings": {"tasks": [{"task_key": k} for k in self.job_keys]}}
+            return {"settings": {"name": "[dev u] mc3: Build Waves", "tasks": [{"task_key": k} for k in self.job_keys]}}
         if path.endswith("/runs/list"):
             return {"runs": self.active if (query or {}).get("active_only") == "true" else self.active or self.history}
         if path.endswith("/runs/repair"):
@@ -276,3 +276,4 @@ def test_escalation_keeps_option_actions_and_posts_context(tmp_path):
     opt = mj.load(path)["escalations"][0]["options"][0]
     assert opt["action"] == "repair" and opt["args"] == {"rerun_tasks": ["w1_sync"]} and opt["effect"] == "re-runs 02 only"
     assert "Run: 100 https://h/jobs/7/runs/100" in posts[0] and "Evidence:" in posts[0] and "monitor-data" in posts[0]
+    assert "Project: mc3" in posts[0]  # from the build job's name when the manifest has no name

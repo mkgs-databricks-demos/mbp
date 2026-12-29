@@ -138,6 +138,14 @@ THREAD_HINT = ("In Genie One the thread is listed only with the 'Genie API' sour
 
 
 # --- Post bodies with context for the owner and the monitor agent (owner feedback, S6 thread) ------
+def project_from_job_name(name: str) -> str:
+    """'<project>' from a bundle job name such as '[dev user] <project>: Build Waves'."""
+    n = str(name or "")
+    if n.startswith("[") and "] " in n:
+        n = n.split("] ", 1)[1]
+    return n.split(": ", 1)[0].strip() if ": " in n else n.strip()
+
+
 def run_url(host, job_id, run_id) -> str:
     return f"{host.rstrip('/')}/jobs/{job_id}/runs/{run_id}" if host and job_id and run_id else ""
 
@@ -146,8 +154,12 @@ def context_lines(ctx: dict) -> list:
     """Where this post is about: build, instance, job, run (with link), wave, session, budget, tick."""
     c = ctx or {}
     out = []
-    if c.get("build") or c.get("instance"):
-        out.append(f"Build: {c.get('build') or '?'} (instance {c.get('instance') or '?'}; build job {c.get('build_job_id') or '?'})")
+    if c.get("project"):
+        out.append(f"Project: {c['project']}{' (' + c['project_root'] + ')' if c.get('project_root') else ''}")
+    if c.get("build") or c.get("instance") or c.get("build_job_id"):
+        extra = "; ".join(x for x in (f"instance {c['instance']}" if c.get("instance") else "",
+                                      f"build job {c['build_job_id']}" if c.get("build_job_id") else "") if x)
+        out.append(f"Build: {c.get('build') or '(no build label)'}{' (' + extra + ')' if extra else ''}")
     if c.get("run_id"):
         url = c.get("run_url") or ""
         out.append(f"Run: {c['run_id']}{' (repair ' + str(c['repair_id']) + ')' if c.get('repair_id') else ''}"

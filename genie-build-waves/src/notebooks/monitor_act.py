@@ -28,6 +28,11 @@ import owner_channels as oc
 from protection import active_blackout
 from tick_state import cursor_for, signature, signature_inputs
 
+try:
+    from build_ledger import build_label
+except Exception:  # pragma: no cover
+    build_label = lambda manifest: None
+
 MIN_LEVEL = {"report": 1, "escalate": 1, "answer": 1, "lesson": 1, "repair": 2, "fresh_run": 2}
 ACTIVE = {"PENDING", "QUEUED", "RUNNING", "TERMINATING", "BLOCKED"}
 
@@ -139,13 +144,29 @@ class Act:
             self.journal = new
         return {k: r.get(k) for k in ("status", "conversation_id", "response_id", "skipped", "error") if r.get(k)}
 
+    def project_name(self) -> str:
+        """The monitored project: the manifest's `name`, else the project part of the build job's name
+        (owner feedback after MC3 T1: every post names the project it monitors)."""
+        if getattr(self, "_project", None) is None:
+            name = self.manifest.get("name") or self.manifest.get("project") or ""
+            if not name:
+                bj = str(self.params.get("build_job_id") or (self.journal.get("monitor") or {}).get("build_job_id") or "")
+                try:
+                    name = oc.project_from_job_name(((jobs_api.get_job(self.api, bj) or {}).get("settings") or {}).get("name"))
+                except Exception:
+                    name = ""
+            self._project = name
+        return self._project
+
     def post_context(self, run_id=None, wave=None, session=None, repair_id=None) -> dict:
         """Context lines every post carries (owner feedback 2026-12-29: who, what, where, budget)."""
         mon = self.journal.get("monitor") or {}
         used = self.journal.get("budget_used") or {}
         bj = str(self.params.get("build_job_id") or mon.get("build_job_id") or "")
         limit = self.params.get("max_repairs") or mon.get("max_repairs")
-        return {"build": self.manifest.get("build") or mon.get("build"), "instance": mon.get("instance_suffix"),
+        return {"project": self.project_name(), "project_root": self.build_root or mon.get("build_root"),
+                "build": build_label(self.manifest) or self.manifest.get("build") or mon.get("build"),
+                "instance": mon.get("instance_suffix"),
                 "build_job_id": bj, "run_id": run_id, "repair_id": repair_id,
                 "run_url": oc.run_url(self.host, bj, run_id), "wave": wave, "session": session,
                 "budget": f"{int(used.get('repairs') or 0) + int(used.get('fresh_runs') or 0)} of {limit}" if limit else "",

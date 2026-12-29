@@ -71,7 +71,7 @@ def test_list_items_follows_pages():
 
 def test_escalation_body_has_context_effects_and_machine_block():
     from owner_channels import escalation_body, parse_monitor_data
-    ctx = {"build": "mc3-1", "instance": "-mc3", "build_job_id": "7", "run_id": "100",
+    ctx = {"project": "mc3", "project_root": "/Workspace/p", "build": "mc3-1", "instance": "-mc3", "build_job_id": "7", "run_id": "100",
            "run_url": "https://h/jobs/7/runs/100", "wave": "1", "session": "02", "budget": "0 of 2", "level": "4"}
     opts = [{"id": "1", "summary": "Delete the flag, then I repair from w1_sync", "recommended": True,
              "effect": "re-runs session 02 only; uses 1 of 2 restarts", "action": "repair",
@@ -80,7 +80,7 @@ def test_escalation_body_has_context_effects_and_machine_block():
     body = escalation_body(ctx, "Session 02 is blocked on a manual prerequisite.",
                            [".build-status/100/02.json: status=blocked, blocked_on=external_fix"],
                            ["no repairs yet"], opts, "e-0001")
-    for needle in ("Build: mc3-1 (instance -mc3; build job 7)", "Run: 100 https://h/jobs/7/runs/100",
+    for needle in ("Project: mc3 (/Workspace/p)", "Build: mc3-1 (instance -mc3; build job 7)", "Run: 100 https://h/jobs/7/runs/100",
                    "Wave: 1 / session 02", "Restarts used: 0 of 2", "Evidence:", "What the monitor already did:",
                    "1. Delete the flag, then I repair from w1_sync (recommended)", "Effect: re-runs session 02 only",
                    "How to answer: reply in this thread with the option number"):
@@ -88,3 +88,10 @@ def test_escalation_body_has_context_effects_and_machine_block():
     data = parse_monitor_data(body)
     assert data["escalation_id"] == "e-0001" and data["options"][0] == {"id": "1", "action": "repair",
                                                                        "args": {"rerun_tasks": ["w1_sync"]}}
+
+
+def test_project_from_job_name_and_partial_context():
+    from owner_channels import context_lines, project_from_job_name
+    assert project_from_job_name("[dev matthew_giglia] mc3: Build Waves") == "mc3"
+    assert project_from_job_name("bakehouse3: Build Waves") == "bakehouse3"
+    assert context_lines({"project": "mc3", "build_job_id": "7"}) == ["Project: mc3", "Build: (no build label) (build job 7)"]
