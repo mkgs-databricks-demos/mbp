@@ -265,6 +265,12 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `repair_history[-1]["id"]`), never from memory or files you wrote.
 * **What changed:** `changes` lists what `tick_check` saw (task attempts, repairs, run end, a new branch
   head). Re-read the run (`jobs/runs/get` with `include_history=true`) before you decide: it may have moved.
+* **Budget:** `max_repairs` caps restarts (repairs plus fresh runs together); the build's first run is
+  free. `act.journal["budget_used"]` shows what is used.
+* **A run from before a redeploy cannot be repaired:** when `act.repair` is refused with "job structure
+  changed", start one fresh run instead: `act.fresh_run({"skip_passed_from_run": "<run id>"}, None, reason)`.
+* **Close what you acted on:** after acting on an owner answer, close every escalation that answer settles
+  (`act.close_escalation(id, outcome)` for each), in the same tick and before `end_tick`.
 * **Restart after a fix:** use `restart_point.choose_restart_point` and `restart_plan` (same folder as
   `monitor_act`) with the changed paths (`git diff --name-only <synced head>..<branch head>`) and the
   gate's session outcomes. `repair` gives the task key for `act.repair`; `fresh_run` gives `only` and

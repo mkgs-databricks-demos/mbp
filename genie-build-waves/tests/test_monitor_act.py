@@ -21,12 +21,15 @@ class FakeApi:
                                       "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}]}
         self.active = active or []
         self.history = [{"run_id": 1}] if history is None else history  # runs of the job (any state)
+        self.job_keys = [t["task_key"] for t in self.run.get("tasks") or []]
         self.calls = []
 
     def do(self, method, path, query=None, body=None):
         self.calls.append((method, path, body))
         if path.endswith("/runs/get"):
             return self.run
+        if path.endswith("/jobs/get"):
+            return {"settings": {"tasks": [{"task_key": k} for k in self.job_keys]}}
         if path.endswith("/runs/list"):
             return {"runs": self.active if (query or {}).get("active_only") == "true" else self.active or self.history}
         if path.endswith("/runs/repair"):
@@ -192,3 +195,14 @@ def test_repair_parameters_skip_unset_values():
                               {"name": "skip_passed_from_run", "default": ""},
                               {"name": "rerun_sessions", "value": None, "default": None}]}
     assert repair_parameters(run) == {"branch": "b", "build_root": "/r"}
+
+
+def test_repair_of_a_run_from_before_a_redeploy_is_refused_first(tmp_path):
+    # MC2 F7: the job lost task w1_synced after the run started; runs/repair would refuse.
+    api = FakeApi()
+    api.job_keys = ["w1_sync_new"]
+    act, path = _act(tmp_path, level="4", api=api)
+    r = act.repair(100, ["w1_sync"], "x")
+    assert not r["ok"] and "job structure changed" in r["result"] and "fresh_run" in r["result"]
+    assert not [c for c in api.calls if c[1].endswith("/runs/repair")]
+    assert mj.load(path)["budget_used"]["repairs"] == 0

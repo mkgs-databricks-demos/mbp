@@ -28,6 +28,7 @@ def test_monitor_job_tasks_match_the_yaml_graph():
 def test_authorizations_name_the_resources():
     a = wm.monitor_authorizations(7, "feature-x", "/Workspace/p")
     assert "build job 7" in a and "feature-x" in a and "/Workspace/p" in a and "Do nothing else" in a
+    assert "close_escalation" in a  # MC2 F8: Auto Mode refused an action the line did not name
 
 
 def test_yaml_task_keys_match_the_generator():

@@ -13,6 +13,8 @@ login), with the session's SDK client:
     act.end_tick(run)                                                     # advance the cursor
 
 Every action returns {"ok": bool, "result": ..., "action_id": ...}; a refusal names the failed check.
+Budget: `max_repairs` caps restarts per monitored build, repairs and fresh runs together; the build's
+first run (the job had no runs) is not a restart and is not charged.
 Level 5 (frames, shadow rows, owner_decisions entries) is not wired in yet: at level 5 every acting
 step is refused with "level 5 frames not built", so a level 5 monitor acts like level 4 or escalates.
 """
@@ -136,6 +138,19 @@ class Act:
                 return f"run {run.get('run_id')} is still {life}: repair only a finished run"
         return None
 
+    def structure_check(self, run: dict) -> str | None:
+        """A run whose tasks the job no longer has (the job was redeployed or set up again since the run
+        started) cannot be repaired: Jobs refuses with "job structure has changed" (MC2 finding F7)."""
+        try:
+            job_keys = {t.get("task_key") for t in jobs_api.get_job_tasks(self.api, run.get("job_id"))}
+        except Exception:
+            return None  # let runs/repair decide
+        gone = sorted({t.get("task_key") for t in run.get("tasks") or []} - job_keys - {None})
+        if gone:
+            return (f"job structure changed since run {run.get('run_id')} started (tasks {gone[:5]} no longer in the "
+                    f"job): it cannot be repaired; use fresh_run with skip_passed_from_run={run.get('run_id')}")
+        return None
+
     # -- actions ----------------------------------------------------------------------------
     def report(self, text: str) -> dict:
         """Record a report (one post per tick at most; L200-06 posts it)."""
@@ -203,7 +218,7 @@ class Act:
         if not rerun_tasks:
             return self._refuse("repair", args, "no rerun_tasks", reason)
         run = jobs_api.get_run(self.api, run_id, include_history="true")
-        check = self.guard("repair", run)
+        check = self.guard("repair", run) or self.structure_check(run)
         if check:
             return self._refuse("repair", args, check, reason)
         history = [h for h in run.get("repair_history") or [] if h.get("type") == "REPAIR"]
@@ -216,8 +231,12 @@ class Act:
         try:
             resp = self.api.do("POST", f"{jobs_api.JOBS_API}/runs/repair", body=body)
         except Exception as e:
-            aid = self._record("repair", args, f"error: {type(e).__name__}: {str(e)[:300]}", reason)
-            return {"ok": False, "result": "error", "action_id": aid}
+            msg = f"{type(e).__name__}: {str(e)[:300]}"
+            if "job structure has changed" in str(e):
+                msg = (f"refused: job structure changed since run {run_id} started; use fresh_run with "
+                       f"skip_passed_from_run={run_id} ({msg})")
+            aid = self._record("repair", args, msg if msg.startswith("refused") else f"error: {msg}", reason)
+            return {"ok": False, "result": "refused" if msg.startswith("refused") else "error", "action_id": aid}
         new = mj.copy_of(self.journal)
         used = new.setdefault("budget_used", {})
         used["repairs"] = int(used.get("repairs") or 0) + 1
