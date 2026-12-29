@@ -142,6 +142,8 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 ## L5P. Live check of the level 5 prerequisites (items 40, 43, 49, W1, W2, W4)
 
+**Result (2026-12-28/29): L5P.1-L5P.4 and L5P.6 passed; L5P.5 closed as covered by unit tests** (sandbox-launched runs no longer failed, so `BUILD_PAUSED_PLATFORM` could not be produced; T6, T6 repeat and T6b all passed). Findings: F1 runtime checks run only after the static gate passes (runbook corrected); F2 `wave_start` in a repaired run is the run's original wave start (decided); F3 single-attempt start failures that lined up with sandbox calls (unconfirmed); F4 a non-admin service-principal `run_as` needs `CAN_MANAGE` on the instance's jobs (fixed in `deploy_instance.py`); the ledger now reports `precondition_failed`. Evidence: `<scratch>/out/L5P.md`.
+
 **Question:** do the prerequisites built on 2026-12-28 behave on a real build: machine-checked preconditions (W2), `fresh_since: wave_start` (W4), an owner deferral recorded in Git (W1), a restart chosen by `restart_plan` with `rerun_sessions` (item 40), the platform and sandbox-origin classification (item 49), and the session jobs running as a service principal (item 43)?
 **Decides:** whether each item can be marked done; any fix found goes back into the code before the level 5 components are built on top.
 
