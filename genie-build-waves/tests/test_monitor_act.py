@@ -291,3 +291,11 @@ def test_thread_id_found_when_the_stream_has_none(tmp_path, monkeypatch):
     act.poster = lambda text, cid: (posts.append(cid), {"status": 200})[1]
     act.escalate(100, "1", "blocked", ["x"])
     assert posts == ["conv-found"]  # later posts reuse the stored thread
+
+
+def test_thread_id_is_stored_from_a_real_shaped_result(tmp_path):
+    # MC3 F1: the post result looked like a-0002 (status "completed" in place of 200); store the id anyway.
+    act, path = _act(tmp_path, level="4")
+    act.poster = lambda text, cid: {"status": 200, "response_status": "completed", "conversation_id": "c-real"}
+    act.report("x")
+    assert mj.load(path)["genie_one"]["conversation_id"] == "c-real"

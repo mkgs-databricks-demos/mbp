@@ -99,10 +99,9 @@ def _find_key(obj, key):
 def parse_sse(lines) -> dict:
     """conversation_id, response_id, status and the final assistant text from a responses stream.
 
-    MC3 finding F1/F3: the conversation id was not found in the stream, so it was never stored and every
-    post opened a new thread. It is now looked up anywhere in each event, and http_post falls back to
-    reading the finished response when the stream had none."""
-    out = {"conversation_id": None, "response_id": None, "status": None, "text": ""}
+    The id sits at data.response.conversation_id (S6 G1); it is also looked up anywhere in an event in case
+    the layout changes."""
+    out = {"conversation_id": None, "response_id": None, "response_status": None, "text": ""}
     for raw in lines:
         line = raw.decode() if isinstance(raw, bytes) else raw
         if not line.startswith("data:"):
@@ -119,7 +118,7 @@ def parse_sse(lines) -> dict:
                                   or _find_key(ev, "conversation_id"))
         out["response_id"] = out["response_id"] or resp.get("id") or ev.get("response_id") or _find_key(ev, "response_id")
         if resp.get("status"):
-            out["status"] = resp["status"]
+            out["response_status"] = resp["status"]
         item = ev.get("item") or {}
         if ev.get("type") == "response.output_item.done" and item.get("role") == "assistant":
             out["text"] = item_text(item)
@@ -152,7 +151,9 @@ def http_post(host: str, headers: dict, text: str, conversation_id=None, timeout
                       headers={**headers, "Content-Type": "application/json", "Accept": "text/event-stream"})
     if r.status_code != 200:
         return {"status": r.status_code, "error": r.text[:300]}
-    return {"status": 200, **parse_sse(r.iter_lines())}
+    # "status" is the HTTP status; the response's own status is "response_status". MC3 F1: the stream's
+    # "completed" used to overwrite the 200, so C14 never stored the thread id and every post opened a thread.
+    return {**parse_sse(r.iter_lines()), "status": 200}
 
 
 def workspace_post(config):

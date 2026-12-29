@@ -53,7 +53,7 @@ def test_parse_sse_stream():
         'data: {"type": "response.completed", "response": {"id": "r1", "conversation_id": "c1", "status": "completed"}}',
         "data: [DONE]",
     ]
-    assert parse_sse(lines) == {"conversation_id": "c1", "response_id": "r1", "status": "completed", "text": "ACK"}
+    assert parse_sse(lines) == {"conversation_id": "c1", "response_id": "r1", "response_status": "completed", "text": "ACK"}
 
 
 def test_list_items_follows_pages():
@@ -102,3 +102,22 @@ def test_parse_sse_finds_nested_ids():
     lines = ['data: {"type": "response.created", "response": {"id": "r9", "conversation": {"conversation_id": "c9"}}}']
     out = parse_sse(lines)
     assert out["conversation_id"] == "c9" and out["response_id"] == "r9"
+
+
+def test_http_post_keeps_the_http_status(monkeypatch):
+    # MC3 F1: the stream's "completed" overwrote the HTTP 200, so C14 never stored the thread id.
+    import types, sys
+    import owner_channels
+    line = ('data: {"response":{"id":"r1","status":"completed","conversation_id":"c1"},"type":"response.completed"}')
+
+    class R:
+        status_code = 200
+        text = ""
+
+        def iter_lines(self):
+            return [line]
+
+    fake = types.SimpleNamespace(post=lambda *a, **k: R())
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    out = owner_channels.http_post("https://h", {}, "x")
+    assert out["status"] == 200 and out["conversation_id"] == "c1" and out["response_status"] == "completed"
