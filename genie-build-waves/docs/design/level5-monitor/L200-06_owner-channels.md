@@ -21,7 +21,7 @@ This document fixes what is posted where, how answers are recognised, and what c
 
 | Needs | Why | State |
 |---|---|---|
-| Genie One API (Beta) | Thread posts and owner answers | Enabled by assumption; S6 |
+| Genie One API (Beta) | Thread posts and owner answers | Confirmed in the public docs 2026-12-29 (responses, conversation items, conversations; admin turns on the preview); live behaviour: S6 (runbook) |
 | Slack connector inherited by Genie Code job tasks | Slack posts | Documented for MCP connections (research F2); S3 |
 | `tick_report` notebook | Failure message | L200-01 |
 | C14 `escalate`, `post`, `answer` actions | Every post and answer goes through C14 | L200-04 |

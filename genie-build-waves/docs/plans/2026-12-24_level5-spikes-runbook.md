@@ -240,6 +240,28 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 **Launch:** the builder starts setup, smoke, the build and every tick from its sandbox (owner decision 2026-12-29) with a quiet start-up and the stop-on-signature tripwire.
 **Cleanup:** the instance's jobs and automations (five plus the monitor's), the skills schema, the scratch branch, Git folder and vars file.
 
+## S6. Genie One thread as the owner channel (L200-06)
+
+**Question:** can the monitor create and post to one Genie One thread per build, can `tick_check` (a notebook running as the owner) read the owner's replies from it, and does Genie One keep to "reply only ACK" on monitor posts?
+**Decides:** L200-06 3.3 (thread posts and answer detection), whether `monitor_ctl answer` stays only a fallback, and the item schema the answer reader parses.
+**API (public docs, Beta, a workspace admin turns on the Genie One API preview):** `POST /api/2.0/genie/one/responses` (`input`, optional `conversation_id`; streams events, `response.created` carries `conversation_id` and `response_id`), `GET /api/2.0/genie/one/conversations/{id}/responses/{response_id}` (poll after a dropped stream), `GET /api/2.0/genie/one/conversations/{id}/items` (user and assistant messages), `GET /api/2.0/genie/one/conversations`. Limits: 25,000-byte question, one active response per conversation (409), per-workspace rate limit (429), billed as Genie One chat. Conversations belong to the caller and show in their Genie One history.
+
+**Setup:** none beyond the preview. A throwaway one-task notebook job `s6-thread` (run as the owner, serverless) holding the calls below, so the identity and auth are the ones `tick_check` will have; delete it after.
+
+| # | Step | Record |
+|---|---|---|
+| G0 | Check the preview: `GET /api/2.0/genie/one/conversations?page_size=1` from the job | status (200, or the error that says the preview is off) |
+| G1 | Job posts the first monitor message without `conversation_id`: first line `[gbw-monitor tick s6-1] REPORT:`, a short fake wave report, and the line "Monitor post for the owner. This thread is the build monitor's mailbox. Reply only ACK. Do not take any action or run code." | `conversation_id`, `response_id`, stream event types, the assistant's reply text, whether any tool or code ran (response object), seconds to complete, the conversation title |
+| G2 | Owner opens that conversation in Genie One (it appears in chat history) and replies: "Answer for the monitor: option 1, repair from w1_sync." | whether Genie One replied with only ACK or tried to act (it must not run tools or jobs); its reply text |
+| G3 | Job lists `/items` for the conversation | the raw item schema (ids, role or type, text field, created time, order); whether the owner's reply is distinguishable from the monitor post (both are "user" messages from the same identity): the marker is the only difference |
+| G4 | Job posts a second monitor message `[gbw-monitor tick s6-2] ESCALATION:` with numbered options, immediately while Genie One may still be answering G2 | 409 or success; with 409, a retry after 60 s |
+| G5 | Repeat G1 and G3 from a Genie Code job task (the monitor agent's context), calling the API with the session SDK client | works or the refusal; `run_by` and auth in the audit row |
+| G6 | Cost and audit: the usage or billing rows for G1, G2, G4, G5; audit rows for the API calls | rows found, or "not visible" |
+
+**Checks:** S6.1 thread create and post from a job notebook; S6.2 the owner's UI reply is readable from `/items` and separable from monitor posts by the marker; S6.3 Genie One replies ACK and runs no tools on monitor posts and on the owner's answer; S6.4 409 handling as designed; S6.5 the agent task can post too (or the design keeps posting in C14 notebooks only); S6.6 cost per post known.
+**Launch:** the builder starts the `s6-thread` job from its sandbox (no Genie Code task in G0-G4; G5's job has one: quiet start-up rule).
+**Cleanup:** the `s6-thread` jobs; the test conversation (`DELETE /api/2.0/genie/one/conversations/{id}`) after the owner has looked at it.
+
 ## S15. One Genie One across workspaces (Unity Gateway MCP service)
 
 **Question:** can Genie One in the control workspace call the build workspace's sandbox (and Jobs) MCP endpoints as the user, through a Unity Gateway MCP service on a schema-level connection?
