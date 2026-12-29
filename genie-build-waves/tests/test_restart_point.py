@@ -164,3 +164,15 @@ def test_plan_repair_runs_waves_after_the_failure_that_never_ran():
             "05": {"status": None}}
     plan = restart_plan(M(), point, runs, 7, KEYS)
     assert plan["mode"] == "repair" and plan["task_key"] == "w2_sync" and plan["rerun_sessions"] == ["03", "04", "05"]
+
+
+def test_rerun_sessions_in_manifest_order_and_stable_only():
+    # L5P T4: rerun_sessions came out as "02,01"; it follows the manifest order now.
+    m = M()
+    m["waves"][1]["sessions"].append(S("06", ["src/e/**"]))
+    point = choose_restart_point(m, ["docs/plans/01.md"], failed_wave="1")
+    runs = {"01": {"status": "pass"}, "02": {"status": "blocked", "iteration_failed": True, "pass": "first"},
+            "06": {"status": "pass"}, "03": {"status": None}, "04": {"status": None}, "05": {"status": None}}
+    plan = restart_plan(m, point, runs, 7, list(reversed(KEYS)))
+    assert plan["rerun_sessions"][:2] == ["01", "02"]
+    assert plan["only"] == restart_plan(m, point, runs, 7, KEYS)["only"]

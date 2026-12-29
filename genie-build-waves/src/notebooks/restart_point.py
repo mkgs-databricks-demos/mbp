@@ -14,6 +14,8 @@ run again (rerun_sessions).
 Plain Python (no Spark or dbutils), so the tests can import it.
 """
 
+import re
+
 from session_status import is_owned, norm_path
 from waves_manifest import (is_archived, manifest_test_roots, runnable_waves, subject_of_test,
                             sync_enabled, _under_roots)
@@ -210,6 +212,24 @@ def choose_restart_point(manifest: dict, changed_paths, failed_wave, manifest_pa
     }
 
 
+_WAVE_STEPS = ("sync", "synced", "preconditions", "preconditions_ok", "sessions", "find_incomplete",
+               "has_incomplete", "continue", "integrate", "gate", "gate_check")
+_STEP_RE = re.compile(r"^w(.+?)_(sync|synced|preconditions_ok|preconditions|sessions|find_incomplete|"
+                      r"has_incomplete|continue|integrate|gate_check|gate)(\d*)$")
+
+
+def _task_rank(key: str):
+    """Sort key: each wave's tasks in task-graph order (continuation passes by number), then others."""
+    m = _STEP_RE.match(key)
+    if not m:
+        return (1, key, 0, 0)
+    step, n = m.group(2), int(m.group(3) or 1)
+    i = _WAVE_STEPS.index(step)
+    if step in ("find_incomplete", "has_incomplete", "continue"):
+        return (0, m.group(1), 10 * n + i, 0)   # pass n: find, has, continue
+    return (0, m.group(1), i if i < 5 else 10_000 + i, 0)
+
+
 def _wave_tasks(wave_id: str, task_keys) -> list[str]:
     prefix = f"w{wave_id}_"
     return [k for k in task_keys if k.startswith(prefix)]
@@ -238,9 +258,9 @@ def restart_plan(manifest: dict, point: dict, session_runs: dict, build_run_id, 
     later = {str(s.get("session_id")) for w in waves[w_index:] for s in w.get("sessions") or []}
     must = {a["session"] for a in point["affected"]}
     must |= {sid for sid in later if (session_runs.get(sid) or {}).get("status") != "pass"}
-    rerun = sorted(must, key=lambda sid: next((i for i, w in enumerate(waves)
-                                                 if sid in {str(s.get("session_id")) for s in w.get("sessions") or []}),
-                                                99))
+    position = {str(s.get("session_id")): n for n, s in
+                enumerate(s for w in waves for s in w.get("sessions") or [])}
+    rerun = sorted(must, key=lambda sid: position.get(sid, len(position)))  # manifest order
     failed_index = order.index(str(point["failed_wave"]))
     wave_of = {str(s.get("session_id")): i for i, w in enumerate(waves) for s in w.get("sessions") or []}
 
@@ -257,7 +277,7 @@ def restart_plan(manifest: dict, point: dict, session_runs: dict, build_run_id, 
         key = f"w{wave}_sync" if sync_enabled(manifest) else f"w{wave}_sessions"
         return {"mode": "repair", "task_key": key, "rerun_dependent_tasks": True, "rerun_sessions": rerun,
                 "reason": "every session to re-run failed its iteration in the first pass"}
-    keys = list(task_keys or [])
+    keys = sorted(task_keys or [], key=_task_rank)  # task-graph order, whatever order the run lists them in
     only = [k for wid in order[w_index:] for k in _wave_tasks(wid, keys)] + (
         ["build_verdict"] if "build_verdict" in keys or not keys else [])
     passed_affected = [sid for sid in rerun if (session_runs.get(sid) or {}).get("status") == "pass"]
