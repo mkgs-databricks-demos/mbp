@@ -218,6 +218,26 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 **Checks:** MC1.1 pushes from all three places; MC1.2 duplicates collapse; MC1.3 branch head wakes; MC1.4 empty tick under 60 s; MC1.5 `stop` turns pushes into no-ops. **Cleanup:** the instance's jobs and automations, the scratch branch and Git folder.
 
+## MC2. The monitor agent at level 4: escalate, owner answer, repair
+
+**Question:** with the real `monitor` Genie Code task and C14, does a wave failure wake the agent, does it report and escalate through `monitor_act` (and `tick_report` email it), does an owner answer wake it again, and does it repair from `w1_sync` through `act.repair` so the build passes, with every step in the journal?
+**Decides:** whether the tick skill and C14 work end to end before owner channels (L200-06) and level 5 frames are built.
+
+**Setup:** a scratch instance `-mc2` (git workflow, one wave, sessions `01` (writes a file, passes) and `02` (ends `blocked`, `blocked_on: external_fix`, while the gitignored `mc2/flags/blocked.flag` exists)), its own skills schema, the monitor skill published (default `monitor_skill_id`). Deploy, setup with smoke. Setup must report the monitor automation and "Monitor job ...: reset with 6 tasks". Then `monitor_ctl.py start --level 4 --max-repairs 2` (no `--observe`).
+
+| # | Step | Expected |
+|---|---|---|
+| A1 | `start` | first tick: the agent runs once (first tick), reports, ends the tick; `last_check.json` and a journal `post` with the tick marker |
+| A2 | Start a build run | `run_start` tick (agent may report the start), sessions run, 02 `blocked`, gate fails; the `wave_end` tick wakes the agent: one `post`, one `escalate` (stop: session 02 blocked on an external fix; options include removing the flag then repairing from `w1_sync`), `tick_report` FAILED with `ESCALATION: ...` (the job failure email); the `verdict` tick does not start the agent (open escalation) |
+| A3 | Push one more tick by hand | `tick_check`: escalation open and unanswered, agent not started |
+| A4 | Delete the flag; `monitor_ctl.py answer --text "I removed mc2/flags/blocked.flag; repair from w1_sync"` | owner tick: agent starts (owner answer), re-reads the run, `act.repair(<run>, ["w1_sync"])` once, `act.close_escalation`, `act.end_tick`; journal: `repair` with the repair id, `budget_used.repairs` 1 |
+| A5 | The repair runs | 02 re-runs and passes, `BUILD_PASSED`; the repair's `wave_end` and `verdict` pushes start ticks; the final tick reports the pass, records `final_report`, and `tick_pause` pauses the schedule (or the next tick does) |
+| A6 | `monitor_ctl.py status`, then `stop` | status shows level 4, repairs used 1, no open escalations; stop: level 0, paused |
+
+**Checks:** MC2.1 the agent starts only when `tick_check` says so; MC2.2 every acting step is a journal entry from `monitor_act` (no Jobs API call made by the agent outside it: audit `runs/repair` row run_by the Genie Code agent once); MC2.3 escalation emailed through `tick_report`; MC2.4 owner answer wakes the agent, repair re-runs only 02, build passes; MC2.5 budget and the one-report-per-tick rule hold; MC2.6 each agent tick within the 12-minute timeout, Genie Code usage noted.
+**Launch:** the builder starts setup, smoke, the build and every tick from its sandbox (owner decision 2026-12-29) with a quiet start-up and the stop-on-signature tripwire.
+**Cleanup:** the instance's jobs and automations (five plus the monitor's), the skills schema, the scratch branch, Git folder and vars file.
+
 ## S15. One Genie One across workspaces (Unity Gateway MCP service)
 
 **Question:** can Genie One in the control workspace call the build workspace's sandbox (and Jobs) MCP endpoints as the user, through a Unity Gateway MCP service on a schema-level connection?

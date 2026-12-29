@@ -235,6 +235,8 @@ Use the narrow journal exception only for this file and only when guardrails 4, 
 When your prompt has `tick_run_id`, you are one tick of the monitor job (design L200-02), not an
 interactive session. Sections 1-9 still apply as written, with these changes:
 
+* **Skip section 0** (start checks are not built for ticks yet) and the CLI: identity, the journal and the
+  build come from your parameters and `act`.
 * **One tick, then end.** Read state, report, take at most one acting step, record, end. No polling and no
   waiting: the next push or the hourly tick wakes the monitor again.
 * **Every step goes through C14 in this Python session** (a child process or the CLI does not inherit
@@ -264,6 +266,9 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `monitor_act`) with the changed paths (`git diff --name-only <synced head>..<branch head>`) and the
   gate's session outcomes. `repair` gives the task key for `act.repair`; `fresh_run` gives `only` and
   `job_parameters` for `act.fresh_run`; `escalate` means escalate.
+* **Owner answers:** an escalation in `act.journal["escalations"]` with `answered_at` set and no
+  `closed_at` is the owner's answer. Re-read the run and the branch, act only on the chosen option
+  (guardrail 10), then call `act.close_escalation(id, outcome)` in the same tick.
 * **Escalate, then end the tick.** `act.escalate` records the stop and its options; the tick's
   `tick_report` task then fails with `ESCALATION: ...`, which emails the owner. Do not wait for an answer.
 * **Platform start failures:** a session whose every Genie Code attempt failed at about 55 s with no

@@ -80,6 +80,14 @@ def changes(prev: dict, run: dict, branch_head) -> list:
     return out[:MAX_CHANGES]
 
 
+def pending_answer(journal: dict):
+    """An escalation the owner answered (monitor_ctl.py answer) that no tick has acted on yet."""
+    for e in reversed((journal or {}).get("escalations") or []):
+        if e.get("answered_at") and not e.get("closed_at"):
+            return e
+    return None
+
+
 def open_escalation(journal: dict):
     for e in reversed((journal or {}).get("escalations") or []):
         if not e.get("closed_at") and not e.get("answered_at"):
@@ -99,6 +107,8 @@ def decide(params: dict, journal, run, *, ledger_updated_at=None, branch_head=No
     """
     now = now or datetime.now(timezone.utc)
     notes = []
+    if pending_answer(journal):
+        owner_answer = True  # recorded in the journal by monitor_ctl.py answer (until owner channels, L200-06)
     level = int(str((params or {}).get("level") or "0") or 0)
     reason = (params or {}).get("reason") or "schedule"
     sig = signature(run, ledger_updated_at, branch_head) if run else None

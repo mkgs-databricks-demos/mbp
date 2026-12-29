@@ -140,3 +140,15 @@ def test_journal_is_append_only(tmp_path):
     mj.save(path, old, {"actions": old["actions"], "escalations": [{"id": "e-0001", "stop": "x", "closed_at": "t"}]})
     assert mj.next_id([{"id": "a-0009"}, {"id": "a-0002"}], "a") == "a-0010"
     assert not os.path.exists(path + ".tmp")
+
+
+def test_close_escalation(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    act.escalate(100, "1", "blocked", ["remove the flag"])
+    j = mj.load(path)
+    j["escalations"][0].update(answered_at="t", answer="done")
+    mj.save(path, act.journal, j)
+    act.journal = mj.load(path)
+    r = act.close_escalation("e-0001", "repaired from w1_sync")
+    assert r["ok"] and mj.load(path)["escalations"][0]["closed_at"]
+    assert act.close_escalation("e-0001", "again")["ok"] is False

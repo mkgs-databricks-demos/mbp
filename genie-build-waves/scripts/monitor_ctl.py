@@ -5,6 +5,7 @@ the monitor itself never runs this.
     python scripts/monitor_ctl.py start  --monitor-job <id> --build-root <path> --manifest <path> --level 1 [--observe]
     python scripts/monitor_ctl.py status --monitor-job <id> --build-root <path> --manifest <path>
     python scripts/monitor_ctl.py stop   --monitor-job <id>
+    python scripts/monitor_ctl.py answer --monitor-job <id> --build-root <path> --manifest <path> --text "..." [--escalation e-0001]
 
 start: sets the monitor job's parameter defaults (level, max_repairs, level5_mode, agent_mode), creates
 the tick journal's `monitor` block when there is no journal yet, unpauses the hourly schedule and pushes
@@ -12,6 +13,9 @@ one tick with reason `owner`. --observe sets agent_mode=observe: ticks decide an
 (`would_run_agent` in monitor/last_check.json) but never start the agent, which is how C1 and C3 are
 checked before the monitor's Genie Code task exists.
 stop: pauses the schedule and sets level to 0 (every push becomes a no-op).
+answer: records the owner's answer on the newest open escalation (or --escalation) in the journal and
+pushes one `owner` tick; tick_check sees the answered escalation and starts the agent, which acts on it
+and closes it. A stand-in until the owner channels (Genie One thread, Slack; L200-06) are built.
 
 Start it from a terminal, a notebook or interactive Genie Code. A run started from a Databricks Sandbox
 was the one launch path that failed every attempt from 2026-12-25 to 12-28 (L200-01).
@@ -77,6 +81,20 @@ def journal_skeleton(job: dict, level: int, build_root: str, started_by: str, no
             "cursor": {}, "actions": [], "escalations": [], "budget_used": {"repairs": 0, "fresh_runs": 0, "spikes": 0}}
 
 
+def answered_journal(journal: dict, text: str, who: str, escalation_id=None, now=None) -> tuple:
+    """(new journal, escalation id) with the answer recorded; raises when there is nothing to answer."""
+    import copy
+    now = now or datetime.now(timezone.utc)
+    new = copy.deepcopy(journal or {})
+    opened = [e for e in new.get("escalations") or [] if not e.get("closed_at") and not e.get("answered_at")]
+    esc = next((e for e in opened if e.get("id") == escalation_id), None) if escalation_id else (opened[-1] if opened else None)
+    if esc is None:
+        raise ValueError(f"no open, unanswered escalation{' ' + escalation_id if escalation_id else ''}")
+    esc.update(answered_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"), answer=str(text)[:4000], answered_by=who,
+               via="monitor_ctl")
+    return new, esc["id"]
+
+
 def status_summary(job: dict, heartbeat, journal) -> dict:
     s = (job or {}).get("settings") or {}
     params = {p.get("name"): p.get("default") for p in s.get("parameters") or []}
@@ -103,7 +121,9 @@ def _read(path):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=("start", "status", "stop"))
+    ap.add_argument("command", choices=("start", "status", "stop", "answer"))
+    ap.add_argument("--text", help="answer: the owner's answer")
+    ap.add_argument("--escalation", help="answer: escalation id (default: the newest open one)")
     ap.add_argument("--monitor-job", required=True)
     ap.add_argument("--build-root")
     ap.add_argument("--manifest")
@@ -130,6 +150,19 @@ def main(argv=None) -> int:
     if a.command == "status":
         print(json.dumps(status_summary(job, _read(hpath), _read(jpath)), indent=2, default=str))
         return 0
+    if a.command == "answer":
+        if not a.text:
+            ap.error("answer needs --text")
+        import monitor_journal as mj
+        old = mj.load(jpath)
+        who = w.current_user.me().user_name or getpass.getuser()
+        new, eid = answered_journal(old, a.text, who, a.escalation)
+        mj.save(jpath, old, new)
+        from monitor_push import push_tick
+        r = push_tick(lambda j: jobs_api.get_job(api, j), lambda j, **kw: jobs_api.run_now(api, j, **kw), a.monitor_job,
+                      build_run_id="", reason="owner")
+        print(f"answer recorded on {eid}; tick: {r}")
+        return 0 if r.get("status") == "pushed" else 1
 
     settings = start_settings(job, a.level, a.max_repairs, a.level5_mode, a.observe)
     api.do("POST", "/api/2.2/jobs/update", body={"job_id": int(a.monitor_job), "new_settings": settings})

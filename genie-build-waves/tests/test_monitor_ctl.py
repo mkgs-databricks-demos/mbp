@@ -66,3 +66,26 @@ def test_observe_mode_records_but_never_starts_the_agent():
     assert again["would_run_agent"] is False and again["reason"] == "observe: no change"
     assert heartbeat(again, 6, "a" * 40)["would_run_agent"] is False
     assert observe_journal(j, None) is j
+
+
+def test_answer_records_on_the_newest_open_escalation():
+    j = {"escalations": [{"id": "e-0001", "closed_at": "x"}, {"id": "e-0002", "stop": "blocked"}]}
+    new, eid = ctl.answered_journal(j, "flag removed, go ahead", "me@x.com",
+                                    now=datetime(2026, 12, 29, 8, 0, tzinfo=timezone.utc))
+    assert eid == "e-0002" and new["escalations"][1]["answer"] == "flag removed, go ahead"
+    assert new["escalations"][1]["answered_at"] == "2026-12-29T08:00:00Z" and "closed_at" not in new["escalations"][1] or \
+        new["escalations"][1].get("closed_at") is None
+    with pytest.raises(ValueError):
+        ctl.answered_journal({"escalations": [{"id": "e-0001", "closed_at": "x"}]}, "x", "me")
+
+
+def test_answered_escalation_wakes_the_agent():
+    j = ctl.journal_skeleton(JOB, 4, "/b", "me")
+    p = {**P, "agent_mode": "on", "level": "4"}
+    first = decide(p, j, RUN, branch_head="a" * 40)
+    j["cursor"] = cursor_for(RUN, first, "a" * 40)
+    j["escalations"] = [{"id": "e-0001", "opened_at": "2026-12-29T07:00:00Z"}]
+    assert decide(p, j, RUN, branch_head="a" * 40)["needs_agent"] is False  # open, unanswered
+    j["escalations"][0].update(answered_at="2026-12-29T07:30:00Z", answer="go")
+    d = decide(p, j, RUN, branch_head="a" * 40)
+    assert d["needs_agent"] and d["reason"] == "owner answer"

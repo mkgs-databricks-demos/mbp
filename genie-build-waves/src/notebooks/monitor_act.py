@@ -151,6 +151,18 @@ class Act:
         aid = self._record("answer", {"escalation": escalation_id, "via": via}, "ok", "owner answer")
         return {"ok": True, "result": escalation_id, "action_id": aid}
 
+    def close_escalation(self, escalation_id: str, outcome: str) -> dict:
+        """Close an answered escalation once this tick has acted on the answer."""
+        new = mj.copy_of(self.journal)
+        esc = next((e for e in new.get("escalations") or [] if e.get("id") == escalation_id), None)
+        if esc is None or esc.get("closed_at"):
+            return {"ok": False, "result": f"refused: no open escalation {escalation_id}", "action_id": None}
+        esc["closed_at"] = mj.now_iso(self.now())
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        aid = self._record("answer", {"escalation": escalation_id, "outcome": str(outcome)[:500]}, "ok", "closed")
+        return {"ok": True, "result": escalation_id, "action_id": aid}
+
     def repair(self, run_id, rerun_tasks: list, reason: str, rerun_dependent_tasks: bool = True) -> dict:
         """Repair a finished run from the named task(s) with the run's own job parameters."""
         args = {"run_id": str(run_id), "rerun_tasks": list(rerun_tasks or []), "rerun_dependent_tasks": rerun_dependent_tasks}
