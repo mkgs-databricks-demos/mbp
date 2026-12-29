@@ -157,6 +157,7 @@ def decide(params: dict, journal, run, *, ledger_updated_at=None, branch_head=No
 
     # Rule 7.
     sig_changed = bool(sig) and sig != cursor.get("sig")
+    observe = str((params or {}).get("agent_mode") or "on").strip() == "observe"
     needs = sig_changed or owner_answer or reminder_due or first_tick or reason == "owner"
     why = ("first tick" if first_tick else "owner answer" if owner_answer else "reminder due" if reminder_due
            else "owner push" if reason == "owner" and not sig_changed else "state changed" if sig_changed
@@ -164,7 +165,20 @@ def decide(params: dict, journal, run, *, ledger_updated_at=None, branch_head=No
     if pause and not (owner_answer or reminder_due):
         needs = False
         why = "followed run finished and reported" if run else f"no build run for {IDLE_PAUSE_HOURS} h"
+    if observe:  # agent_mode=observe: decide and record, never start the agent (monitor_ctl --observe)
+        return {**base, "needs_agent": False, "would_run_agent": bool(needs), "pause": pause, "changes": ch,
+                "reason": f"observe: {why}"}
     return {**base, "needs_agent": bool(needs), "pause": pause, "changes": ch, "reason": why}
+
+
+def observe_journal(journal, last_check):
+    """In observe mode C14 never runs, so nothing advances the journal cursor: tick_check keeps its own
+    cursor in the heartbeat and compares against it. Returns the journal to pass to decide()."""
+    if not last_check or not last_check.get("cursor"):
+        return journal
+    j = dict(journal or {})
+    j["cursor"] = last_check["cursor"]
+    return j
 
 
 def heartbeat(decision: dict, tick_run_id, branch_head, now=None) -> dict:
@@ -173,7 +187,8 @@ def heartbeat(decision: dict, tick_run_id, branch_head, now=None) -> dict:
     return {"at": _iso(now), "tick_run_id": str(tick_run_id or ""), "reason": decision.get("reason"),
             "sig": decision.get("sig"), "branch_head": branch_head or "unknown",
             "needs_agent": bool(decision.get("needs_agent")), "pause": bool(decision.get("pause")),
-            "changes_count": len(decision.get("changes") or []), "notes": list(decision.get("notes") or [])}
+            "changes_count": len(decision.get("changes") or []), "notes": list(decision.get("notes") or []),
+            **({"would_run_agent": decision["would_run_agent"]} if "would_run_agent" in decision else {})}
 
 
 def cursor_for(run: dict, decision: dict, branch_head) -> dict:

@@ -1,0 +1,68 @@
+"""monitor_ctl (L200-01 3.6) and tick_check observe mode."""
+
+import importlib.util
+import os
+from datetime import datetime, timezone
+
+import pytest
+
+from tick_state import cursor_for, decide, heartbeat, observe_journal
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_spec = importlib.util.spec_from_file_location("monitor_ctl", os.path.join(ROOT, "scripts", "monitor_ctl.py"))
+ctl = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ctl)
+
+JOB = {"settings": {"schedule": {"quartz_cron_expression": "0 7 * * * ?", "timezone_id": "UTC", "pause_status": "PAUSED"},
+                    "parameters": [{"name": n, "default": d} for n, d in (
+                        ("build_job_id", "7"), ("level", "0"), ("max_repairs", "3"), ("level5_mode", "shadow"),
+                        ("agent_mode", "on"), ("build_root", "/b"))]}}
+
+
+def _defaults(settings):
+    return {p["name"]: p["default"] for p in settings["parameters"]}
+
+
+def test_start_and_stop_settings():
+    s = ctl.start_settings(JOB, 2, max_repairs=5, observe=True)
+    assert _defaults(s) == {"build_job_id": "7", "level": "2", "max_repairs": "5", "level5_mode": "shadow",
+                            "agent_mode": "observe", "build_root": "/b"}
+    assert s["schedule"]["pause_status"] == "UNPAUSED" and s["schedule"]["quartz_cron_expression"] == "0 7 * * * ?"
+    stop = ctl.stop_settings(JOB)
+    assert _defaults(stop)["level"] == "0" and stop["schedule"]["pause_status"] == "PAUSED"
+    with pytest.raises(ValueError):
+        ctl.start_settings(JOB, 0)
+    with pytest.raises(ValueError):
+        ctl.start_settings(JOB, 1, level5_mode="yolo")
+    with pytest.raises(ValueError):
+        ctl.updated_parameters(JOB["settings"]["parameters"], build_job_id="8")
+    old = {"settings": {"parameters": [{"name": "level", "default": "0"}]}}
+    with pytest.raises(ValueError):
+        ctl.start_settings(old, 1)  # no agent_mode parameter: redeploy
+
+
+def test_journal_skeleton_and_status():
+    now = datetime(2026, 12, 29, 6, 0, tzinfo=timezone.utc)
+    j = ctl.journal_skeleton(JOB, 1, "/b", "me@x.com", now=now)
+    assert j["monitor"] == {"level": 1, "level5_mode": "shadow", "max_repairs": 3, "started_at": "2026-12-29T06:00:00Z",
+                            "started_by": "me@x.com", "build_job_id": "7", "build_root": "/b"}
+    assert j["cursor"] == {} and j["actions"] == [] and j["escalations"] == []
+    st = ctl.status_summary(JOB, {"reason": "no change"}, {**j, "escalations": [{"id": "e-1"}, {"id": "e-2", "closed_at": "x"}]})
+    assert st["level"] == "0" and st["open_escalations"] == ["e-1"] and st["schedule"] == "PAUSED"
+
+
+RUN = {"run_id": 100, "job_id": 7, "state": {"life_cycle_state": "RUNNING"}, "repair_history": [],
+       "tasks": [{"task_key": "w1_sync", "attempt_number": 0, "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}]}
+P = {"level": "1", "reason": "wave_end", "build_job_id": "7", "build_root": "/b", "agent_mode": "observe"}
+
+
+def test_observe_mode_records_but_never_starts_the_agent():
+    j = ctl.journal_skeleton(JOB, 1, "/b", "me")
+    d = decide(P, j, RUN, branch_head="a" * 40)
+    assert d["needs_agent"] is False and d["would_run_agent"] is True and d["reason"].startswith("observe: first tick")
+    hb = heartbeat(d, 5, "a" * 40)
+    hb["cursor"] = cursor_for(RUN, d, "a" * 40)
+    again = decide(P, observe_journal(j, hb), RUN, branch_head="a" * 40)
+    assert again["would_run_agent"] is False and again["reason"] == "observe: no change"
+    assert heartbeat(again, 6, "a" * 40)["would_run_agent"] is False
+    assert observe_journal(j, None) is j

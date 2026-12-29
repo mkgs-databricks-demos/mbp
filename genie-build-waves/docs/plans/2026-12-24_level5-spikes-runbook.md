@@ -200,6 +200,22 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 **Cleanup (owner confirms each):** both instances' jobs and automations (tree-parented automations return 403 after delete, item 47), the table `<catalog>.<schema>.l5p_out`, the scratch branch and Git folder, the workspace copy for Phase 2; keep `<scratch>/out/L5P.md`.
 
+## MC1. Monitor ticks in observe mode (C1 pushes, C2 job, C3 tick_check)
+
+**Question:** on a real build, do the pushes start ticks, does `tick_check` see each change once and stay quiet on duplicates, and does the hourly schedule tick, before the agent exists?
+**Setup:** a scratch instance `-mc1` (git workflow, one wave, two quick sessions that pass), deployed with `deploy_instance.py` and set up with smoke. Then `python scripts/monitor_ctl.py start --monitor-job <id> --build-root <root> --manifest <manifest> --level 1 --observe` (observe: the `monitor` task is never started, so the placeholder never runs).
+
+| # | Step | Expected |
+|---|---|---|
+| M1 | `start` itself | journal created with the `monitor` block; schedule unpaused; one `owner` tick: `last_check.json` with `observe: first tick` or `observe: ...`, `would_run_agent` true |
+| M2 | Owner starts a build run | ticks queued by `w1_sync` (`run_start`), `w1_gate` (`wave_end`) and `build_verdict` (`verdict`); each `monitor_push` recorded in the sync, gate and verdict files; each tick seconds long; `would_run_agent` true only when the signature changed, with readable `changes` |
+| M3 | Push the same tick twice by hand (`run_now` with `reason=wave_end`, same `build_run_id`) | second tick `observe: no change`, `would_run_agent` false |
+| M4 | Wait for minute 7 UTC | scheduled tick runs (`reason` schedule), no change, seconds long |
+| M5 | Commit and push one file to the build branch | next tick lists `build branch head ... -> ...` and `would_run_agent` true |
+| M6 | `monitor_ctl.py stop` | level 0, schedule paused; a later push is `skipped: monitor level 0 (off)` |
+
+**Checks:** MC1.1 pushes from all three places; MC1.2 duplicates collapse; MC1.3 branch head wakes; MC1.4 empty tick under 60 s; MC1.5 `stop` turns pushes into no-ops. **Cleanup:** the instance's jobs and automations, the scratch branch and Git folder.
+
 ## S15. One Genie One across workspaces (Unity Gateway MCP service)
 
 **Question:** can Genie One in the control workspace call the build workspace's sandbox (and Jobs) MCP endpoints as the user, through a Unity Gateway MCP service on a schema-level connection?

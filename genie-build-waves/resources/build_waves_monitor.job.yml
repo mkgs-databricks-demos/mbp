@@ -43,6 +43,9 @@ resources:
           default: "3"
         - name: level5_mode
           default: shadow
+        # observe: tick_check decides and records (would_run_agent) but never starts the agent
+        - name: agent_mode
+          default: "on"
         - name: build_root
           default: ${var.build_root}
         - name: manifest_path

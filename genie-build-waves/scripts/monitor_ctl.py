@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Start, inspect and stop the Level 5 monitor of one instance (design L200-01 3.6). Owner actions only:
+the monitor itself never runs this.
+
+    python scripts/monitor_ctl.py start  --monitor-job <id> --build-root <path> --manifest <path> --level 1 [--observe]
+    python scripts/monitor_ctl.py status --monitor-job <id> --build-root <path> --manifest <path>
+    python scripts/monitor_ctl.py stop   --monitor-job <id>
+
+start: sets the monitor job's parameter defaults (level, max_repairs, level5_mode, agent_mode), creates
+the tick journal's `monitor` block when there is no journal yet, unpauses the hourly schedule and pushes
+one tick with reason `owner`. --observe sets agent_mode=observe: ticks decide and record
+(`would_run_agent` in monitor/last_check.json) but never start the agent, which is how C1 and C3 are
+checked before the monitor's Genie Code task exists.
+stop: pauses the schedule and sets level to 0 (every push becomes a no-op).
+
+Start it from a terminal, a notebook or interactive Genie Code. A run started from a Databricks Sandbox
+was the one launch path that failed every attempt from 2026-12-25 to 12-28 (L200-01).
+"""
+
+import argparse
+import getpass
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "src", "notebooks"))
+
+SETTABLE = ("level", "max_repairs", "level5_mode", "agent_mode")
+
+
+def updated_parameters(parameters, **values) -> list:
+    """The job's parameter list with the given defaults replaced (unknown names refused)."""
+    names = {p.get("name") for p in parameters or []}
+    for k, v in values.items():
+        if k not in SETTABLE:
+            raise ValueError(f"{k} cannot be set by monitor_ctl")
+        if k not in names:
+            raise ValueError(f"the monitor job has no parameter {k!r}; redeploy the instance")
+    return [{**p, "default": str(values[p["name"]])} if p.get("name") in values and values[p["name"]] is not None
+            else dict(p) for p in parameters or []]
+
+
+def start_settings(job: dict, level: int, max_repairs=None, level5_mode=None, observe=False) -> dict:
+    """new_settings for jobs/update: parameter defaults plus the schedule unpaused."""
+    if not 1 <= int(level) <= 5:
+        raise ValueError("level must be 1-5 (use stop for 0)")
+    if level5_mode not in (None, "shadow", "live"):
+        raise ValueError("level5_mode must be shadow or live")
+    s = (job or {}).get("settings") or {}
+    out = {"parameters": updated_parameters(s.get("parameters"), level=int(level), max_repairs=max_repairs,
+                                            level5_mode=level5_mode, agent_mode="observe" if observe else "on")}
+    if s.get("schedule"):
+        out["schedule"] = {**s["schedule"], "pause_status": "UNPAUSED"}
+    return out
+
+
+def stop_settings(job: dict) -> dict:
+    s = (job or {}).get("settings") or {}
+    out = {"parameters": updated_parameters(s.get("parameters"), level=0)}
+    if s.get("schedule"):
+        out["schedule"] = {**s["schedule"], "pause_status": "PAUSED"}
+    return out
+
+
+def journal_skeleton(job: dict, level: int, build_root: str, started_by: str, now=None, max_repairs=None,
+                     level5_mode=None) -> dict:
+    """A new journal (L300-02 section 1) with only the `monitor` block; C14 owns everything after this."""
+    now = now or datetime.now(timezone.utc)
+    params = {p.get("name"): p.get("default") for p in ((job or {}).get("settings") or {}).get("parameters") or []}
+    return {"schema": 1,
+            "monitor": {"level": int(level), "level5_mode": level5_mode or params.get("level5_mode") or "shadow",
+                        "max_repairs": int(max_repairs if max_repairs is not None else params.get("max_repairs") or 3),
+                        "started_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "started_by": started_by,
+                        "build_job_id": str(params.get("build_job_id") or ""), "build_root": build_root},
+            "cursor": {}, "actions": [], "escalations": [], "budget_used": {"repairs": 0, "fresh_runs": 0, "spikes": 0}}
+
+
+def status_summary(job: dict, heartbeat, journal) -> dict:
+    s = (job or {}).get("settings") or {}
+    params = {p.get("name"): p.get("default") for p in s.get("parameters") or []}
+    open_esc = [e.get("id") for e in (journal or {}).get("escalations") or [] if not e.get("closed_at")]
+    return {"level": params.get("level"), "agent_mode": params.get("agent_mode"),
+            "schedule": (s.get("schedule") or {}).get("pause_status"),
+            "last_check": heartbeat, "repairs_used": ((journal or {}).get("budget_used") or {}).get("repairs"),
+            "open_escalations": open_esc, "actions": len((journal or {}).get("actions") or [])}
+
+
+def _paths(build_root, manifest_path):
+    with open(manifest_path) as f:
+        m = json.load(f)
+    d = os.path.join(build_root, m["status_dir"], "monitor")
+    return d, os.path.join(d, "journal.json"), os.path.join(d, "last_check.json")
+
+
+def _read(path):
+    if not os.path.isfile(path):
+        return None
+    with open(path) as f:
+        return json.load(f)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("command", choices=("start", "status", "stop"))
+    ap.add_argument("--monitor-job", required=True)
+    ap.add_argument("--build-root")
+    ap.add_argument("--manifest")
+    ap.add_argument("--level", type=int, default=1)
+    ap.add_argument("--max-repairs", type=int)
+    ap.add_argument("--level5-mode", choices=("shadow", "live"))
+    ap.add_argument("--observe", action="store_true", help="decide and record, never start the agent")
+    a = ap.parse_args(argv)
+
+    from databricks.sdk import WorkspaceClient
+    import jobs_api
+    w = WorkspaceClient()
+    api = w.api_client
+    job = jobs_api.get_job(api, a.monitor_job)
+
+    if a.command == "stop":
+        api.do("POST", "/api/2.2/jobs/update", body={"job_id": int(a.monitor_job), "new_settings": stop_settings(job)})
+        print("monitor stopped: level 0, schedule paused")
+        return 0
+
+    if not (a.build_root and a.manifest):
+        ap.error("--build-root and --manifest are required for start and status")
+    mdir, jpath, hpath = _paths(a.build_root, a.manifest)
+    if a.command == "status":
+        print(json.dumps(status_summary(job, _read(hpath), _read(jpath)), indent=2, default=str))
+        return 0
+
+    settings = start_settings(job, a.level, a.max_repairs, a.level5_mode, a.observe)
+    api.do("POST", "/api/2.2/jobs/update", body={"job_id": int(a.monitor_job), "new_settings": settings})
+    if not os.path.isfile(jpath):
+        os.makedirs(mdir, exist_ok=True)
+        who = w.current_user.me().user_name or getpass.getuser()
+        with open(jpath, "w") as f:
+            json.dump(journal_skeleton(job, a.level, a.build_root, who, max_repairs=a.max_repairs,
+                                       level5_mode=a.level5_mode), f, indent=2)
+        print(f"journal created: {jpath}")
+    from monitor_push import push_tick
+    r = push_tick(lambda j: jobs_api.get_job(api, j), lambda j, **kw: jobs_api.run_now(api, j, **kw), a.monitor_job,
+                  build_run_id="", reason="owner")
+    print(f"monitor started: level {a.level}{' (observe)' if a.observe else ''}, schedule unpaused; first tick: {r}")
+    return 0 if r.get("status") == "pushed" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
