@@ -120,6 +120,31 @@ def move_cache_aside(bundle_root: str, target: str):
     return dst
 
 
+RUN_AS_JOB_LEVEL = "CAN_MANAGE"
+
+
+def run_as_grants(variables: dict, job_ids: dict) -> list[tuple]:
+    """(job_id, access_control_list) to add after deploy when run_as is a service principal (item 43,
+    L5P finding F4).
+
+    Setup runs as run_as and resets the build, smoke and both session jobs, and the build and
+    status_check start the session jobs, so the run identity needs CAN_MANAGE on every job of the
+    instance. A job running as a principal gives that principal no rights on the job itself, and the
+    bundle has no permissions block, so the deployer (the jobs' owner) adds it. A user run_as is
+    the deployer (default) or already an owner: nothing to add.
+    """
+    spn = ((variables or {}).get("run_as") or {}).get("service_principal_name") if isinstance(
+        (variables or {}).get("run_as"), dict) else None
+    if not spn:
+        return []
+    acl = [{"service_principal_name": spn, "permission_level": RUN_AS_JOB_LEVEL}]
+    return [(jid, acl) for _, jid in sorted((job_ids or {}).items())]
+
+
+def acl_principal(grants) -> str:
+    return grants[0][1][0]["service_principal_name"] if grants else ""
+
+
 def post_deploy_problems(summary: dict, jobs: dict, remote_ids_before) -> list[str]:
     """After deploy: every job is owned by this root and no existing job ID changed."""
     root = summary["workspace"]["root_path"]
@@ -243,6 +268,11 @@ def _run(a, variables: dict, flags: list[str]) -> int:
     if post:
         print(instance_guard.guard_message(post))
         return 3
+    grants = run_as_grants(variables, after_ids)
+    for jid, acl in grants:  # PATCH adds to the job's ACL; it never removes an entry
+        w.api_client.do("PATCH", f"/api/2.0/permissions/jobs/{jid}", body={"access_control_list": acl})
+    if grants:
+        print(f"run_as {acl_principal(grants)}: {RUN_AS_JOB_LEVEL} granted on {len(grants)} job(s)")
     print("Post-deploy checks passed. Run the setup job next.")
     return 0
 

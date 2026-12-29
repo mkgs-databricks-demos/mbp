@@ -95,3 +95,13 @@ def test_every_job_resource_sets_run_as():
         if name.endswith(".job.yml"):
             with open(os.path.join(folder, name)) as f:
                 assert "      run_as: ${var.run_as}\n" in f.read(), name
+
+
+def test_run_as_grants_for_a_service_principal():
+    # L5P finding F4: setup running as a non-admin principal could not read the jobs it resets.
+    ids = {"setup": 1, "build": 2, "smoke": 3, "session": 4, "session_only": 5}
+    grants = deploy_instance.run_as_grants({"run_as": SPN}, ids)
+    assert sorted(j for j, _ in grants) == [1, 2, 3, 4, 5]
+    assert grants[0][1] == [{"service_principal_name": SPN["service_principal_name"], "permission_level": "CAN_MANAGE"}]
+    assert deploy_instance.run_as_grants({"run_as": {"user_name": "a@b.com"}}, ids) == []
+    assert deploy_instance.run_as_grants({}, ids) == []
