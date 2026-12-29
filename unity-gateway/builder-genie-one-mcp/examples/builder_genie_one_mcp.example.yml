@@ -1,0 +1,43 @@
+# Builder Genie One MCP: one file per target workspace.
+# Copy to builder_genie_one_mcp.<target>.yml, fill in, and keep real values out of source control
+# if your organisation treats host names or principal names as sensitive. No secrets belong here:
+# credentials live in Unity Catalog secrets and are referenced by name.
+
+control:                                  # production workspace, where people chat
+  host: https://<control-host>            # used only by verify_builder_mcp.py
+  catalog: <non_production_catalog>       # a catalog you can create schemas in (personal or team tools catalog)
+  schema: builder_tools                   # created if missing; you become its owner
+  warehouse_id: <sql-warehouse-id>        # used to create the guard function; leave empty to print the SQL instead
+  connection_name: builder_dev_conn       # schema-level HTTP connection
+  service_name: builder_dev_genie_one     # MCP service; the name cannot be changed later
+  service_comment: Sends builder commands to the development workspace's Genie One
+  callers:                                # get USE CATALOG, USE SCHEMA and EXECUTE. Prefer one small group.
+    - <user-or-group>
+  production_markers:                     # strings that must never appear in a command (host names, catalogs)
+    - <control-host>
+    - <prod_catalog_1>
+  policy:
+    enabled: true                         # needs the Unity Gateway Service Policies preview (Beta)
+    function_name: builder_command_guard  # created in control.catalog.control.schema
+    policy_name: builder_command_guard
+
+target:                                   # development workspace, where the work happens
+  host: https://<target-host>
+  workspace_id: "<target-workspace-id>"   # needed only when the host name is shared by several workspaces
+  base_path: /ai-gateway/mcp-services/system.ai.genie_one_mcp
+  label: dev                              # short name shown in commands and reports
+
+auth:
+  # one of: oauth_u2m_per_user (recommended) | dcr | bearer | oauth_m2m
+  mode: oauth_u2m_per_user
+  oauth_scope: ai-gateway offline_access
+  client_id: <oauth-app-client-id>        # oauth_u2m_per_user and oauth_m2m
+  # Unity Catalog secret names in control.catalog.control.schema (the value is never read by the script)
+  client_secret_secret: builder_dev_client_secret   # oauth_u2m_per_user and oauth_m2m
+  bearer_token_secret: builder_dev_token            # bearer only: short-lived token of the single caller
+
+tools:                                    # exact names; unselected tools cannot be listed or called
+  - genie_ask
+  - genie_poll_response
+  - genie_get_query_result
+  - genie_cancel_response
