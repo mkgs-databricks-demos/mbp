@@ -220,6 +220,8 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 ## MC2. The monitor agent at level 4: escalate, owner answer, repair
 
+**Result (2026-12-29): passed** in three parts. MC2 (first build) found F1-F9; the repair could not be shown because the run predated redeploys. **MC2b** (a build started after the last deploy): one escalation emailed once, owner answer through `monitor_ctl.py answer`, one repair through `act.repair` from `w1_sync` (only the blocked session re-ran), escalation closed, `BUILD_PASSED`, budget 1 of 2; it found F10 (the cursor written by `end_tick` never matched `tick_check`'s signature, so the agent woke on every tick and the schedule never paused). **MC2c** confirmed the F10 fix: the three signatures agreed and the next tick did not start the agent and paused the schedule. Every agent action went through `monitor_act`; agent ticks 131-245 s. Lesson: never redeploy between a run and its repair (Jobs refuses to repair a run whose job lost tasks). Evidence: `<scratch>/out/MC2.md`.
+
 **Question:** with the real `monitor` Genie Code task and C14, does a wave failure wake the agent, does it report and escalate through `monitor_act` (and `tick_report` email it), does an owner answer wake it again, and does it repair from `w1_sync` through `act.repair` so the build passes, with every step in the journal?
 **Decides:** whether the tick skill and C14 work end to end before owner channels (L200-06) and level 5 frames are built.
 

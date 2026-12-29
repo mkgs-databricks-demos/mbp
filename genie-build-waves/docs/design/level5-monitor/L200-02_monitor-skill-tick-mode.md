@@ -4,7 +4,7 @@
 **Version:** 0.2 (owner answers Q1-Q3, 2026-12-23)
 **Date:** 2026-12-23
 **Parent:** [L100](L100_level5-monitor.md) sections 3, 5-7 and 11 (component C4; uses C3, C10, C12, C14)
-**Status:** Building (2026-12-29). Built: setup creates the `monitor` automation (when the monitor job is deployed and the monitor skill published) and resets the monitor job with the real `monitor` Genie Code task (`waves_manifest.monitor_job_tasks`, `MONITOR_PARAMS`, `monitor_authorizations`); the monitor skill's "Tick mode" section; C14 `src/notebooks/monitor_act.py` and the journal module `monitor_journal.py` (levels 1-4: report, escalate, answer, lesson, repair, fresh run, end of tick; level 5 frames refused until built). Not yet: start checks (3.4), owner channels (L200-06), level 5 frames (L200-04). Spikes S1 and S11 passed; the agent's own SDK calls are a clean launch path.
+**Status:** Building (2026-12-29). Built: setup creates the `monitor` automation (when the monitor job is deployed and the monitor skill published) and resets the monitor job with the real `monitor` Genie Code task (`waves_manifest.monitor_job_tasks`, `MONITOR_PARAMS`, `monitor_authorizations`); the monitor skill's "Tick mode" section; C14 `src/notebooks/monitor_act.py` and the journal module `monitor_journal.py` (levels 1-4: report, escalate, answer, lesson, repair, fresh run, end of tick; level 5 frames refused until built). Not yet: start checks (3.4), owner channels (L200-06), level 5 frames (L200-04). Spikes S1 and S11 passed; the agent's own SDK calls are a clean launch path. Live check MC2 (level 4: escalate, owner answer, repair, final report, pause) passed 2026-12-29 after fixes F1-F10.
 
 ## 1. Overview
 
