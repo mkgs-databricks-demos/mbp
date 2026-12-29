@@ -202,6 +202,8 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 ## MC1. Monitor ticks in observe mode (C1 pushes, C2 job, C3 tick_check)
 
+**Result (2026-12-29): passed** (MC1.1-MC1.5; eight ticks of 16-19 s, the `monitor` task Excluded in all; a scheduled tick tracked the run without being told its id; `stop` made pushes no-ops). Findings F1 (sync did not record its `run_start` push) and F2 (`changes` list not kept) and setup ending SUCCESS after a failed smoke: fixed the same day. Evidence: `<scratch>/out/MC1.md`.
+
 **Question:** on a real build, do the pushes start ticks, does `tick_check` see each change once and stay quiet on duplicates, and does the hourly schedule tick, before the agent exists?
 **Setup:** a scratch instance `-mc1` (git workflow, one wave, two quick sessions that pass), deployed with `deploy_instance.py` and set up with smoke. Then `python scripts/monitor_ctl.py start --monitor-job <id> --build-root <root> --manifest <manifest> --level 1 --observe` (observe: the `monitor` task is never started, so the placeholder never runs).
 
