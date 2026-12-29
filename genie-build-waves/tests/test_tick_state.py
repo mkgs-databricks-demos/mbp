@@ -1,0 +1,112 @@
+"""C3 tick_check rules (L200-01 3.3)."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from tick_state import TargetMismatch, changes, cursor_for, decide, heartbeat, signature
+
+NOW = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+P = {"level": "4", "reason": "wave_end", "build_job_id": "7", "build_root": "/b"}
+
+
+def run(states, life="RUNNING", result=None, repairs=0, rid=100):
+    return {"run_id": rid, "job_id": 7, "state": {"life_cycle_state": life, "result_state": result},
+            "repair_history": [{"type": "ORIGINAL"}] + [{"type": "REPAIR"}] * repairs,
+            "tasks": [{"task_key": k, "attempt_number": a, "state": {"life_cycle_state": lc, "result_state": rs}}
+                      for k, lc, rs, a in states]}
+
+
+R1 = run([("w1_sync", "TERMINATED", "SUCCESS", 0), ("w1_sessions", "RUNNING", None, 0)])
+R2 = run([("w1_sync", "TERMINATED", "SUCCESS", 0), ("w1_sessions", "TERMINATED", "FAILED", 0)])
+
+
+def journal(r=None, head="a" * 40, **extra):
+    j = {"monitor": {"build_job_id": "7", "build_root": "/b", "started_at": "2026-12-29T10:00:00Z"},
+         "cursor": {}, "escalations": []}
+    if r is not None:
+        d = decide(P, None, r, branch_head=head, now=NOW)
+        j["cursor"] = cursor_for(r, d, head)
+    j.update(extra)
+    return j
+
+
+def test_rule1_off_and_not_started():
+    assert decide({**P, "level": "0"}, journal(), R1, now=NOW)["needs_agent"] is False
+    d = decide({**P, "reason": "schedule"}, None, R1, now=NOW)
+    assert d["needs_agent"] is False and "not started" in d["reason"]
+
+
+def test_first_tick_and_no_change():
+    assert decide(P, None, R1, branch_head="a" * 40, now=NOW)["reason"] == "first tick"
+    d = decide(P, journal(R1), R1, branch_head="a" * 40, now=NOW)
+    assert d["needs_agent"] is False and d["reason"] == "no change"
+
+
+def test_state_change_and_branch_head_wake_the_agent():
+    d = decide(P, journal(R1), R2, branch_head="a" * 40, now=NOW)
+    assert d["needs_agent"] and d["reason"] == "state changed"
+    assert any("w1_sessions attempt 0: TERMINATED FAILED" in c for c in d["changes"])
+    d = decide(P, journal(R1), R1, branch_head="b" * 40, now=NOW)
+    assert d["needs_agent"] and any("build branch head" in c for c in d["changes"])
+
+
+def test_retry_and_repair_change_the_signature():
+    retry = run([("w1_sync", "TERMINATED", "SUCCESS", 0), ("w1_sessions", "RUNNING", None, 0),
+                 ("w1_sessions", "RUNNING", None, 1)])
+    assert signature(retry, None, "a") != signature(R1, None, "a")
+    repaired = run([("w1_sync", "TERMINATED", "SUCCESS", 0), ("w1_sessions", "RUNNING", None, 0)], repairs=1)
+    d = decide(P, journal(R1), repaired, branch_head="a" * 40, now=NOW)
+    assert d["needs_agent"] and any("repair count 0 -> 1" in c for c in d["changes"])
+
+
+def test_unknown_branch_head_is_noted_and_stable():
+    j = journal(R1, head="unknown")
+    d = decide(P, j, R1, branch_head="unknown", now=NOW)
+    assert d["needs_agent"] is False and any("branch head unknown" in n for n in d["notes"])
+
+
+def test_rule2_target_mismatch():
+    with pytest.raises(TargetMismatch):
+        decide({**P, "build_job_id": "8"}, journal(R1), R1, now=NOW)
+    with pytest.raises(TargetMismatch):
+        decide({**P, "build_root": "/other"}, journal(R1), R1, now=NOW)
+
+
+def test_rule3_blackout():
+    d = decide(P, journal(R1), R2, blackout={"name": "release freeze"}, now=NOW)
+    assert d["needs_agent"] is False and "blackout" in d["reason"]
+
+
+def test_rule6_open_escalation_waits_for_answer_or_reminder():
+    esc = {"id": "e-0001", "opened_at": "2026-12-29T11:00:00Z"}
+    j = journal(R1, escalations=[esc])
+    d = decide(P, j, R2, branch_head="a" * 40, now=NOW)
+    assert d["needs_agent"] is False and "e-0001" in d["reason"]
+    assert decide(P, j, R2, branch_head="a" * 40, owner_answer=True, now=NOW)["reason"] == "owner answer"
+    late = NOW + timedelta(hours=12)
+    assert decide(P, j, R2, branch_head="a" * 40, now=late)["reason"] == "reminder due"
+
+
+def test_rule8_pause_after_final_report_and_idle():
+    done = run([("build_verdict", "TERMINATED", "SUCCESS", 0)], life="TERMINATED", result="SUCCESS")
+    j = journal(R1, final_report={"run_id": "100", "verdict": "BUILD_PASSED"})
+    d = decide(P, j, done, branch_head="a" * 40, now=NOW)
+    assert d["pause"] and d["needs_agent"] is False
+    idle = decide(P, journal(), None, now=NOW + timedelta(days=2))
+    assert idle["pause"] and idle["needs_agent"] is False
+
+
+def test_run_end_is_a_change_and_heartbeat_shape():
+    done = run([("w1_sync", "TERMINATED", "SUCCESS", 0), ("w1_sessions", "TERMINATED", "FAILED", 0)],
+               life="TERMINATED", result="FAILED")
+    d = decide(P, journal(R1), done, branch_head="a" * 40, now=NOW)
+    assert any("ended FAILED" in c for c in d["changes"])
+    hb = heartbeat(d, 555, "a" * 40, now=NOW)
+    assert set(hb) == {"at", "tick_run_id", "reason", "sig", "branch_head", "needs_agent", "pause",
+                       "changes_count", "notes"} and hb["at"] == "2026-12-29T12:00:00Z"
+
+
+def test_changes_cap():
+    many = run([(f"t{i}", "TERMINATED", "SUCCESS", 0) for i in range(80)])
+    assert len(changes({}, many, "a" * 40)) == 50

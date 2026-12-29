@@ -40,7 +40,7 @@ Rules: `actions`, `escalations`, `spikes` append-only (state changes are new fie
 
 `{"at", "tick_run_id", "reason", "sig", "branch_head", "needs_agent", "pause", "changes_count", "notes": []}` (overwritten each tick).
 
-**Signature inputs** (L200-01 3.3 rule 4), hashed with SHA-256 over a canonical JSON array: `[run_id, repair_count, sorted([task_key, life_cycle_state, result_state] per task), ledger.updated_at, branch_head]`. `branch_head` is the 40-character remote head SHA of the build branch, or `"unknown"` when `ls-remote` fails (recorded in `notes`; an unknown head never wakes the agent by itself).
+**Signature inputs** (L200-01 3.3 rule 4), hashed with SHA-256 over a canonical JSON array: `[run_id, repair_count, sorted([task_key, life_cycle_state, result_state, attempt_number] per task attempt), ledger.updated_at, branch_head]`. The attempt number was added when the rules were built (2026-12-29, `tick_state.py`): a retry of a task is a change. The cursor also keeps `task_states` and `run_life` so a tick can list what changed. `branch_head` is the 40-character remote head SHA of the build branch, or `"unknown"` when `ls-remote` fails (recorded in `notes`; an unknown head never wakes the agent by itself).
 
 ## 3. Decision frame (`<status_dir>/monitor/frames/<frame_id>.json`)
 

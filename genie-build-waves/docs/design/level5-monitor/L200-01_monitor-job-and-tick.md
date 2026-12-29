@@ -4,7 +4,7 @@
 **Version:** 0.2 (owner answers Q1-Q3, 2026-12-23)
 **Date:** 2026-12-23
 **Parent:** [L100](L100_level5-monitor.md) sections 4-6, 9-12 (components C1, C2, C3)
-**Status:** Draft. Nothing built. Spikes S1, S5 and S8 decide the open points marked below.
+**Status:** Building (2026-12-29). Built: `src/notebooks/monitor_push.py` (C1 `push_tick`, never raises, skips when the monitor job is absent or its `level` is 0) and `src/notebooks/tick_state.py` (C3 rules 1-8, signature, heartbeat, cursor), with `tests/test_monitor_push.py` and `tests/test_tick_state.py`. Next: the monitor job resource, the `tick_check` notebook, the push calls in the sync, gate and verdict notebooks, setup passing `monitor_job_id`, and `scripts/monitor_ctl.py`. Spikes S1 and S8 passed; S5 open.
 
 ## 1. Overview
 
