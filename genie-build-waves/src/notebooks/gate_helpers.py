@@ -327,9 +327,11 @@ def verdict_message(verdict: dict, per_wave: int = 5) -> str:
                      f"with rerun_dependent_tasks; see docs/prompts/repair-failed-wave.md")
     elif first_entry.get("rerun_sessions") and first_entry.get("rerun_by") == "repair":
         names = ", ".join(f"{sid} ({st})" for sid, st in first_entry["rerun_sessions"])
+        where = (f"w{first}_sync (a fix pushed to the branch) or w{first}_sessions"
+                 if "sync_task_state" in first_entry else f"w{first}_sessions")  # no sync task: workspace mode
         lines.append(f"Session(s) {names} must run again; their iterations failed, so a repair re-runs them. "
-                     f"Fix the cause, then repair from w{first}_sync (a fix pushed to the branch) or "
-                     f"w{first}_sessions with rerun_dependent_tasks; see docs/prompts/repair-failed-wave.md")
+                     f"Fix the cause, then repair from {where} with rerun_dependent_tasks; "
+                     f"see docs/prompts/repair-failed-wave.md")
     elif first_entry.get("rerun_sessions"):
         names = ", ".join(f"{sid} ({st})" for sid, st in first_entry["rerun_sessions"])
         lines.append(f"Session(s) {names} must run again, and a repair would not re-run them (their "
