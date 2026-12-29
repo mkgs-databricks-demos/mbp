@@ -46,6 +46,8 @@ resources:
               # status_check re-runs the session in session_only_job_id during a repair
               session_job_id: ${resources.jobs.build_waves_session.id}
               session_only_job_id: ${resources.jobs.build_waves_session_only.id}
+              # Level 5 monitor (L200-01): gates and build_verdict push ticks to it (C1)
+              monitor_job_id: ${resources.jobs.build_waves_monitor.id}
               session_check_notebook_path: ${workspace.file_path}/src/notebooks/session_status_check.ipynb
               gate_notebook_path: ${workspace.file_path}/src/notebooks/wave_gate_check.ipynb
               probe_notebook_path: ${workspace.file_path}/src/notebooks/app_probe_check.ipynb

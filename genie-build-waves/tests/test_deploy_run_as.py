@@ -56,7 +56,7 @@ def test_all_five_jobs_take_run_as_from_the_variable():
     # Item 43: the session jobs hold the Genie Code runner since item 7, so they need the
     # automation owner's identity too.
     for name in ("build_waves.job.yml", "build_waves_smoke.job.yml", "setup_build_waves.job.yml",
-                 "build_waves_session.job.yml", "build_waves_session_only.job.yml"):
+                 "build_waves_session.job.yml", "build_waves_session_only.job.yml", "build_waves_monitor.job.yml"):
         with open(os.path.join(ROOT, "resources", name)) as f:
             text = f.read()
         assert "      run_as: ${var.run_as}\n" in text, name

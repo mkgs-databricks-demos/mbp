@@ -1,0 +1,104 @@
+# resources/build_waves_monitor.job.yml
+# Level 5 monitor job (design L200-01 3.1, components C2 and C3). Deployed paused with level 0 (off);
+# scripts/monitor_ctl.py start sets the level and unpauses the hourly safety schedule. Pushes from the
+# build's gates and build_verdict (C1, monitor_push.py) start ticks between scheduled ones.
+#   tick_check        notebook: decides whether the agent runs (writes only monitor/last_check.json)
+#   tick_needs_agent  If/else on tick_check's needs_agent
+#   monitor           Genie Code tick (deployed as a placeholder; setup restores the genie_task)
+#   tick_report       notebook, run_if ALL_DONE: fails with ESCALATION: ... when this tick opened one
+#   tick_should_pause If/else on tick_check's pause
+#   tick_pause        notebook: pauses this job's own schedule
+# Queue on and max_concurrent_runs 1 (spike S8): a push that arrives during a tick waits and runs next.
+# Retries are set on every task (serverless notebook tasks retry by default; spike S11).
+
+resources:
+  jobs:
+    build_waves_monitor:
+      name: "${var.project_name}: Build Waves Monitor"
+      description: "Level 5 monitor: hourly safety tick plus pushes from the build. Off (level 0) until monitor_ctl.py start."
+      max_concurrent_runs: 1
+      # Same identity as the other jobs (decision A4: the developer by default).
+      run_as: ${var.run_as}
+      queue:
+        enabled: true
+      tags:
+        purpose: build-waves-monitor
+        managed_by: genie-build-waves
+      schedule:
+        quartz_cron_expression: "0 7 * * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      parameters:
+        - name: build_job_id
+          default: ${resources.jobs.build_waves.id}
+        - name: build_run_id
+          default: ""
+        - name: reason
+          default: schedule
+        - name: wave
+          default: ""
+        - name: level
+          default: "0"
+        - name: max_repairs
+          default: "3"
+        - name: level5_mode
+          default: shadow
+        - name: build_root
+          default: ${var.build_root}
+        - name: manifest_path
+          default: ${var.manifest_path}
+        - name: branch
+          default: ${var.build_branch}
+      tasks:
+        - task_key: tick_check
+          notebook_task:
+            notebook_path: ../src/notebooks/tick_check.ipynb
+            base_parameters:
+              tick_run_id: "{{job.run_id}}"
+          max_retries: 1
+          min_retry_interval_millis: 30000
+          timeout_seconds: 600
+        - task_key: tick_needs_agent
+          depends_on:
+            - task_key: tick_check
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.tick_check.values.needs_agent}}"
+            right: "true"
+        - task_key: monitor
+          depends_on:
+            - task_key: tick_needs_agent
+              outcome: "true"
+          notebook_task:
+            notebook_path: ../src/notebooks/genie_task_placeholder.ipynb
+            base_parameters:
+              automation: monitor
+          max_retries: 0
+          timeout_seconds: 720
+        - task_key: tick_report
+          depends_on:
+            - task_key: monitor
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: ../src/notebooks/tick_report.ipynb
+            base_parameters:
+              tick_run_id: "{{job.run_id}}"
+          max_retries: 0
+          timeout_seconds: 300
+        - task_key: tick_should_pause
+          depends_on:
+            - task_key: tick_check
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.tick_check.values.pause}}"
+            right: "true"
+        - task_key: tick_pause
+          depends_on:
+            - task_key: tick_should_pause
+              outcome: "true"
+          notebook_task:
+            notebook_path: ../src/notebooks/tick_pause.ipynb
+            base_parameters:
+              monitor_job_id: "{{job.id}}"
+          max_retries: 0
+          timeout_seconds: 300

@@ -882,7 +882,7 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
                         retries: dict | None = None, verdict_path: str | None = None,
                         find_incomplete_path: str | None = None, sync_path: str | None = None,
                         monitor_kept: dict | None = None, session_job_id=None,
-                        preconditions_path: str | None = None) -> list[dict]:
+                        preconditions_path: str | None = None, monitor_job_id=None) -> list[dict]:
     """Generate the build job's task graph from the manifest's runnable waves.
 
     Archived waves generate nothing, so the first runnable wave has no upstream
@@ -910,6 +910,10 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
     lives in the session job (session_job_tasks). Without it, the inner task is the runner itself.
     """
     retries = genie_task_retries(m) if retries is None else retries
+    # Level 5 monitor (L200-01 3.2): with monitor_job_id, the first wave's sync pushes run_start,
+    # every gate pushes wave_end and build_verdict pushes verdict (monitor_push.push_tick).
+    monitor_param = {"monitor_job_id": str(monitor_job_id)} if monitor_job_id else {}
+    first_wave = True
     find_path = find_incomplete_path or find_incomplete_notebook_path(gate_notebook_path)
     sync_nb = sync_path or sync_notebook_path(gate_notebook_path)
     pre_nb = preconditions_path or preconditions_notebook_path(gate_notebook_path)
@@ -944,7 +948,7 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
             sync_task = make_notebook_task(
                 task_key=skeys["sync"],
                 notebook_path=sync_nb,
-                params={"wave": wid, **common},
+                params={"wave": wid, **common, **(monitor_param if first_wave else {})},
                 timeout_minutes=SYNC_TIMEOUT_MIN,
             )
             if upstream:
@@ -1098,6 +1102,7 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
             "run_id": "{{job.run_id}}",
             "build_root": "{{job.parameters.build_root}}",
             "manifest_path": "{{job.parameters.manifest_path}}",
+            **monitor_param,
         }
         tasks.append(
             make_notebook_task(
@@ -1124,9 +1129,12 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
         })
 
         prev_gate_key = f"{prefix}_gate_check"
+        first_wave = False
 
     gate_keys = [t["task_key"] for t in tasks if t["task_key"].endswith("_gate") and "notebook_task" in t]
     if gate_keys:
-        tasks.append(make_verdict_task(gate_keys + sync_task_keys,
-                                       verdict_path or verdict_notebook_path(gate_notebook_path)))
+        verdict = make_verdict_task(gate_keys + sync_task_keys,
+                                    verdict_path or verdict_notebook_path(gate_notebook_path))
+        verdict["notebook_task"]["base_parameters"].update(monitor_param)
+        tasks.append(verdict)
     return tasks

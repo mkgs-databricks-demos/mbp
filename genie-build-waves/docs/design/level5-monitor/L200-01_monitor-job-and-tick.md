@@ -4,7 +4,7 @@
 **Version:** 0.2 (owner answers Q1-Q3, 2026-12-23)
 **Date:** 2026-12-23
 **Parent:** [L100](L100_level5-monitor.md) sections 4-6, 9-12 (components C1, C2, C3)
-**Status:** Building (2026-12-29). Built: `src/notebooks/monitor_push.py` (C1 `push_tick`, never raises, skips when the monitor job is absent or its `level` is 0) and `src/notebooks/tick_state.py` (C3 rules 1-8, signature, heartbeat, cursor), with `tests/test_monitor_push.py` and `tests/test_tick_state.py`. Next: the monitor job resource, the `tick_check` notebook, the push calls in the sync, gate and verdict notebooks, setup passing `monitor_job_id`, and `scripts/monitor_ctl.py`. Spikes S1 and S8 passed; S5 open.
+**Status:** Building (2026-12-29). Built: `src/notebooks/monitor_push.py` (C1 `push_tick`, never raises, skips when the monitor job is absent or its `level` is 0) and `src/notebooks/tick_state.py` (C3 rules 1-8, signature, heartbeat, cursor), with `tests/test_monitor_push.py` and `tests/test_tick_state.py`. Also built (2026-12-29): `resources/build_waves_monitor.job.yml` (paused, `level` 0, queue on, retries explicit, `monitor` a placeholder until setup creates the monitor automation), notebooks `tick_check`, `tick_report` and `tick_pause`, the pushes (first wave's `w<w>_sync` `run_start`, every `w<w>_gate` `wave_end`, `build_verdict` `verdict`, recorded as `monitor_push` in their result files) and setup passing `monitor_job_id` (`tests/test_monitor_wiring.py`). Not yet: `build_start` for workflows without sync (they get `wave_end` and the hourly tick), owner answers in `tick_check` (spike S6), setup patching the `monitor` Genie Code task (L200-02), and `scripts/monitor_ctl.py`. Spikes S1 and S8 passed; S5 open.
 
 ## 1. Overview
 

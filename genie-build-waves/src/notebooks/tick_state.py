@@ -126,7 +126,7 @@ def decide(params: dict, journal, run, *, ledger_updated_at=None, branch_head=No
 
     # Rule 3: blackout.
     if blackout:
-        return {**base, "reason": f"blackout: {blackout.get('name') or blackout}"}
+        return {**base, "reason": f"blackout: {blackout.get('reason') or blackout.get('name') or 'window in force'}"}
 
     cursor = (journal or {}).get("cursor") or {}
     first_tick = journal is None or not cursor.get("sig")
