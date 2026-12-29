@@ -85,9 +85,10 @@ def test_answered_escalation_wakes_the_agent():
     first = decide(p, j, RUN, branch_head="a" * 40)
     j["cursor"] = cursor_for(RUN, first, "a" * 40)
     j["escalations"] = [{"id": "e-0001", "opened_at": "2026-12-29T07:00:00Z"}]
-    assert decide(p, j, RUN, branch_head="a" * 40)["needs_agent"] is False  # open, unanswered
+    now = datetime(2026, 12, 29, 8, 0, tzinfo=timezone.utc)  # fixed: the reminder is due 12 h after opening
+    assert decide(p, j, RUN, branch_head="a" * 40, now=now)["needs_agent"] is False  # open, unanswered
     j["escalations"][0].update(answered_at="2026-12-29T07:30:00Z", answer="go")
-    d = decide(p, j, RUN, branch_head="a" * 40)
+    d = decide(p, j, RUN, branch_head="a" * 40, now=now)
     assert d["needs_agent"] and d["reason"] == "owner answer"
 
 
