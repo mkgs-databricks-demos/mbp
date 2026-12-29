@@ -1,0 +1,142 @@
+"""C14 guarded executor (L200-04 3.4) and the tick journal (L300-02 section 1)."""
+
+import json
+import os
+from datetime import datetime, timezone
+
+import pytest
+
+import monitor_journal as mj
+from monitor_act import Act
+
+NOW = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+
+
+class FakeApi:
+    def __init__(self, run=None, active=None):
+        self.run = run or {"run_id": 100, "job_id": 7, "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED"},
+                           "repair_history": [{"type": "ORIGINAL", "id": 1}],
+                           "job_parameters": [{"name": "branch", "value": "b"}, {"name": "build_root", "value": "/r"}],
+                           "tasks": [{"task_key": "w1_sync", "attempt_number": 0,
+                                      "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}]}
+        self.active = active or []
+        self.calls = []
+
+    def do(self, method, path, query=None, body=None):
+        self.calls.append((method, path, body))
+        if path.endswith("/runs/get"):
+            return self.run
+        if path.endswith("/runs/list"):
+            return {"runs": self.active}
+        if path.endswith("/runs/repair"):
+            return {"repair_id": 9}
+        if path.endswith("/run-now"):
+            return {"run_id": 77}
+        raise AssertionError(path)
+
+
+def _act(tmp_path, level="2", api=None, manifest=None, **mon):
+    j = {"schema": 1, "monitor": {"level": int(level), "max_repairs": 3, "build_job_id": "7", "build_root": "/r", **mon},
+         "cursor": {}, "actions": [], "escalations": [], "budget_used": {"repairs": 0, "fresh_runs": 0}}
+    path = str(tmp_path / "monitor" / "journal.json")
+    mj.save(path, None, j)
+    params = {"level": level, "max_repairs": "3", "build_job_id": "7"}
+    return Act(api or FakeApi(), manifest or {"status_dir": ".s"}, path, mj.load(path), params, 555, now=NOW), path
+
+
+def test_report_once_per_tick_with_marker(tmp_path):
+    act, path = _act(tmp_path, level="1")
+    r = act.report("wave 1 passed")
+    assert r["ok"] and mj.load(path)["actions"][0]["args"]["text"].startswith("[gbw-monitor tick 555]")
+    assert act.report("again")["ok"] is False
+
+
+def test_repair_needs_level_2_and_records(tmp_path):
+    act, path = _act(tmp_path, level="1")
+    r = act.repair(100, ["w1_sync"], reason="x")
+    assert not r["ok"] and "level 1" in r["result"] and mj.load(path)["actions"][-1]["result"].startswith("refused")
+    api = FakeApi()
+    act, path = _act(tmp_path / "b", level="2", api=api)
+    r = act.repair(100, ["w1_sync"], reason="cause gone")
+    assert r == {"ok": True, "result": 9, "action_id": "a-0001"}
+    body = [c for c in api.calls if c[1].endswith("/runs/repair")][0][2]
+    assert body == {"run_id": 100, "rerun_tasks": ["w1_sync"], "rerun_dependent_tasks": True,
+                    "job_parameters": {"branch": "b", "build_root": "/r"}}
+    j = mj.load(path)
+    assert j["budget_used"]["repairs"] == 1 and j["actions"][-1]["args"]["repair_id"] == 9
+
+
+def test_repair_refusals(tmp_path):
+    running = FakeApi(run={**FakeApi().run, "state": {"life_cycle_state": "RUNNING"}})
+    act, _ = _act(tmp_path / "a", api=running)
+    assert "still RUNNING" in act.repair(100, ["w1_sync"], "x")["result"]
+    other = FakeApi(run={**FakeApi().run, "job_id": 8})
+    act, _ = _act(tmp_path / "b", api=other)
+    assert "belongs to job 8" in act.repair(100, ["w1_sync"], "x")["result"]
+    act, _ = _act(tmp_path / "c", level="5")
+    assert "level 5 frames not built" in act.repair(100, ["w1_sync"], "x")["result"]
+    act, path = _act(tmp_path / "d")
+    act.journal["budget_used"] = {"repairs": 2, "fresh_runs": 1}
+    mj.save(path, None, act.journal)
+    assert "budget" in act.repair(100, ["w1_sync"], "x")["result"]
+    bo = {"status_dir": ".s", "blackout_windows": [{"start": "2026-12-29T06:00", "end": "2026-12-29T09:00",
+                                                    "tz": "America/New_York", "reason": "freeze"}]}
+    act, _ = _act(tmp_path / "e", manifest=bo)
+    assert "blackout" in act.repair(100, ["w1_sync"], "x")["result"]
+    act, _ = _act(tmp_path / "f")
+    assert "no rerun_tasks" in act.repair(100, [], "x")["result"]
+
+
+def test_repair_passes_latest_repair_id(tmp_path):
+    api = FakeApi(run={**FakeApi().run, "repair_history": [{"type": "ORIGINAL", "id": 1}, {"type": "REPAIR", "id": 42}]})
+    act, _ = _act(tmp_path, api=api)
+    act.repair(100, ["w1_gate"], "x")
+    body = [c for c in api.calls if c[1].endswith("/runs/repair")][0][2]
+    assert body["latest_repair_id"] == 42
+
+
+def test_fresh_run(tmp_path):
+    api = FakeApi()
+    act, path = _act(tmp_path, api=api)
+    r = act.fresh_run({"skip_passed_from_run": 100, "rerun_sessions": "01"}, ["w1_sync", "build_verdict"], "restart plan")
+    assert r["ok"] and r["result"] == 77 and mj.load(path)["budget_used"]["fresh_runs"] == 1
+    body = [c for c in api.calls if c[1].endswith("/run-now")][0][2]
+    assert body == {"job_id": 7, "job_parameters": {"skip_passed_from_run": "100", "rerun_sessions": "01"},
+                    "only": ["w1_sync", "build_verdict"]}
+    busy, _ = _act(tmp_path / "b", api=FakeApi(active=[{"run_id": 5}]))
+    assert "is active" in busy.fresh_run({}, None, "x")["result"]
+
+
+def test_escalate_and_answer(tmp_path):
+    act, path = _act(tmp_path, level="1")
+    r = act.escalate(100, "1", "session 02 blocked on a manual prerequisite",
+                     [{"summary": "defer 02", "recommended": True}, "fix the grant"], reason="stop condition")
+    j = mj.load(path)
+    e = j["escalations"][0]
+    assert r["result"] == "e-0001" and e["channels"]["failure"] == "555" and e["options"][1]["summary"] == "fix the grant"
+    act.answer("e-0001", "defer it", "owner", "genie_one")
+    e = mj.load(path)["escalations"][0]
+    assert e["answer"] == "defer it" and e["closed_at"] and mj.load(path)["actions"][-1]["kind"] == "answer"
+    assert act.answer("e-9", "x", "owner", "slack")["ok"] is False
+
+
+def test_end_tick_advances_cursor_and_final_report(tmp_path):
+    act, path = _act(tmp_path, level="1")
+    run = {**FakeApi().run, "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}
+    act.end_tick(run, branch_head="a" * 40, final_verdict="BUILD_PASSED")
+    j = mj.load(path)
+    assert j["cursor"]["run_id"] == "100" and j["cursor"]["sig"] and j["cursor"]["last_tick_run_id"] == "555"
+    assert j["final_report"] == {"run_id": "100", "at": "2026-12-29T12:00:00Z", "verdict": "BUILD_PASSED"}
+
+
+def test_journal_is_append_only(tmp_path):
+    path = str(tmp_path / "j.json")
+    old = {"actions": [{"id": "a-0001", "kind": "post"}], "escalations": [{"id": "e-0001", "stop": "x"}]}
+    mj.save(path, None, old)
+    with pytest.raises(ValueError):
+        mj.save(path, old, {"actions": [], "escalations": old["escalations"]})
+    with pytest.raises(ValueError):
+        mj.save(path, old, {"actions": old["actions"], "escalations": [{"id": "e-0001", "stop": "changed"}]})
+    mj.save(path, old, {"actions": old["actions"], "escalations": [{"id": "e-0001", "stop": "x", "closed_at": "t"}]})
+    assert mj.next_id([{"id": "a-0009"}, {"id": "a-0002"}], "a") == "a-0010"
+    assert not os.path.exists(path + ".tmp")

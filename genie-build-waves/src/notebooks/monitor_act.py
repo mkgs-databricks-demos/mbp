@@ -1,0 +1,225 @@
+"""C14, the guarded executor (design L200-04 3.4): the only route for a monitor acting step, at every
+level. It re-checks the guard, acts, and writes the journal entry in the same call, so a step cannot
+happen without its record.
+
+Runs in the monitor agent's own Python session (spike S11: a child process does not inherit the task's
+login), with the session's SDK client:
+
+    import sys; sys.path.insert(0, "<bundle>/src/notebooks")
+    from monitor_act import Act
+    act = Act.open(api, build_root, manifest_path, params, tick_run_id)   # params: the monitor job's
+    act.report("wave 1 passed")                                           # parameters (level, ...)
+    act.repair(run_id, ["w1_sync"], reason="blocked session's cause is gone")
+    act.end_tick(run)                                                     # advance the cursor
+
+Every action returns {"ok": bool, "result": ..., "action_id": ...}; a refusal names the failed check.
+Level 5 (frames, shadow rows, owner_decisions entries) is not wired in yet: at level 5 every acting
+step is refused with "level 5 frames not built", so a level 5 monitor acts like level 4 or escalates.
+"""
+
+from datetime import datetime, timezone
+
+import jobs_api
+import monitor_journal as mj
+from protection import active_blackout
+from tick_state import cursor_for, signature
+
+MIN_LEVEL = {"report": 1, "escalate": 1, "answer": 1, "lesson": 1, "repair": 2, "fresh_run": 2}
+ACTIVE = {"PENDING", "QUEUED", "RUNNING", "TERMINATING", "BLOCKED"}
+
+
+class Act:
+    def __init__(self, api, manifest: dict, journal_file: str, journal: dict, params: dict, tick_run_id,
+                 now=None):
+        self.api, self.manifest, self.path = api, manifest, journal_file
+        self.journal = journal
+        self.params = params or {}
+        self.tick_run_id = str(tick_run_id or "")
+        self._now = now
+
+    # -- construction -----------------------------------------------------------------------
+    @classmethod
+    def open(cls, api, build_root: str, manifest_path: str, params: dict, tick_run_id, now=None):
+        import json
+        with open(manifest_path) as f:
+            manifest = json.load(f)
+        path = mj.journal_path(build_root, manifest)
+        journal = mj.load(path)
+        if journal is None:
+            raise RuntimeError("no tick journal: run scripts/monitor_ctl.py start first")
+        return cls(api, manifest, path, journal, params, tick_run_id, now=now)
+
+    # -- helpers ----------------------------------------------------------------------------
+    def now(self):
+        return self._now or datetime.now(timezone.utc)
+
+    @property
+    def level(self) -> int:
+        try:
+            return int(str(self.params.get("level") or (self.journal.get("monitor") or {}).get("level") or 0))
+        except ValueError:
+            return 0
+
+    def _record(self, kind: str, args: dict, result: str, reason: str, **extra) -> str:
+        new = mj.copy_of(self.journal)
+        aid = mj.next_id(new.get("actions"), "a")
+        new.setdefault("actions", []).append({"id": aid, "at": mj.now_iso(self.now()), "tick_run_id": self.tick_run_id,
+                                              "kind": kind, "args": args, "result": result, "reason": reason,
+                                              "frame_id": None, "decision_id": None, **extra})
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        return aid
+
+    def _refuse(self, kind, args, check, reason):
+        aid = self._record(kind, args, f"refused: {check}", reason)
+        return {"ok": False, "result": f"refused: {check}", "action_id": aid}
+
+    def guard(self, kind: str, run: dict | None = None) -> str | None:
+        """The first failed check for an acting step, or None."""
+        if self.level < MIN_LEVEL.get(kind, 99):
+            return f"level {self.level} does not allow {kind} (needs {MIN_LEVEL.get(kind)})"
+        if self.level >= 5 and kind in ("repair", "fresh_run"):
+            return "level 5 frames not built (act at level 4 or escalate)"
+        if kind in ("repair", "fresh_run"):
+            bj = str(self.params.get("build_job_id") or (self.journal.get("monitor") or {}).get("build_job_id") or "")
+            if run is not None and bj and str(run.get("job_id")) != bj:
+                return f"run {run.get('run_id')} belongs to job {run.get('job_id')}, not the followed job {bj}"
+            b = active_blackout(self.manifest.get("blackout_windows") or [], self.now())
+            if b:
+                return f"blackout window in force until {b.get('clear_utc')}"
+            used = self.journal.get("budget_used") or {}
+            limit = int(str(self.params.get("max_repairs") or (self.journal.get("monitor") or {}).get("max_repairs") or 0))
+            if int(used.get("repairs") or 0) + int(used.get("fresh_runs") or 0) >= limit:
+                return f"budget: {used.get('repairs', 0)} repair(s) and {used.get('fresh_runs', 0)} fresh run(s) of {limit} used"
+            if bj:
+                active = jobs_api.list_runs(self.api, bj, max_runs=5, active_only="true")
+                if active and kind == "fresh_run":
+                    return f"a build run is active ({active[0].get('run_id')})"
+            life = ((run or {}).get("state") or {}).get("life_cycle_state")
+            if kind == "repair" and life in ACTIVE:
+                return f"run {run.get('run_id')} is still {life}: repair only a finished run"
+        return None
+
+    # -- actions ----------------------------------------------------------------------------
+    def report(self, text: str) -> dict:
+        """Record a report (one post per tick at most; L200-06 posts it)."""
+        posted = [a for a in self.journal.get("actions") or [] if a.get("kind") == "post"
+                  and a.get("tick_run_id") == self.tick_run_id]
+        if posted:
+            return {"ok": False, "result": "refused: one report per tick", "action_id": posted[0]["id"]}
+        check = self.guard("report")
+        if check:
+            return self._refuse("post", {"text": text[:4000]}, check, "report")
+        marker = f"[gbw-monitor tick {self.tick_run_id}]"
+        aid = self._record("post", {"text": f"{marker}\n{text}"[:4000]}, "ok", "report")
+        return {"ok": True, "result": "recorded", "action_id": aid}
+
+    def escalate(self, run_id, wave, stop: str, options: list, reason: str = "") -> dict:
+        """Open an escalation; tick_report then fails the tick with ESCALATION: ... (failure email)."""
+        check = self.guard("escalate")
+        if check:
+            return self._refuse("escalate", {"stop": stop}, check, reason)
+        new = mj.copy_of(self.journal)
+        eid = mj.next_id(new.get("escalations"), "e")
+        opts = [{"id": str(i + 1), "summary": str(o.get("summary") if isinstance(o, dict) else o),
+                 "recommended": bool(o.get("recommended")) if isinstance(o, dict) else False}
+                for i, o in enumerate(options or [])]
+        new.setdefault("escalations", []).append({
+            "id": eid, "opened_at": mj.now_iso(self.now()), "run_id": str(run_id or ""), "wave": str(wave or ""),
+            "stop": stop, "options": opts, "shadow_row_id": None,
+            "channels": {"failure": self.tick_run_id}, "reminded_at": None, "answered_at": None, "answer": None,
+            "answered_by": None, "via": None, "closed_at": None})
+        aid = mj.next_id(new.get("actions"), "a")
+        new.setdefault("actions", []).append({"id": aid, "at": mj.now_iso(self.now()), "tick_run_id": self.tick_run_id,
+                                              "kind": "escalate", "args": {"escalation": eid, "stop": stop},
+                                              "result": "ok", "reason": reason, "frame_id": None, "decision_id": None})
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        return {"ok": True, "result": eid, "action_id": aid}
+
+    def answer(self, escalation_id: str, answer: str, answered_by: str, via: str, close: bool = True) -> dict:
+        """Record the owner's answer to an escalation (the agent then acts on the chosen option)."""
+        new = mj.copy_of(self.journal)
+        esc = next((e for e in new.get("escalations") or [] if e.get("id") == escalation_id), None)
+        if esc is None:
+            return {"ok": False, "result": f"refused: no escalation {escalation_id}", "action_id": None}
+        esc.update(answered_at=mj.now_iso(self.now()), answer=str(answer)[:4000], answered_by=answered_by, via=via)
+        if close:
+            esc["closed_at"] = esc["answered_at"]
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        aid = self._record("answer", {"escalation": escalation_id, "via": via}, "ok", "owner answer")
+        return {"ok": True, "result": escalation_id, "action_id": aid}
+
+    def repair(self, run_id, rerun_tasks: list, reason: str, rerun_dependent_tasks: bool = True) -> dict:
+        """Repair a finished run from the named task(s) with the run's own job parameters."""
+        args = {"run_id": str(run_id), "rerun_tasks": list(rerun_tasks or []), "rerun_dependent_tasks": rerun_dependent_tasks}
+        if not rerun_tasks:
+            return self._refuse("repair", args, "no rerun_tasks", reason)
+        run = jobs_api.get_run(self.api, run_id, include_history="true")
+        check = self.guard("repair", run)
+        if check:
+            return self._refuse("repair", args, check, reason)
+        history = [h for h in run.get("repair_history") or [] if h.get("type") == "REPAIR"]
+        body = {"run_id": int(run_id), "rerun_tasks": list(rerun_tasks), "rerun_dependent_tasks": rerun_dependent_tasks}
+        if history:
+            body["latest_repair_id"] = int(history[-1]["id"])
+        params = {p.get("name"): p.get("value") for p in run.get("job_parameters") or [] if p.get("name")}
+        if params:
+            body["job_parameters"] = params
+        try:
+            resp = self.api.do("POST", f"{jobs_api.JOBS_API}/runs/repair", body=body)
+        except Exception as e:
+            aid = self._record("repair", args, f"error: {type(e).__name__}: {str(e)[:300]}", reason)
+            return {"ok": False, "result": "error", "action_id": aid}
+        new = mj.copy_of(self.journal)
+        used = new.setdefault("budget_used", {})
+        used["repairs"] = int(used.get("repairs") or 0) + 1
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        aid = self._record("repair", {**args, "repair_id": resp.get("repair_id")}, "ok", reason)
+        return {"ok": True, "result": resp.get("repair_id"), "action_id": aid}
+
+    def fresh_run(self, job_parameters: dict | None, only: list | None, reason: str) -> dict:
+        """Start a fresh build run (for example restart_point.restart_plan's fresh_run)."""
+        bj = str(self.params.get("build_job_id") or (self.journal.get("monitor") or {}).get("build_job_id") or "")
+        args = {"job_id": bj, "job_parameters": dict(job_parameters or {}), "only": list(only or [])}
+        check = self.guard("fresh_run")
+        if check:
+            return self._refuse("fresh_run", args, check, reason)
+        body = {}
+        if job_parameters:
+            body["job_parameters"] = {k: str(v) for k, v in job_parameters.items()}
+        if only:
+            body["only"] = list(only)
+        try:
+            resp = jobs_api.run_now(self.api, bj, **body)
+        except Exception as e:
+            aid = self._record("fresh_run", args, f"error: {type(e).__name__}: {str(e)[:300]}", reason)
+            return {"ok": False, "result": "error", "action_id": aid}
+        new = mj.copy_of(self.journal)
+        used = new.setdefault("budget_used", {})
+        used["fresh_runs"] = int(used.get("fresh_runs") or 0) + 1
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        aid = self._record("fresh_run", {**args, "new_run_id": resp.get("run_id")}, "ok", reason)
+        return {"ok": True, "result": resp.get("run_id"), "action_id": aid}
+
+    def lesson(self, text: str) -> dict:
+        aid = self._record("lesson", {"text": str(text)[:2000]}, "ok", "lesson")
+        return {"ok": True, "result": "recorded", "action_id": aid}
+
+    def end_tick(self, run: dict | None, branch_head=None, ledger_updated_at=None, final_verdict=None) -> dict:
+        """Advance the cursor to the state this tick saw (the next tick compares against it)."""
+        new = mj.copy_of(self.journal)
+        if run:
+            sig = signature(run, ledger_updated_at, branch_head)
+            new["cursor"] = {**(new.get("cursor") or {}), **cursor_for(run, {"sig": sig}, branch_head),
+                             "last_tick_at": mj.now_iso(self.now()), "last_tick_run_id": self.tick_run_id}
+            life = (run.get("state") or {}).get("life_cycle_state")
+            if final_verdict and life in ("TERMINATED", "SKIPPED", "INTERNAL_ERROR"):
+                new["final_report"] = {"run_id": str(run.get("run_id")), "at": mj.now_iso(self.now()),
+                                       "verdict": final_verdict}
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        return {"ok": True, "result": (new.get("cursor") or {}).get("sig"), "action_id": None}

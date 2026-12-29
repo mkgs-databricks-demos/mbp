@@ -230,6 +230,46 @@ Use `<plans_dir>/monitor.journal.json` (default `docs/plans/monitor.journal.json
 
 Use the narrow journal exception only for this file and only when guardrails 4, 5 and 8 permit a fast-forward push. Check the cancellation rule as well: no journal push while a cancelled session may still be writing. Never write to the workspace or modify the manifest to record a lesson. Report the commit SHA. The next gate or verdict reads the journal from its checkout into `monitor_journal`; it does not authorize anything. After the push, the next repair must start from `w<w>_sync` so the remote commit is pulled before the integrator tries to push. Do not start a run solely to copy the journal into the ledger.
 
+## Tick mode (the Level 5 monitor job)
+
+When your prompt has `tick_run_id`, you are one tick of the monitor job (design L200-02), not an
+interactive session. Sections 1-9 still apply as written, with these changes:
+
+* **One tick, then end.** Read state, report, take at most one acting step, record, end. No polling and no
+  waiting: the next push or the hourly tick wakes the monitor again.
+* **Every step goes through C14 in this Python session** (a child process or the CLI does not inherit
+  your login). Replace each `{{name}}` below with the value of that parameter from your prompt:
+
+  ```python
+  import sys; sys.path.insert(0, "{{act_path}}")
+  from monitor_act import Act
+  from databricks.sdk import WorkspaceClient
+  api = WorkspaceClient().api_client
+  act = Act.open(api, "{{build_root}}", "{{manifest_path}}",
+                 {"level": "{{level}}", "max_repairs": "{{max_repairs}}", "build_job_id": "{{build_job_id}}"},
+                 "{{tick_run_id}}")
+  ```
+
+  `act.report(text)` (once per tick), `act.escalate(run_id, wave, stop, options, reason)`,
+  `act.answer(escalation_id, answer, answered_by, via)`, `act.repair(run_id, [task_key], reason)`,
+  `act.fresh_run(job_parameters, only, reason)`, `act.lesson(text)`, and always last
+  `act.end_tick(run, branch_head=..., final_verdict=...)`. Each returns `{ok, result, action_id}`; a refusal
+  names the failed check. Never call the Jobs API to act yourself, never edit the journal, and do
+  nothing the authorizations line does not name.
+* **Reading IDs:** take run, repair and task ids from the API payloads (`get_run(...)["run_id"]`,
+  `repair_history[-1]["id"]`), never from memory or files you wrote.
+* **What changed:** `changes` lists what `tick_check` saw (task attempts, repairs, run end, a new branch
+  head). Re-read the run (`jobs/runs/get` with `include_history=true`) before you decide: it may have moved.
+* **Restart after a fix:** use `restart_point.choose_restart_point` and `restart_plan` (same folder as
+  `monitor_act`) with the changed paths (`git diff --name-only <synced head>..<branch head>`) and the
+  gate's session outcomes. `repair` gives the task key for `act.repair`; `fresh_run` gives `only` and
+  `job_parameters` for `act.fresh_run`; `escalate` means escalate.
+* **Escalate, then end the tick.** `act.escalate` records the stop and its options; the tick's
+  `tick_report` task then fails with `ESCALATION: ...`, which emails the owner. Do not wait for an answer.
+* **Platform start failures:** a session whose every Genie Code attempt failed at about 55 s with no
+  conversation (`platform_unavailable`, `BUILD_PAUSED_PLATFORM`) is not the session's fault. Report it;
+  repair from `w<w>_sync` only after a later tick sees a smoke or another task start normally.
+
 ## Polling
 
 Waves take 10-60 minutes. Poll every 10 minutes while a run is active; report only on change. Stop when `build_verdict` has ended and the report is sent, or when you escalate (guardrail 10; in `poll` mode you then poll the escalation thread instead, never the run). The build job's own failure notifications (email or a notification destination on the job) are the owner's backstop if your session is suspended or unreachable; they do not replace your escalation report.

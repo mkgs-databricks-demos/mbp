@@ -59,7 +59,7 @@ variables:
     description: "UC Skill id for the wave integrator"
     default: "genie_build_wave_integrator"
   monitor_skill_id:
-    description: "UC Skill id for the external build monitor (no automation uses it; empty skips publishing)"
+    description: "UC Skill id for the build monitor (external agents, and the Level 5 monitor job's tick automation); empty skips publishing"
     default: "genie_build_monitor"
 
   # Optional external monitoring agent (any agent that reads job runs and the monitor skill).
