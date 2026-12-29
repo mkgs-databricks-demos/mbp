@@ -87,6 +87,8 @@ resources:
             base_parameters:
               tick_run_id: "{{job.run_id}}"
           max_retries: 0
+          # serverless retries a failed task even with max_retries 0; a retried ESCALATION would email twice
+          disable_auto_optimization: true
           timeout_seconds: 300
         - task_key: tick_should_pause
           depends_on:
@@ -104,4 +106,5 @@ resources:
             base_parameters:
               monitor_job_id: "{{job.id}}"
           max_retries: 0
+          disable_auto_optimization: true
           timeout_seconds: 300

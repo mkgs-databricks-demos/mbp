@@ -146,7 +146,12 @@ def decide(params: dict, journal, run, *, ledger_updated_at=None, branch_head=No
     life = ((run or {}).get("state") or {}).get("life_cycle_state") or ((run or {}).get("status") or {}).get("state")
     final = (journal or {}).get("final_report") or {}
     pause = False
-    if run and life in TERMINAL and str(final.get("run_id") or "") == str(run.get("run_id") or ""):
+    # The final report must be for this state of the run (a repair re-opens the same run id; MC2), and
+    # nothing may be waiting for the owner: an open escalation keeps the hourly tick for its reminder.
+    reported = (str(final.get("run_id") or "") == str((run or {}).get("run_id") or "")
+                and (not final.get("sig") or final.get("sig") == sig))
+    unclosed = any(not e.get("closed_at") for e in (journal or {}).get("escalations") or [])
+    if run and life in TERMINAL and reported and not unclosed:
         pause = True
     if not run:
         last = _parse(cursor.get("last_post_at")) or _parse(mon.get("started_at"))

@@ -22,6 +22,7 @@ def test_monitor_job_tasks_match_the_yaml_graph():
     assert tasks["tick_check"]["notebook_task"]["notebook_path"] == "/nb/tick_check.ipynb"
     assert tasks["tick_check"]["max_retries"] == 1 and tasks["tick_report"]["max_retries"] == 0
     assert tasks["tick_pause"]["max_retries"] == 0 and tasks["tick_report"]["run_if"] == "ALL_DONE"
+    assert tasks["tick_report"]["disable_auto_optimization"] and tasks["tick_pause"]["disable_auto_optimization"]
 
 
 def test_authorizations_name_the_resources():

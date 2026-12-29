@@ -17,6 +17,7 @@ Level 5 (frames, shadow rows, owner_decisions entries) is not wired in yet: at l
 step is refused with "level 5 frames not built", so a level 5 monitor acts like level 4 or escalates.
 """
 
+import re
 from datetime import datetime, timezone
 
 import jobs_api
@@ -26,6 +27,21 @@ from tick_state import cursor_for, signature
 
 MIN_LEVEL = {"report": 1, "escalate": 1, "answer": 1, "lesson": 1, "repair": 2, "fresh_run": 2}
 ACTIVE = {"PENDING", "QUEUED", "RUNNING", "TERMINATING", "BLOCKED"}
+
+
+_NUM = re.compile(r"^\s*(?:option\s*)?\d+\s*[.):-]\s*", re.I)
+_REC = re.compile(r"\(\s*recommended\s*\)\s*", re.I)
+
+
+def _option(i: int, o) -> dict:
+    """One escalation option: numbering is added by the journal, so a leading "1." in the text is dropped,
+    and "(Recommended)" in the text sets `recommended` (MC2 finding F3)."""
+    text = str(o.get("summary") if isinstance(o, dict) else o)
+    rec = bool(o.get("recommended")) if isinstance(o, dict) else False
+    text = _NUM.sub("", text, count=1)
+    if _REC.search(text):
+        rec, text = True, _REC.sub("", text, count=1)
+    return {"id": str(i + 1), "summary": text.strip(), "recommended": rec}
 
 
 class Act:
@@ -128,9 +144,7 @@ class Act:
             return self._refuse("escalate", {"stop": stop}, check, reason)
         new = mj.copy_of(self.journal)
         eid = mj.next_id(new.get("escalations"), "e")
-        opts = [{"id": str(i + 1), "summary": str(o.get("summary") if isinstance(o, dict) else o),
-                 "recommended": bool(o.get("recommended")) if isinstance(o, dict) else False}
-                for i, o in enumerate(options or [])]
+        opts = [_option(i, o) for i, o in enumerate(options or [])]
         new.setdefault("escalations", []).append({
             "id": eid, "opened_at": mj.now_iso(self.now()), "run_id": str(run_id or ""), "wave": str(wave or ""),
             "stop": stop, "options": opts, "shadow_row_id": None,
@@ -240,7 +254,8 @@ class Act:
             life = (run.get("state") or {}).get("life_cycle_state")
             if final_verdict and life in ("TERMINATED", "SKIPPED", "INTERNAL_ERROR"):
                 new["final_report"] = {"run_id": str(run.get("run_id")), "at": mj.now_iso(self.now()),
-                                       "verdict": final_verdict}
+                                       "verdict": final_verdict, "sig": sig,
+                                       "repair_count": new["cursor"].get("repair_count")}
         mj.save(self.path, self.journal, new)
         self.journal = new
         return {"ok": True, "result": (new.get("cursor") or {}).get("sig"), "action_id": None}

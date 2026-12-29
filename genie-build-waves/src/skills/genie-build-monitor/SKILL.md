@@ -255,7 +255,10 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `act.report(text)` (once per tick), `act.escalate(run_id, wave, stop, options, reason)`,
   `act.answer(escalation_id, answer, answered_by, via)`, `act.repair(run_id, [task_key], reason)`,
   `act.fresh_run(job_parameters, only, reason)`, `act.lesson(text)`, and always last
-  `act.end_tick(run, branch_head=..., final_verdict=...)`. Each returns `{ok, result, action_id}`; a refusal
+  `act.end_tick(run, branch_head=..., final_verdict=...)`. Pass `final_verdict` only when the run has ended
+  and nothing is left to do (no open escalation, no repair or fresh run started this tick); otherwise omit it.
+  Give escalation options as plain text without numbers; mark the recommended one with `{"summary": ...,
+  "recommended": True}`. Each returns `{ok, result, action_id}`; a refusal
   names the failed check. Never call the Jobs API to act yourself, never edit the journal, and do
   nothing the authorizations line does not name.
 * **Reading IDs:** take run, repair and task ids from the API payloads (`get_run(...)["run_id"]`,

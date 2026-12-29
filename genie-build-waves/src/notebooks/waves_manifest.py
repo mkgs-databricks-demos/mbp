@@ -1180,9 +1180,10 @@ def monitor_job_tasks(config_id: str, notebooks_dir: str, act_path: str, authori
     monitor["depends_on"] = [{"task_key": "tick_needs_agent", "outcome": "true"}]
     report = make_notebook_task("tick_report", nb("tick_report"), {"tick_run_id": "{{job.run_id}}"},
                                 depends_on=["monitor"], run_if="ALL_DONE", timeout_minutes=5)
-    report["max_retries"] = 0
+    report.update(max_retries=0, disable_auto_optimization=True)  # one ESCALATION email, not two (MC2 F2)
     pause = make_notebook_task("tick_pause", nb("tick_pause"), {"monitor_job_id": "{{job.id}}"}, timeout_minutes=5)
-    pause.update(max_retries=0, depends_on=[{"task_key": "tick_should_pause", "outcome": "true"}])
+    pause.update(max_retries=0, disable_auto_optimization=True,
+                 depends_on=[{"task_key": "tick_should_pause", "outcome": "true"}])
     cond = lambda key, value: {"task_key": key, "depends_on": [{"task_key": "tick_check"}], "condition_task": {
         "op": "EQUAL_TO", "left": "{{tasks.tick_check.values." + value + "}}", "right": "true"}}
     return [check, cond("tick_needs_agent", "needs_agent"), monitor, report, cond("tick_should_pause", "pause"), pause]

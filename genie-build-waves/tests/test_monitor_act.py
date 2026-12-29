@@ -137,7 +137,8 @@ def test_end_tick_advances_cursor_and_final_report(tmp_path):
     act.end_tick(run, branch_head="a" * 40, final_verdict="BUILD_PASSED")
     j = mj.load(path)
     assert j["cursor"]["run_id"] == "100" and j["cursor"]["sig"] and j["cursor"]["last_tick_run_id"] == "555"
-    assert j["final_report"] == {"run_id": "100", "at": "2026-12-29T12:00:00Z", "verdict": "BUILD_PASSED"}
+    assert {k: j["final_report"][k] for k in ("run_id", "at", "verdict")} == \
+        {"run_id": "100", "at": "2026-12-29T12:00:00Z", "verdict": "BUILD_PASSED"}
 
 
 def test_journal_is_append_only(tmp_path):
@@ -163,3 +164,21 @@ def test_close_escalation(tmp_path):
     r = act.close_escalation("e-0001", "repaired from w1_sync")
     assert r["ok"] and mj.load(path)["escalations"][0]["closed_at"]
     assert act.close_escalation("e-0001", "again")["ok"] is False
+
+
+def test_escalation_options_are_normalised(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    act.escalate(100, "1", "blocked", ["1. (Recommended) Owner deletes the flag", "2) Keep the flag",
+                                       {"summary": "Change plan 02", "recommended": False}])
+    opts = mj.load(path)["escalations"][0]["options"]
+    assert opts == [{"id": "1", "summary": "Owner deletes the flag", "recommended": True},
+                    {"id": "2", "summary": "Keep the flag", "recommended": False},
+                    {"id": "3", "summary": "Change plan 02", "recommended": False}]
+
+
+def test_final_report_carries_the_signature(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    run = {**FakeApi().run, "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}
+    act.end_tick(run, branch_head="a" * 40, final_verdict="BUILD_PASSED")
+    fr = mj.load(path)["final_report"]
+    assert fr["sig"] == mj.load(path)["cursor"]["sig"] and fr["repair_count"] == 0

@@ -111,3 +111,19 @@ def test_run_end_is_a_change_and_heartbeat_shape():
 def test_changes_cap():
     many = run([(f"t{i}", "TERMINATED", "SUCCESS", 0) for i in range(80)])
     assert len(changes({}, many, "a" * 40)) == 50
+
+
+def test_no_pause_while_an_escalation_is_open_or_after_a_repair():
+    # MC2 findings: a final report for a failed run must not pause the schedule while the owner has
+    # not answered, nor once a repair re-opened the same run id.
+    done = run([("w1_sessions", "TERMINATED", "FAILED", 0)], life="TERMINATED", result="FAILED")
+    sig = signature(done, None, "a" * 40)
+    j = journal(R1, final_report={"run_id": "100", "verdict": "BUILD_FAILED", "sig": sig},
+                escalations=[{"id": "e-0001", "opened_at": "2026-12-29T11:30:00Z"}])
+    assert decide(P, j, done, branch_head="a" * 40, now=NOW)["pause"] is False
+    j["escalations"][0]["closed_at"] = "2026-12-29T11:50:00Z"
+    assert decide(P, j, done, branch_head="a" * 40, now=NOW)["pause"] is True
+    repaired = run([("w1_sessions", "TERMINATED", "FAILED", 0), ("w1_sessions", "TERMINATED", "SUCCESS", 1)],
+                   life="TERMINATED", result="SUCCESS", repairs=1)
+    d = decide(P, j, repaired, branch_head="a" * 40, now=NOW)
+    assert d["pause"] is False and d["needs_agent"] is True
