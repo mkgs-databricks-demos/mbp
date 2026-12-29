@@ -187,7 +187,8 @@ def heartbeat(decision: dict, tick_run_id, branch_head, now=None) -> dict:
     return {"at": _iso(now), "tick_run_id": str(tick_run_id or ""), "reason": decision.get("reason"),
             "sig": decision.get("sig"), "branch_head": branch_head or "unknown",
             "needs_agent": bool(decision.get("needs_agent")), "pause": bool(decision.get("pause")),
-            "changes_count": len(decision.get("changes") or []), "notes": list(decision.get("notes") or []),
+            "changes_count": len(decision.get("changes") or []), "changes": list(decision.get("changes") or [])[:MAX_CHANGES],
+            "notes": list(decision.get("notes") or []),
             **({"would_run_agent": decision["would_run_agent"]} if "would_run_agent" in decision else {})}
 
 

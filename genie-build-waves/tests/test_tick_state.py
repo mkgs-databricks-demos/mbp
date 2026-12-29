@@ -104,7 +104,8 @@ def test_run_end_is_a_change_and_heartbeat_shape():
     assert any("ended FAILED" in c for c in d["changes"])
     hb = heartbeat(d, 555, "a" * 40, now=NOW)
     assert set(hb) == {"at", "tick_run_id", "reason", "sig", "branch_head", "needs_agent", "pause",
-                       "changes_count", "notes"} and hb["at"] == "2026-12-29T12:00:00Z"
+                       "changes_count", "changes", "notes"} and hb["at"] == "2026-12-29T12:00:00Z"
+    assert hb["changes"] == d["changes"] and hb["changes_count"] == len(d["changes"])  # MC1 finding F2
 
 
 def test_changes_cap():
