@@ -44,6 +44,19 @@ def _option(i: int, o) -> dict:
     return {"id": str(i + 1), "summary": text.strip(), "recommended": rec}
 
 
+def repair_parameters(run: dict) -> dict:
+    """The run's own job parameters for runs/repair: each parameter's value, else its default; a
+    parameter with neither (or an empty one) is left out, because runs/repair rejects an entry without a
+    value (MC2 finding F5) and an omitted parameter keeps the run's value or the job default."""
+    out = {}
+    for p in run.get("job_parameters") or []:
+        name = p.get("name")
+        value = p.get("value") if p.get("value") is not None else p.get("default")
+        if name and value not in (None, ""):
+            out[name] = str(value)
+    return out
+
+
 class Act:
     def __init__(self, api, manifest: dict, journal_file: str, journal: dict, params: dict, tick_run_id,
                  now=None):
@@ -197,7 +210,7 @@ class Act:
         body = {"run_id": int(run_id), "rerun_tasks": list(rerun_tasks), "rerun_dependent_tasks": rerun_dependent_tasks}
         if history:
             body["latest_repair_id"] = int(history[-1]["id"])
-        params = {p.get("name"): p.get("value") for p in run.get("job_parameters") or [] if p.get("name")}
+        params = repair_parameters(run)
         if params:
             body["job_parameters"] = params
         try:

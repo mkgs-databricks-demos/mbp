@@ -89,3 +89,16 @@ def test_answered_escalation_wakes_the_agent():
     j["escalations"][0].update(answered_at="2026-12-29T07:30:00Z", answer="go")
     d = decide(p, j, RUN, branch_head="a" * 40)
     assert d["needs_agent"] and d["reason"] == "owner answer"
+
+
+def test_a_seen_answer_does_not_wake_every_tick():
+    # MC2 F6: an answered escalation the agent left open woke the agent on every tick.
+    j = ctl.journal_skeleton(JOB, 4, "/b", "me")
+    p = {**P, "agent_mode": "on", "level": "4"}
+    first = decide(p, j, RUN, branch_head="a" * 40)
+    j["cursor"] = {**cursor_for(RUN, first, "a" * 40), "last_tick_at": "2026-12-29T07:40:00Z"}
+    j["escalations"] = [{"id": "e-0001", "opened_at": "2026-12-29T07:00:00Z", "answered_at": "2026-12-29T07:30:00Z"}]
+    now = datetime(2026, 12, 29, 8, 0, tzinfo=timezone.utc)
+    assert decide({**p, "reason": "schedule"}, j, RUN, branch_head="a" * 40, now=now)["needs_agent"] is False
+    j["escalations"].append({"id": "e-0002", "opened_at": "2026-12-29T07:35:00Z", "answered_at": "2026-12-29T07:50:00Z"})
+    assert decide(p, j, RUN, branch_head="a" * 40, now=now)["reason"] == "owner answer"

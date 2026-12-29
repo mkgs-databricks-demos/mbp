@@ -107,8 +107,12 @@ def decide(params: dict, journal, run, *, ledger_updated_at=None, branch_head=No
     """
     now = now or datetime.now(timezone.utc)
     notes = []
-    if pending_answer(journal):
-        owner_answer = True  # recorded in the journal by monitor_ctl.py answer (until owner channels, L200-06)
+    pa = pending_answer(journal)
+    last_tick = _parse(((journal or {}).get("cursor") or {}).get("last_tick_at"))
+    if pa and (last_tick is None or (_parse(pa.get("answered_at")) or now) > last_tick):
+        # Recorded by monitor_ctl.py answer (until owner channels, L200-06). Only an answer no agent tick
+        # has seen yet wakes the agent; one it left open on purpose does not wake every tick (MC2 F6).
+        owner_answer = True
     level = int(str((params or {}).get("level") or "0") or 0)
     reason = (params or {}).get("reason") or "schedule"
     sig = signature(run, ledger_updated_at, branch_head) if run else None

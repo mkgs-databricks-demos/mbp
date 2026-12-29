@@ -182,3 +182,13 @@ def test_final_report_carries_the_signature(tmp_path):
     act.end_tick(run, branch_head="a" * 40, final_verdict="BUILD_PASSED")
     fr = mj.load(path)["final_report"]
     assert fr["sig"] == mj.load(path)["cursor"]["sig"] and fr["repair_count"] == 0
+
+
+def test_repair_parameters_skip_unset_values():
+    # MC2 F5: runs/repair rejected parameters that only had a default (value null).
+    from monitor_act import repair_parameters
+    run = {"job_parameters": [{"name": "branch", "value": "b", "default": "main"},
+                              {"name": "build_root", "default": "/r"},
+                              {"name": "skip_passed_from_run", "default": ""},
+                              {"name": "rerun_sessions", "value": None, "default": None}]}
+    assert repair_parameters(run) == {"branch": "b", "build_root": "/r"}
