@@ -39,6 +39,9 @@ The monitor picks the form in the proposal; `level5_check` checks the budget and
 
 ### 3.3 Where the CLI runs
 
+**What the builder sandbox did reliably throughout the spikes (2026-12-24 to 12-29):** every build-time step for the scratch instances: Git branches, commits and pushes; `deploy_instance.py` (bundle validate, deploy and destroy); creating and editing jobs and their tasks (`jobs_api.reset_job_tasks`); creating Genie Code automations through the scheduled-insights API and setting their prompts; writing project files, plans, manifests and owner decisions; computing restart plans; and reading runs, outputs and the audit log. Automations it created as the owner ran normally when the run was started cleanly. Only *starting* Genie Code runs from the sandbox was affected, and only from 2026-12-25 to 12-28.
+
+
 **Spike instances (spike S11, 2026-12-28):** a Genie Code job task cannot run `deploy_instance.py` (the CLI refuses non-interactive use there and child processes do not inherit the login), so a spike-instance deploy must run as a named deploy job that the monitor starts with `run_now`; test where the CLI works non-interactively (job notebook or classic compute) before relying on it. The agent's own `run_now` starts Genie Code runs cleanly, so the launcher identity is not the blocker.
 
 **Design option: launcher App (backlog item 50).** If a Genie One monitor or front door must launch or repair builds, it calls a Databricks App's MCP tools instead of using the sandbox: the App's own service principal starts runs (which still run as the developer), and each tool applies the C14 checks. The job-based monitor does not need it. Variant B puts an Agent Bricks agent (research F5, option B2, spike S14) behind the same tools as the monitor's brain; it too must launch only through tools that use its app service principal, never from its sandbox.
