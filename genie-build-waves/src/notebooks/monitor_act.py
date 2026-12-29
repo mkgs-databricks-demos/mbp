@@ -74,7 +74,12 @@ class Act:
         aid = self._record(kind, args, f"refused: {check}", reason)
         return {"ok": False, "result": f"refused: {check}", "action_id": aid}
 
-    def guard(self, kind: str, run: dict | None = None) -> str | None:
+    def is_first_run(self) -> bool:
+        """The followed build job has no runs at all: starting one is the build's first run, not a restart."""
+        bj = str(self.params.get("build_job_id") or (self.journal.get("monitor") or {}).get("build_job_id") or "")
+        return bool(bj) and not jobs_api.list_runs(self.api, bj, max_runs=1)
+
+    def guard(self, kind: str, run: dict | None = None, first_run: bool = False) -> str | None:
         """The first failed check for an acting step, or None."""
         if self.level < MIN_LEVEL.get(kind, 99):
             return f"level {self.level} does not allow {kind} (needs {MIN_LEVEL.get(kind)})"
@@ -88,6 +93,8 @@ class Act:
             if b:
                 return f"blackout window in force until {b.get('clear_utc')}"
             used = self.journal.get("budget_used") or {}
+            if first_run:
+                used = {}  # the first run is not charged against max_repairs (monitor skill section 8)
             limit = int(str(self.params.get("max_repairs") or (self.journal.get("monitor") or {}).get("max_repairs") or 0))
             if int(used.get("repairs") or 0) + int(used.get("fresh_runs") or 0) >= limit:
                 return f"budget: {used.get('repairs', 0)} repair(s) and {used.get('fresh_runs', 0)} fresh run(s) of {limit} used"
@@ -196,7 +203,8 @@ class Act:
         """Start a fresh build run (for example restart_point.restart_plan's fresh_run)."""
         bj = str(self.params.get("build_job_id") or (self.journal.get("monitor") or {}).get("build_job_id") or "")
         args = {"job_id": bj, "job_parameters": dict(job_parameters or {}), "only": list(only or [])}
-        check = self.guard("fresh_run")
+        first = self.is_first_run()
+        check = self.guard("fresh_run", first_run=first)
         if check:
             return self._refuse("fresh_run", args, check, reason)
         body = {}
@@ -209,12 +217,13 @@ class Act:
         except Exception as e:
             aid = self._record("fresh_run", args, f"error: {type(e).__name__}: {str(e)[:300]}", reason)
             return {"ok": False, "result": "error", "action_id": aid}
-        new = mj.copy_of(self.journal)
-        used = new.setdefault("budget_used", {})
-        used["fresh_runs"] = int(used.get("fresh_runs") or 0) + 1
-        mj.save(self.path, self.journal, new)
-        self.journal = new
-        aid = self._record("fresh_run", {**args, "new_run_id": resp.get("run_id")}, "ok", reason)
+        if not first:
+            new = mj.copy_of(self.journal)
+            used = new.setdefault("budget_used", {})
+            used["fresh_runs"] = int(used.get("fresh_runs") or 0) + 1
+            mj.save(self.path, self.journal, new)
+            self.journal = new
+        aid = self._record("fresh_run", {**args, "new_run_id": resp.get("run_id"), "first_run": first}, "ok", reason)
         return {"ok": True, "result": resp.get("run_id"), "action_id": aid}
 
     def lesson(self, text: str) -> dict:

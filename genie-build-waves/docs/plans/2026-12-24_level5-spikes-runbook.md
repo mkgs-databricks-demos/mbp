@@ -227,8 +227,8 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 | # | Step | Expected |
 |---|---|---|
-| A1 | `start` | first tick: the agent runs once (first tick), reports, ends the tick; `last_check.json` and a journal `post` with the tick marker |
-| A2 | Start a build run | `run_start` tick (agent may report the start), sessions run, 02 `blocked`, gate fails; the `wave_end` tick wakes the agent: one `post`, one `escalate` (stop: session 02 blocked on an external fix; options include removing the flag then repairing from `w1_sync`), `tick_report` FAILED with `ESCALATION: ...` (the job failure email); the `verdict` tick does not start the agent (open escalation) |
+| A1 | `start` | first tick: the agent runs once (first tick); with no build run yet, level 4 starts the first run through `act.fresh_run` (decision table, not charged against `max_repairs`), reports, ends the tick |
+| A2 | The build run (started by the agent in A1) | `run_start` tick (agent may report the start), sessions run, 02 `blocked`, gate fails; the `wave_end` tick wakes the agent: one `post`, one `escalate` (stop: session 02 blocked on an external fix; options include removing the flag then repairing from `w1_sync`), `tick_report` FAILED with `ESCALATION: ...` (the job failure email); the `verdict` tick does not start the agent (open escalation) |
 | A3 | Push one more tick by hand | `tick_check`: escalation open and unanswered, agent not started |
 | A4 | Delete the flag; `monitor_ctl.py answer --text "I removed mc2/flags/blocked.flag; repair from w1_sync"` | owner tick: agent starts (owner answer), re-reads the run, `act.repair(<run>, ["w1_sync"])` once, `act.close_escalation`, `act.end_tick`; journal: `repair` with the repair id, `budget_used.repairs` 1 |
 | A5 | The repair runs | 02 re-runs and passes, `BUILD_PASSED`; the repair's `wave_end` and `verdict` pushes start ticks; the final tick reports the pass, records `final_report`, and `tick_pause` pauses the schedule (or the next tick does) |

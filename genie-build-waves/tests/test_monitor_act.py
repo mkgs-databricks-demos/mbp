@@ -13,13 +13,14 @@ NOW = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
 
 
 class FakeApi:
-    def __init__(self, run=None, active=None):
+    def __init__(self, run=None, active=None, history=None):
         self.run = run or {"run_id": 100, "job_id": 7, "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED"},
                            "repair_history": [{"type": "ORIGINAL", "id": 1}],
                            "job_parameters": [{"name": "branch", "value": "b"}, {"name": "build_root", "value": "/r"}],
                            "tasks": [{"task_key": "w1_sync", "attempt_number": 0,
                                       "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}]}
         self.active = active or []
+        self.history = [{"run_id": 1}] if history is None else history  # runs of the job (any state)
         self.calls = []
 
     def do(self, method, path, query=None, body=None):
@@ -27,7 +28,7 @@ class FakeApi:
         if path.endswith("/runs/get"):
             return self.run
         if path.endswith("/runs/list"):
-            return {"runs": self.active}
+            return {"runs": self.active if (query or {}).get("active_only") == "true" else self.active or self.history}
         if path.endswith("/runs/repair"):
             return {"repair_id": 9}
         if path.endswith("/run-now"):
@@ -105,6 +106,16 @@ def test_fresh_run(tmp_path):
                     "only": ["w1_sync", "build_verdict"]}
     busy, _ = _act(tmp_path / "b", api=FakeApi(active=[{"run_id": 5}]))
     assert "is active" in busy.fresh_run({}, None, "x")["result"]
+
+
+def test_first_run_is_not_charged(tmp_path):
+    # MC2 A1: the agent started the build's first run at level 4; it must not use the repair budget.
+    act, path = _act(tmp_path, api=FakeApi(active=[], history=[]))
+    act.journal["budget_used"] = {"repairs": 2, "fresh_runs": 1}  # budget spent: a restart would be refused
+    mj.save(path, None, act.journal)
+    r = act.fresh_run({}, None, "start the first run")
+    j = mj.load(path)
+    assert r["ok"] and j["budget_used"] == {"repairs": 2, "fresh_runs": 1} and j["actions"][-1]["args"]["first_run"]
 
 
 def test_escalate_and_answer(tmp_path):
