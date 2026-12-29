@@ -263,3 +263,16 @@ def test_owner_answers_and_cursor(tmp_path):
     act.end_tick(FakeApi().run, branch_head="a" * 40)
     assert mj.load(path)["cursor"]["last_owner_item_id"] == "i3"
     assert act.owner_answers() == []
+
+
+def test_escalation_keeps_option_actions_and_posts_context(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    act.host = "https://h"
+    posts = []
+    act.poster = lambda text, cid: (posts.append(text), {"status": 200, "conversation_id": "c"})[1]
+    act.escalate(100, "1", "Session 02 is blocked.", [
+        {"summary": "Delete the flag; I repair from w1_sync", "recommended": True, "effect": "re-runs 02 only",
+         "action": "repair", "args": {"rerun_tasks": ["w1_sync"]}}], evidence=["02.json: blocked"], session="02")
+    opt = mj.load(path)["escalations"][0]["options"][0]
+    assert opt["action"] == "repair" and opt["args"] == {"rerun_tasks": ["w1_sync"]} and opt["effect"] == "re-runs 02 only"
+    assert "Run: 100 https://h/jobs/7/runs/100" in posts[0] and "Evidence:" in posts[0] and "monitor-data" in posts[0]

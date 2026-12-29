@@ -135,3 +135,71 @@ def list_items(api, conversation_id) -> list:
 
 THREAD_HINT = ("In Genie One the thread is listed only with the 'Genie API' source filter on; "
                "find it by conversation id {cid}.")
+
+
+# --- Post bodies with context for the owner and the monitor agent (owner feedback, S6 thread) ------
+def run_url(host, job_id, run_id) -> str:
+    return f"{host.rstrip('/')}/jobs/{job_id}/runs/{run_id}" if host and job_id and run_id else ""
+
+
+def context_lines(ctx: dict) -> list:
+    """Where this post is about: build, instance, job, run (with link), wave, session, budget, tick."""
+    c = ctx or {}
+    out = []
+    if c.get("build") or c.get("instance"):
+        out.append(f"Build: {c.get('build') or '?'} (instance {c.get('instance') or '?'}; build job {c.get('build_job_id') or '?'})")
+    if c.get("run_id"):
+        url = c.get("run_url") or ""
+        out.append(f"Run: {c['run_id']}{' (repair ' + str(c['repair_id']) + ')' if c.get('repair_id') else ''}"
+                   f"{' ' + url if url else ''}")
+    if c.get("wave"):
+        out.append(f"Wave: {c['wave']}{' / session ' + str(c['session']) if c.get('session') else ''}")
+    if c.get("budget"):
+        out.append(f"Restarts used: {c['budget']}")
+    if c.get("level"):
+        out.append(f"Monitor level: {c['level']}")
+    return out
+
+
+def escalation_body(ctx: dict, stop: str, evidence: list, done: list, options: list, escalation_id: str,
+                    reminder_at: str = "") -> str:
+    """The escalation as a reviewer reads it, plus a machine-readable block for the monitor agent.
+
+    options: [{"id", "summary", "recommended", "effect" (what happens if chosen), "action" (C14 action,
+    e.g. "repair"), "args" (e.g. {"rerun_tasks": ["w1_sync"]})}]. The JSON block lets the next tick map
+    the owner's answer ("1") to exactly the action that was offered."""
+    lines = context_lines(ctx) + ["", f"What happened: {stop}"]
+    if evidence:
+        lines += ["", "Evidence:"] + [f"- {e}" for e in evidence[:12]]
+    if done:
+        lines += ["", "What the monitor already did:"] + [f"- {d}" for d in done[:8]]
+    lines += ["", "Options:"]
+    for o in options or []:
+        lines.append(f"{o.get('id')}. {o.get('summary')}{' (recommended)' if o.get('recommended') else ''}")
+        if o.get("effect"):
+            lines.append(f"   Effect: {o['effect']}")
+    lines += ["", "How to answer: reply in this thread with the option number (for example \"1\"); add a sentence "
+              "if you changed something outside Git (a file, a setting, a grant) so the monitor can check it."
+              + (f" A reminder is posted at {reminder_at} if there is no answer." if reminder_at else "")]
+    data = {"escalation_id": escalation_id, "run_id": str((ctx or {}).get("run_id") or ""),
+            "wave": str((ctx or {}).get("wave") or ""),
+            "options": [{k: o.get(k) for k in ("id", "action", "args") if o.get(k) is not None} for o in options or []]}
+    lines += ["", "monitor-data (for the monitor agent; reviewers can ignore):",
+              "```json", json.dumps(data, separators=(",", ":")), "```"]
+    return "\n".join(lines)
+
+
+def report_body(ctx: dict, text: str) -> str:
+    return "\n".join(context_lines(ctx) + ["", text.strip()])
+
+
+def parse_monitor_data(text: str):
+    """The monitor-data JSON block from a monitor post, or None."""
+    i = text.find("```json")
+    j = text.find("```", i + 7) if i >= 0 else -1
+    if i < 0 or j < 0:
+        return None
+    try:
+        return json.loads(text[i + 7:j].strip())
+    except ValueError:
+        return None

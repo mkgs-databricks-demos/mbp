@@ -259,7 +259,20 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `act.end_tick(run, final_verdict=...)` (it reads the ledger time and branch head itself). Pass `final_verdict` only when the run has ended
   and nothing is left to do (no open escalation, no repair or fresh run started this tick); otherwise omit it.
   Give escalation options as plain text without numbers; mark the recommended one with `{"summary": ...,
-  "recommended": True}`. Each returns `{ok, result, action_id}`; a refusal
+  "recommended": True}`.
+* **Write posts a reviewer can act on without opening anything else.** Pass the context:
+  `act.report(text, run_id=..., wave=...)`; `act.escalate(run_id, wave, stop, options, reason,
+  evidence=[...], done=[...], session=...)`. `stop` is one plain sentence (what is wrong and why the monitor
+  stopped); `evidence` quotes the lines that show it (status file field and value, gate problem, error text,
+  with the file path); `done` lists what the monitor already did (repairs used, posts, checks). Each option
+  is `{"summary", "effect", "action", "args", "recommended"}`: `effect` says what happens if the owner picks
+  it (which tasks re-run, which sessions, restarts used of the budget), `action` and `args` are the exact
+  `act` call you will make (`"repair"`, `{"rerun_tasks": ["w1_sync"]}`), or `"none"`. C14 adds the build, run
+  link, wave, budget and level, the answer instructions, and a `monitor-data` block with the options.
+* **Acting on an answer:** map the owner's option number to that escalation's
+  `act.journal["escalations"][...]["options"]` entry and make exactly its `action` with its `args`. If the
+  answer is not an option number or adds conditions, re-read the state and act only when the conditions are
+  met; otherwise escalate again with the question. Each returns `{ok, result, action_id}`; a refusal
   names the failed check. Never call the Jobs API to act yourself, never edit the journal, and do
   nothing the authorizations line does not name.
 * **Reading IDs:** take run, repair and task ids from the API payloads (`get_run(...)["run_id"]`,

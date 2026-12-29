@@ -44,7 +44,10 @@ def _option(i: int, o) -> dict:
     text = _NUM.sub("", text, count=1)
     if _REC.search(text):
         rec, text = True, _REC.sub("", text, count=1)
-    return {"id": str(i + 1), "summary": text.strip(), "recommended": rec}
+    out = {"id": str(i + 1), "summary": text.strip(), "recommended": rec}
+    if isinstance(o, dict):
+        out.update({k: o[k] for k in ("effect", "action", "args") if o.get(k) is not None})
+    return out
 
 
 def repair_parameters(run: dict) -> dict:
@@ -70,6 +73,7 @@ class Act:
         self.tick_run_id = str(tick_run_id or "")
         self._now = now
         self.poster = None          # post(text, conversation_id) -> dict; set by open() (Genie One thread)
+        self.host = None            # workspace URL, for run links in posts
         self.thread_items = None    # the thread's items as read when the tick opened (answers, cursor)
 
     # -- construction -----------------------------------------------------------------------
@@ -86,7 +90,9 @@ class Act:
         act = cls(api, manifest, path, journal, params, tick_run_id, now=now, build_root=build_root)
         if genie_one and str(params.get("genie_one", "on")) != "off":
             from databricks.sdk import WorkspaceClient
-            act.poster = oc.workspace_post(WorkspaceClient().config)
+            _cfg = WorkspaceClient().config
+            act.poster = oc.workspace_post(_cfg)
+            act.host = _cfg.host
             cid = (journal.get("genie_one") or {}).get("conversation_id")
             if cid:
                 try:
@@ -132,6 +138,18 @@ class Act:
             mj.save(self.path, self.journal, new)
             self.journal = new
         return {k: r.get(k) for k in ("status", "conversation_id", "response_id", "skipped", "error") if r.get(k)}
+
+    def post_context(self, run_id=None, wave=None, session=None, repair_id=None) -> dict:
+        """Context lines every post carries (owner feedback 2026-12-29: who, what, where, budget)."""
+        mon = self.journal.get("monitor") or {}
+        used = self.journal.get("budget_used") or {}
+        bj = str(self.params.get("build_job_id") or mon.get("build_job_id") or "")
+        limit = self.params.get("max_repairs") or mon.get("max_repairs")
+        return {"build": self.manifest.get("build") or mon.get("build"), "instance": mon.get("instance_suffix"),
+                "build_job_id": bj, "run_id": run_id, "repair_id": repair_id,
+                "run_url": oc.run_url(self.host, bj, run_id), "wave": wave, "session": session,
+                "budget": f"{int(used.get('repairs') or 0) + int(used.get('fresh_runs') or 0)} of {limit}" if limit else "",
+                "level": str(self.level)}
 
     def owner_answers(self) -> list:
         """Owner messages in the thread after the last monitor post that no tick has acted on yet."""
@@ -191,8 +209,8 @@ class Act:
         return None
 
     # -- actions ----------------------------------------------------------------------------
-    def report(self, text: str) -> dict:
-        """Record a report (one post per tick at most; L200-06 posts it)."""
+    def report(self, text: str, run_id=None, wave=None) -> dict:
+        """Record a report (one post per tick at most) and post it with its context to the thread."""
         posted = [a for a in self.journal.get("actions") or [] if a.get("kind") == "post"
                   and a.get("tick_run_id") == self.tick_run_id]
         if posted:
@@ -201,11 +219,12 @@ class Act:
         if check:
             return self._refuse("post", {"text": text[:4000]}, check, "report")
         marker = f"[gbw-monitor tick {self.tick_run_id}]"
-        thread = self._post_thread("REPORT", text)
+        thread = self._post_thread("REPORT", oc.report_body(self.post_context(run_id, wave), text))
         aid = self._record("post", {"text": f"{marker}\n{text}"[:4000], "genie_one": thread}, "ok", "report")
         return {"ok": True, "result": "recorded", "action_id": aid, "genie_one": thread}
 
-    def escalate(self, run_id, wave, stop: str, options: list, reason: str = "") -> dict:
+    def escalate(self, run_id, wave, stop: str, options: list, reason: str = "", evidence: list | None = None,
+                 done: list | None = None, session=None) -> dict:
         """Open an escalation; tick_report then fails the tick with ESCALATION: ... (failure email)."""
         check = self.guard("escalate")
         if check:
@@ -224,9 +243,12 @@ class Act:
                                               "result": "ok", "reason": reason, "frame_id": None, "decision_id": None})
         mj.save(self.path, self.journal, new)
         self.journal = new
-        lines = [f"Run {run_id} wave {wave}: {stop}"] + [
-            f"{o['id']}. {o['summary']}{' (recommended)' if o['recommended'] else ''}" for o in opts]
-        thread = self._post_thread("ESCALATION", "\n".join(lines + ["Answer in this thread with the option number."]))
+        from datetime import timedelta
+        wait = float(self.params.get("max_wait_hours") or 24)
+        remind = (self.now() + timedelta(hours=wait / 2)).strftime("%Y-%m-%dT%H:%MZ")  # tick_state rule 6
+        body = oc.escalation_body(self.post_context(run_id, wave, session), stop, list(evidence or []),
+                                  list(done or []), opts, eid, reminder_at=remind)
+        thread = self._post_thread("ESCALATION", body)
         return {"ok": True, "result": eid, "action_id": aid, "genie_one": thread}
 
     def answer(self, escalation_id: str, answer: str, answered_by: str, via: str, close: bool = True) -> dict:

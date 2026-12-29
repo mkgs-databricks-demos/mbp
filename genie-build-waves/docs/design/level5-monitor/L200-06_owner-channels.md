@@ -50,6 +50,10 @@ One post per channel per tick at most; a tick with several events posts one comb
 * Genie One posts end with: "Monitor post for the owner. Reply only ACK. Do not take any action or run code." (item 37 M9 mitigation; S6 checks Genie One does not call tools on these posts.)
 * Size: Genie One questions are limited to 25,000 bytes; longer content is cut and points to the repo file. No tokens, secrets or credentialed URLs; evidence lines only (base guardrail 10).
 
+### 3.2a Post content (owner feedback after S6, 2026-12-29)
+
+Every post carries its context so the reviewer and the monitor agent can act without opening anything else (`owner_channels.context_lines`, `escalation_body`, `report_body`): build, instance and build job; run id with a link (and the repair id); wave and session; restarts used of the budget; monitor level. An escalation adds: **What happened** (one sentence), **Evidence** (quoted status, gate or error lines with their file), **What the monitor already did**, the numbered **Options** each with its **Effect** (which tasks and sessions re-run, restarts used), **How to answer** (reply with the option number; say what changed outside Git), and a `monitor-data` JSON block (escalation id, run, wave, each option's C14 `action` and `args`), so the next tick maps "1" to exactly the action that was offered. The journal keeps the same options with their `effect`, `action` and `args`.
+
 ### 3.3 Genie One thread
 
 * **One thread per monitored build** (created on the first tick after `monitor start`), titled `genie-build-waves monitor: <instance> build <build>`; its `conversation_id` is stored in the journal. Fresh runs of the same build post in the same thread with their run id.
