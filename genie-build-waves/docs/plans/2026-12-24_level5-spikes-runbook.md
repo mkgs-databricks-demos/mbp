@@ -264,6 +264,28 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 **Launch:** the builder starts the `s6-thread` job from its sandbox (no Genie Code task in G0-G4; G5's job has one: quiet start-up rule).
 **Cleanup:** the `s6-thread` jobs; the test conversation (`DELETE /api/2.0/genie/one/conversations/{id}`) after the owner has looked at it.
 
+## MC3. The owner answers in the Genie One thread (level 4)
+
+**Question:** with the thread channel built (L200-06), does the monitor post a readable escalation to the build's Genie One thread, does the owner's reply in the Genie One UI ("1") wake the agent with no `monitor_ctl answer`, and does the agent map "1" to exactly the offered action, repair once, and post the pass to the same thread?
+**Decides:** whether `monitor_ctl answer` can become a fallback only, and whether the richer post format (L200-06 3.2a) reads well for a reviewer.
+
+**Setup:** a fresh scratch instance `-mc3` (git workflow, one wave, session `01` passes; session `02` ends `blocked`, `blocked_on: external_fix`, while the gitignored `mc3/flags/blocked.flag` exists), its own skills schema, monitor skill published. Deploy once, setup with smoke, then **no redeploy until MC3 ends** (a repair needs the job structure the run started with). Create the flag. `monitor_ctl.py start --level 4 --max-repairs 2`.
+
+| # | Step | Expected |
+|---|---|---|
+| T1 | `start` | first tick: the job has no runs, so the agent starts the first run through `act.fresh_run` (free) and reports; that report **creates the thread** (`journal.genie_one.conversation_id` set); the post opens with the context lines and a run link |
+| T2 | The build runs | 02 blocked, gate fails; the `wave_end` tick escalates once: the thread gets the ESCALATION post with context, What happened, Evidence (status file lines), What the monitor already did, options each with an Effect, How to answer, and the `monitor-data` block (option 1: `repair`, `rerun_tasks` `["w1_sync"]`); Genie One replies only ACK; `tick_report` fails once and its text names the conversation id and the "Genie API" list filter |
+| T3 | The `verdict` tick | agent not started (escalation open, no answer) |
+| T4 | The owner deletes the flag (or approves the builder to), then replies **"1"** in the thread in the Genie One UI | Genie One replies only ACK and runs nothing |
+| T5 | Builder pushes one tick with `reason` **schedule** (not owner, so only the thread can wake the agent) | `tick_check`: "owner answer", heartbeat note quotes "1"; the agent records the answer (`act.answer(..., "genie_one", close=False)`), repairs once from `w1_sync` (exactly the option's args), closes the escalation, `end_tick`; `cursor.last_owner_item_id` = the reply's item id |
+| T6 | The repair runs | only 02 re-runs and passes, `BUILD_PASSED`; the `verdict` tick posts the pass to the thread (context, run link, repair id) and records `final_report` |
+| T7 | One more scheduled-reason tick | "followed run finished and reported": agent not started, `tick_pause` runs, schedule PAUSED; the owner's "1" does not wake it again |
+| T8 | `status`, `stop` | 1 restart used, no open escalations |
+
+**Checks:** MC3.1 the thread is created by the first post and found by id (not title); MC3.2 the ESCALATION post has every section and a reviewer can answer from it alone (owner judges); MC3.3 Genie One only ACKs (posts and the owner's "1"); MC3.4 the owner's UI reply wakes the agent through `tick_check` alone; MC3.5 the agent's repair matches the offered option's `action` and `args`; MC3.6 one repair, escalation closed, pass posted, schedule paused, no second wake on the same reply; MC3.7 every agent action is a `monitor_act` entry.
+**Launch:** the builder starts everything from its sandbox (owner decision 2026-12-29), with the quiet start-up and the stop-on-signature tripwire.
+**Cleanup:** the instance's jobs and automations (with the monitor's), the skills schema, the scratch branch, Git folder and vars file, the build's Genie One conversation (`DELETE /api/2.0/genie/one/conversations/{id}`, after the owner has looked at it), the empty `.bundle/genie-build-waves-mc3` folder.
+
 ## S15. One Genie One across workspaces (Unity Gateway MCP service)
 
 **Question:** can Genie One in the control workspace call the build workspace's sandbox (and Jobs) MCP endpoints as the user, through a Unity Gateway MCP service on a schema-level connection?
