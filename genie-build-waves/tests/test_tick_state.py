@@ -90,9 +90,12 @@ def test_rule6_open_escalation_waits_for_answer_or_reminder():
 
 def test_rule8_pause_after_final_report_and_idle():
     done = run([("build_verdict", "TERMINATED", "SUCCESS", 0)], life="TERMINATED", result="SUCCESS")
-    j = journal(R1, final_report={"run_id": "100", "verdict": "BUILD_PASSED"})
+    j = journal(R1, final_report={"run_id": "100", "verdict": "BUILD_PASSED",
+                                  "sig": signature(done, None, "a" * 40)})
     d = decide(P, j, done, branch_head="a" * 40, now=NOW)
     assert d["pause"] and d["needs_agent"] is False
+    legacy = journal(R1, final_report={"run_id": "100", "verdict": "BUILD_PASSED"})  # no signature
+    assert decide(P, legacy, done, branch_head="a" * 40, now=NOW)["pause"] is False
     idle = decide(P, journal(), None, now=NOW + timedelta(days=2))
     assert idle["pause"] and idle["needs_agent"] is False
 
