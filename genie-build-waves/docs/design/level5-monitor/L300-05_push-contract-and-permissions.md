@@ -68,3 +68,6 @@ Item 43 (session jobs take `run_as`) ships before any service principal case.
 ## 7. Tests (`tests/test_monitor_push.py`)
 
 skip paths; parameters; error capture and truncation; retry on 429; recorded results in gate and sync files; graph wiring for sync on and off.
+
+
+**Audit identities, confirmed live (MC2, 2026-12-29):** monitor agent actions through C14 appear in `system.access.audit` (`service_name = jobs`) with the Genie Code agent's delegated `run_by`, client `databricks-sdk-py`, `auth/runtime`; pushes and `status_check` starts appear as the run-as identity with `auth/runtime`; builder-sandbox starts as the sandbox's delegated `run_by` with `auth/pat`. Requests rejected while the API parses them (HTTP 400) are not audited: the C14 journal records them.
