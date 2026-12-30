@@ -249,7 +249,8 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   api = WorkspaceClient().api_client
   act = Act.open(api, "{{build_root}}", "{{manifest_path}}",
                  {"level": "{{level}}", "max_repairs": "{{max_repairs}}", "build_job_id": "{{build_job_id}}",
-                  "branch": "{{branch}}"},
+                  "branch": "{{branch}}", "genie_one_conversation_id": "{{genie_one_conversation_id}}",
+                  "vars_file": "{{vars_file}}"},
                  "{{tick_run_id}}")
   ```
 
@@ -269,6 +270,9 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   it (which tasks re-run, which sessions, restarts used of the budget), `action` and `args` are the exact
   `act` call you will make (`"repair"`, `{"rerun_tasks": ["w1_sync"]}`), or `"none"`. C14 adds the build, run
   link, wave, budget and level, the answer instructions, and a `monitor-data` block with the options.
+* **Offer only options that can work.** A fix to a gitignored file (check `.gitignore`), a workspace setting
+  or a grant is outside Git: `w<w>_sync` does not pull it, so offer the repair from `w<w>_sessions` (or the
+  failed task) for it, and offer `w<w>_sync` only for a fix committed on the build branch.
 * **Acting on an answer:** map the owner's option number to that escalation's
   `act.journal["escalations"][...]["options"]` entry and make exactly its `action` with its `args`. If the
   answer is not an option number or adds conditions, re-read the state and act only when the conditions are

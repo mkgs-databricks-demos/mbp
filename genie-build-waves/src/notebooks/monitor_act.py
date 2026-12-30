@@ -132,10 +132,16 @@ class Act:
         result goes into the action entry; the journal keeps the conversation id (L200-06 3.3)."""
         if not self.poster:
             return {"status": "off"}
-        cid = (self.journal.get("genie_one") or {}).get("conversation_id")
+        cid = ((self.journal.get("genie_one") or {}).get("conversation_id")
+               or str(self.params.get("genie_one_conversation_id") or "").strip() or None)
         text = oc.build_post(kind, self.tick_run_id, body)
+        stale = False
         try:
             r = oc.post_with_retry(self.poster, text, cid)
+            if cid and r.get("status") in (400, 404) and not (self.journal.get("genie_one") or {}).get("conversation_id"):
+                # the configured thread is gone (deleted): start a new one and record it instead
+                stale, cid = True, None
+                r = oc.post_with_retry(self.poster, text, None)
         except Exception as e:
             return {"status": "error", "error": f"{type(e).__name__}: {str(e)[:200]}"}
         if r.get("status") == 200 and cid and not r.get("conversation_id"):
@@ -146,13 +152,21 @@ class Act:
                 r["found_by"] = "conversation list"
             except Exception as e:
                 r["error"] = f"no conversation id in the stream, lookup failed: {type(e).__name__}: {str(e)[:150]}"
-        if r.get("status") == 200 and r.get("conversation_id") and not cid:
+        stored = (self.journal.get("genie_one") or {}).get("conversation_id")
+        if r.get("status") == 200 and r.get("conversation_id") and not stored:
             new = mj.copy_of(self.journal)
-            new["genie_one"] = {"conversation_id": r["conversation_id"], "created_at": mj.now_iso(self.now())}
+            new["genie_one"] = {"conversation_id": r["conversation_id"], "created_at": mj.now_iso(self.now()),
+                                "source": "vars" if cid else "created"}
             mj.save(self.path, self.journal, new)
             self.journal = new
-        return {k: r.get(k) for k in ("status", "conversation_id", "response_id", "skipped", "error", "found_by")
-                if r.get(k)}
+            if not cid:  # a new thread: record it for the next deploy (L200-06 3.3b)
+                try:
+                    r["vars_file"] = oc.record_conversation_id(str(self.params.get("vars_file") or ""),
+                                                               r["conversation_id"], replace=stale)
+                except Exception as e:
+                    r["vars_file"] = f"error: {type(e).__name__}: {str(e)[:150]}"
+        return {k: r.get(k) for k in ("status", "conversation_id", "response_id", "skipped", "error", "found_by",
+                                      "vars_file") if r.get(k)}
 
     def project_name(self) -> str:
         """The monitored project: the manifest's `name`, else the project part of the build job's name

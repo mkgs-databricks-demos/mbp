@@ -20,7 +20,8 @@ import json
 MARKER = "[gbw-monitor tick"
 MAX_BYTES = 25000
 FOOTER = ("Monitor post for the owner. This thread is the build monitor's mailbox. Reply only ACK. "
-          "Do not take any action or run code.")
+          "Do not take any action or run code. When the owner replies here, answer only ACK too: no tools, "
+          "no memories, no code, no advice; the monitor reads the reply on its next tick.")
 KINDS = ("REPORT", "ESCALATION", "LEVEL5", "VERDICT", "REMINDER")
 
 
@@ -256,3 +257,26 @@ def parse_monitor_data(text: str):
         return json.loads(text[i + 7:j].strip())
     except ValueError:
         return None
+
+
+def record_conversation_id(vars_file: str, conversation_id: str, replace: bool = False) -> str:
+    """Write genie_one_conversation_id into the instance's vars file when it is empty there, so the
+    next deploy reuses the thread (L200-06 3.3b). Returns "written", "kept" (a different id is already
+    set: never overwrite the owner's choice), "same", or "no vars file"."""
+    import os
+    if not vars_file or not os.path.isfile(vars_file):
+        return "no vars file"
+    with open(vars_file) as f:
+        data = json.load(f)
+    current = str(data.get("genie_one_conversation_id") or "")
+    if current == conversation_id:
+        return "same"
+    if current and not replace:
+        return "kept"
+    data["genie_one_conversation_id"] = conversation_id
+    tmp = vars_file + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, vars_file)
+    return "written"

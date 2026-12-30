@@ -62,6 +62,16 @@ variables:
     description: "UC Skill id for the build monitor (external agents, and the Level 5 monitor job's tick automation); empty skips publishing"
     default: "genie_build_monitor"
 
+  # Level 5 monitor owner channel (L200-06 3.3b): the project's Genie One thread. Empty: the monitor
+  # creates the thread on its first post and writes the id into vars_file, so the next deploy reuses it
+  # and the owner can rename and pin one thread per project.
+  genie_one_conversation_id:
+    description: "Genie One conversation id of the project's monitor thread; empty = create one on the first post"
+    default: ""
+  vars_file:
+    description: "Workspace path of this instance's vars file (set by deploy_instance.py); the monitor records a new thread id there"
+    default: ""
+
   # Optional external monitoring agent (any agent that reads job runs and the monitor skill).
   # Application (client) ID of its service principal. Set:
   # * setup grants it monitor_job_level on the build and setup jobs, CAN_VIEW on the session jobs, and

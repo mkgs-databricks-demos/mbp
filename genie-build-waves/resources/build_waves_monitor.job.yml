@@ -46,6 +46,11 @@ resources:
         # observe: tick_check decides and records (would_run_agent) but never starts the agent
         - name: agent_mode
           default: "on"
+        # L200-06 3.3b: the project's Genie One thread (reused across deploys) and where a new id is recorded
+        - name: genie_one_conversation_id
+          default: ${var.genie_one_conversation_id}
+        - name: vars_file
+          default: ${var.vars_file}
         - name: build_root
           default: ${var.build_root}
         - name: manifest_path

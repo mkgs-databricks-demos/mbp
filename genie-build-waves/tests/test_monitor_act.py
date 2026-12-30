@@ -299,3 +299,33 @@ def test_thread_id_is_stored_from_a_real_shaped_result(tmp_path):
     act.poster = lambda text, cid: {"status": 200, "response_status": "completed", "conversation_id": "c-real"}
     act.report("x")
     assert mj.load(path)["genie_one"]["conversation_id"] == "c-real"
+
+
+def test_configured_thread_is_reused_and_a_new_one_recorded(tmp_path):
+    # Owner request 2026-12-30: one pinned Genie One thread per project, reused across deploys.
+    vars_file = tmp_path / "p.vars.json"
+    vars_file.write_text(json.dumps({"project_name": "p"}))
+    act, path = _act(tmp_path / "a", level="4")
+    act.params["vars_file"] = str(vars_file)
+    act.poster = lambda text, cid: {"status": 200, "conversation_id": "new-1"}
+    r = act.report("x")
+    assert r["genie_one"]["vars_file"] == "written"
+    assert json.loads(vars_file.read_text())["genie_one_conversation_id"] == "new-1"
+    act2, path2 = _act(tmp_path / "b", level="4")
+    act2.params.update(genie_one_conversation_id="pinned-7", vars_file=str(vars_file))
+    seen = []
+    act2.poster = lambda text, cid: (seen.append(cid), {"status": 200, "conversation_id": cid})[1]
+    act2.report("y")
+    assert seen == ["pinned-7"] and mj.load(path2)["genie_one"] == {
+        "conversation_id": "pinned-7", "created_at": "2026-12-29T12:00:00Z", "source": "vars"}
+
+
+def test_deleted_configured_thread_is_replaced(tmp_path):
+    vars_file = tmp_path / "p.vars.json"
+    vars_file.write_text(json.dumps({"genie_one_conversation_id": "gone"}))
+    act, path = _act(tmp_path / "a", level="4")
+    act.params.update(genie_one_conversation_id="gone", vars_file=str(vars_file))
+    act.poster = lambda text, cid: {"status": 404} if cid == "gone" else {"status": 200, "conversation_id": "fresh"}
+    r = act.report("x")
+    assert r["genie_one"]["conversation_id"] == "fresh" and r["genie_one"]["vars_file"] == "written"
+    assert json.loads(vars_file.read_text())["genie_one_conversation_id"] == "fresh"

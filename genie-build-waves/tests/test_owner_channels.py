@@ -31,7 +31,7 @@ def test_a_later_monitor_post_resets_the_window():
 
 def test_build_post_marker_footer_and_cut():
     p = build_post("ESCALATION", 555, "session 02 blocked")
-    assert p.startswith(f"{MARKER} 555] ESCALATION:\n") and p.endswith("Do not take any action or run code.")
+    assert p.startswith(f"{MARKER} 555] ESCALATION:\n") and p.endswith("the monitor reads the reply on its next tick.")
     big = build_post("REPORT", 1, "x" * 40000, more="docs/monitor/escalations/1-1.md")
     assert len(big.encode()) <= MAX_BYTES and "docs/monitor/escalations/1-1.md" in big
 
@@ -121,3 +121,13 @@ def test_http_post_keeps_the_http_status(monkeypatch):
     monkeypatch.setitem(sys.modules, "requests", fake)
     out = owner_channels.http_post("https://h", {}, "x")
     assert out["status"] == 200 and out["conversation_id"] == "c1" and out["response_status"] == "completed"
+
+
+def test_record_conversation_id_never_overwrites_the_owners_choice(tmp_path):
+    from owner_channels import record_conversation_id
+    p = tmp_path / "v.json"
+    p.write_text('{"genie_one_conversation_id": "mine"}')
+    assert record_conversation_id(str(p), "other") == "kept"
+    assert record_conversation_id(str(p), "mine") == "same"
+    assert record_conversation_id(str(p), "other", replace=True) == "written"
+    assert record_conversation_id("", "x") == "no vars file"

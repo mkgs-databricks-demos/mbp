@@ -211,6 +211,8 @@ def main(argv=None) -> int:
 
     with open(a.vars) as f:
         variables = json.load(f)
+    # The monitor records a newly created Genie One thread id in this file (L200-06 3.3b).
+    variables.setdefault("vars_file", os.path.abspath(a.vars))
     # Setup grants monitor_principal monitor_job_level on the build and setup jobs: stop before
     # deploying a value that is not a service principal or a level above CAN_MANAGE_RUN.
     from monitor_grants import monitor_var_problems

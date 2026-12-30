@@ -70,6 +70,10 @@ Every post carries its context so the reviewer and the monitor agent can act wit
 * A Genie Code job task (the monitor agent) can post and read with its own session credential, so C14 posts from the agent's session; `tick_check` (a notebook) reads.
 * Audit: every post, read and 409 is a `genieChat` row in `system.access.audit` under the owner's email; posts from the agent carry the Genie Code agent's `run_by`. Cost cannot be separated per post (hourly per-user rows, UI channel only): the one-post-per-tick rule is the cost control.
 
+### 3.3b One thread per project (owner decision 2026-12-30)
+
+Bundle variable `genie_one_conversation_id` (monitor job parameter of the same name) names the project's thread. Empty: the first monitor post creates a thread and C14 writes its id into the instance's vars file (`vars_file`, set by `deploy_instance.py` to the `--vars` path) only if that file has no id yet, so the next deploy reuses it and the owner can rename and pin it. Set: every post goes to that thread; if it was deleted (400/404), C14 creates a new one and replaces the id in the vars file. The journal keeps the id in use (`genie_one.source`: `vars` or `created`). The ACK footer also covers the owner's replies, after MC3b showed Genie One saving a memory in answer to an owner reply.
+
 ### 3.4 Slack
 
 * Posted by the monitor task through the owner's Slack connector (inherited MCP connection) in one thread per build, mentioning `owner_slack_user_id`; only that user's replies count (base guardrail 10).

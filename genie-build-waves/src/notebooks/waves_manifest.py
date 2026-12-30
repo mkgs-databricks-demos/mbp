@@ -1144,7 +1144,8 @@ def generate_wave_tasks(m: dict, configuration_ids: dict, gate_notebook_path: st
 # Setup resets the monitor job with these tasks once the monitor automation exists. The monitor
 # prompt's parameters, in order; `authorizations` goes first in the prompt (thin_prompt).
 MONITOR_PARAMS = ["authorizations", "build_job_id", "build_run_id", "reason", "changes", "level", "max_repairs",
-                  "level5_mode", "build_root", "manifest_path", "branch", "tick_run_id", "act_path"]
+                  "level5_mode", "build_root", "manifest_path", "branch", "tick_run_id", "act_path",
+                  "genie_one_conversation_id", "vars_file"]
 MONITOR_TICK_TIMEOUT_MIN = 12  # D12 (spike S1)
 
 
@@ -1173,7 +1174,8 @@ def monitor_job_tasks(config_id: str, notebooks_dir: str, act_path: str, authori
               "reason": jp("reason"), "changes": "{{tasks.tick_check.values.changes}}", "level": jp("level"),
               "max_repairs": jp("max_repairs"), "level5_mode": jp("level5_mode"), "build_root": jp("build_root"),
               "manifest_path": jp("manifest_path"), "branch": jp("branch"), "tick_run_id": "{{job.run_id}}",
-              "act_path": act_path}
+              "act_path": act_path, "genie_one_conversation_id": jp("genie_one_conversation_id"),
+              "vars_file": jp("vars_file")}
     missing = [p for p in MONITOR_PARAMS if p not in params]
     if missing:
         raise ValueError(f"monitor task parameters missing: {missing}")
