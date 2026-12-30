@@ -131,6 +131,9 @@ def main(argv=None) -> int:
     ap.add_argument("--max-repairs", type=int)
     ap.add_argument("--level5-mode", choices=("shadow", "live"))
     ap.add_argument("--observe", action="store_true", help="decide and record, never start the agent")
+    ap.add_argument("--no-tick", action="store_true",
+                    help="start: set the level and unpause, but do not push the first tick (start it from the "
+                         "Jobs UI with reason=owner, for example while sandbox-started Genie Code runs fail)")
     a = ap.parse_args(argv)
 
     from databricks.sdk import WorkspaceClient
@@ -173,6 +176,10 @@ def main(argv=None) -> int:
             json.dump(journal_skeleton(job, a.level, a.build_root, who, max_repairs=a.max_repairs,
                                        level5_mode=a.level5_mode), f, indent=2)
         print(f"journal created: {jpath}")
+    if a.no_tick:
+        print(f"monitor started: level {a.level}{' (observe)' if a.observe else ''}, schedule unpaused; no tick pushed "
+              f"(start job {a.monitor_job} from the Jobs UI with job parameter reason=owner)")
+        return 0
     from monitor_push import push_tick
     r = push_tick(lambda j: jobs_api.get_job(api, j), lambda j, **kw: jobs_api.run_now(api, j, **kw), a.monitor_job,
                   build_run_id="", reason="owner")
