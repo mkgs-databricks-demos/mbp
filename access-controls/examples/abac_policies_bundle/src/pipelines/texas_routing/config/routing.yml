@@ -1,0 +1,64 @@
+# Texas residency routing: metadata for the SDP pipeline (posture 3, full separation).
+# ${ingest_catalog}, ${tx_catalog}, ${nontx_catalog} are replaced from pipeline configuration.
+# In the sandbox default all three point at one catalog; in production they are separate
+# catalogs bound to different workspaces (see scripts/bind_texas_catalogs.sh).
+config_version: 1
+source_system: pharmacy_claims_switch
+synthetic: true          # sample data written by src/seed_texas_sample.py
+
+auto_loader:             # Matt's SDP Bronze pattern
+  format: json
+  inferColumnTypes: false
+  useManagedFileEvents: true          # needs file events on the storage location; set false if unavailable
+  cleanSource: DELETE
+  cleanSourceRetentionPeriod: 7 days
+
+bronze:
+  - name: pharmacy_claims
+    table: ${ingest_catalog}.tx_ingest_bronze.pharmacy_claims
+    comment: Raw pharmacy claims, all states. Key envelope + VARIANT payload. Treated as Texas data.
+    landing_path: /Volumes/${ingest_catalog}/tx_ingest_landing/files/pharmacy_claims
+    envelope: {claim_id: string, member_id: string, fill_date: date}
+    archive: ${ingest_catalog}.tx_ingest_archive.pharmacy_claims_raw
+  - name: eligibility_events
+    table: ${ingest_catalog}.tx_ingest_bronze.eligibility_events
+    comment: Raw eligibility and address changes, all states. Treated as Texas data.
+    landing_path: /Volumes/${ingest_catalog}/tx_ingest_landing/files/eligibility
+    envelope: {member_id: string, effective_ts: timestamp, event_type: string}
+    archive: ${ingest_catalog}.tx_ingest_archive.eligibility_events_raw
+
+residency:
+  source: ${ingest_catalog}.tx_ingest_bronze.eligibility_events
+  change_view: residency_changes
+  state_path: address.state
+  zip_path: address.zip
+  keys: [member_id]
+  sequence_by: effective_ts
+  delete_event_type: DELETE
+  track_history: [state]                 # zip updates in place; a state change adds a version
+  target: ${ingest_catalog}.tx_ingest_silver.member_residency          # SCD2 (__START_AT / __END_AT)
+  history: ${ingest_catalog}.tx_ingest_silver.member_residency_history  # valid_from / valid_to / is_current
+  status: ${ingest_catalog}.tx_ingest_silver.member_tx_status
+  release_register: ${ingest_catalog}.tx_governance.residency_releases  # written only by Legal workflow
+
+routing:
+  source: ${ingest_catalog}.tx_ingest_bronze.pharmacy_claims
+  key: member_id
+  rule: sticky_texas          # Texas now, Texas before, or unknown -> Texas, unless released by Legal
+  targets:
+    texas:
+      table: ${tx_catalog}.clinical_tx.pharmacy_claims       # schema tags: reg_hipaa=phi, reg_tx_sb1188=in_scope
+      where: route_tx
+    non_texas:
+      table: ${nontx_catalog}.clinical.pharmacy_claims       # schema tags: reg_hipaa=phi
+      where: NOT route_tx
+      leak_guard: true
+
+silver_columns:               # typed columns shredded from the VARIANT payload
+  - {name: ndc,         path: ndc,         type: string,        comment: National Drug Code}
+  - {name: drug,        path: drug_name,   type: string,        comment: Dispensed drug}
+  - {name: paid_amount, path: paid_amount, type: "decimal(20,4)", comment: Plan paid amount}
+
+expectations:
+  routed_drop: {claim_id_present: claim_id IS NOT NULL}
+  routed_warn: {paid_amount_present: paid_amount IS NOT NULL}

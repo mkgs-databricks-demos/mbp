@@ -23,6 +23,15 @@ variables:
   include_beta:
     description: "true to create Beta objects (DENY policies, context-attribute policies). Requires the previews."
     default: "true"
+  ingest_catalog:
+    description: Catalog for Texas-grade ingest (landing, Bronze, residency, release register). Sandbox default = catalog.
+    default: ${var.catalog}
+  tx_catalog:
+    description: Catalog for Texas-routed outputs (clinical_tx schema). Bind only to US Texas workspaces.
+    default: ${var.catalog}
+  nontx_catalog:
+    description: Catalog for non-Texas outputs (clinical schema). Read-only to general workspaces.
+    default: ${var.catalog}
 
 targets:
   dev:

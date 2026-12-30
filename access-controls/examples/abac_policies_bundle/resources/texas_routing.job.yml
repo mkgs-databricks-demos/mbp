@@ -1,0 +1,35 @@
+# Orchestrates the Texas routing demo: setup -> sample data -> pipeline -> column tags -> leak check.
+resources:
+  jobs:
+    texas_routing:
+      name: "[${bundle.target}] access-controls - Texas routing"
+      parameters:
+        - {name: ingest_catalog, default: "${var.ingest_catalog}"}
+        - {name: tx_catalog, default: "${var.tx_catalog}"}
+        - {name: nontx_catalog, default: "${var.nontx_catalog}"}
+        - {name: governance_group, default: "${var.governance_group}"}
+        - {name: pipeline_principal, default: "${var.pipeline_principal}"}
+        - {name: include_release, default: "false"}
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/09_texas_routing_setup.sql}
+        - task_key: seed_sample
+          depends_on: [{task_key: setup}]
+          notebook_task:
+            notebook_path: ../src/seed_texas_sample.py
+        - task_key: routing_pipeline
+          depends_on: [{task_key: seed_sample}]
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.texas_routing.id}
+        - task_key: column_tags
+          depends_on: [{task_key: routing_pipeline}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/10_texas_routing_tags.sql}
+        - task_key: leak_check
+          depends_on: [{task_key: column_tags}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/11_texas_leak_check.sql}
