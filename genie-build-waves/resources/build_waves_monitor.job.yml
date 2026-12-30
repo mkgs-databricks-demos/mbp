@@ -15,7 +15,7 @@ resources:
   jobs:
     build_waves_monitor:
       name: "${var.project_name}: Build Waves Monitor"
-      description: "Level 5 monitor: hourly safety tick plus pushes from the build. Off (level 0) until monitor_ctl.py start."
+      description: "Level 5 monitor: scheduled safety tick (monitor_tick_cron, default every 7 minutes) plus pushes from the build. Off (level 0) until monitor_ctl.py start."
       max_concurrent_runs: 1
       # Same identity as the other jobs (decision A4: the developer by default).
       run_as: ${var.run_as}
@@ -25,7 +25,8 @@ resources:
         purpose: build-waves-monitor
         managed_by: genie-build-waves
       schedule:
-        quartz_cron_expression: "0 7 * * * ?"
+        # One schedule (never add triggers by hand: MC3c F7). Default minutes 7,14,...,56 of every hour.
+        quartz_cron_expression: "${var.monitor_tick_cron}"
         timezone_id: UTC
         pause_status: PAUSED
       parameters:

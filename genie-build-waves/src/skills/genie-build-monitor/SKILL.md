@@ -238,7 +238,7 @@ interactive session. Sections 1-9 still apply as written, with these changes:
 * **Skip section 0** (start checks are not built for ticks yet) and the CLI: identity, the journal and the
   build come from your parameters and `act`.
 * **One tick, then end.** Read state, report, take at most one acting step, record, end. No polling and no
-  waiting: the next push or the hourly tick wakes the monitor again.
+  waiting: the next push or the next scheduled tick (`monitor_tick_cron`, default every 7 minutes) wakes the monitor again.
 * **Every step goes through C14 in this Python session** (a child process or the CLI does not inherit
   your login). Replace each `{{name}}` below with the value of that parameter from your prompt:
 
