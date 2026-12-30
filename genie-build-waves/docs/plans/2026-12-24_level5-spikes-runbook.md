@@ -266,6 +266,8 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 
 ## MC3. The owner answers in the Genie One thread (level 4)
 
+**First attempt (2026-12-29), stopped:** T1 passed (first run started by the agent, thread created); the second post opened a new thread (F1/F3, fixed in `b43661e`); posts lacked the project name (F2, fixed). Genie Code start-up windows on AWS us-east-1 (audit: about 20:24-21:11Z, 21:51-22:07Z, 23:17-23:24Z, 23:41-23:50Z) failed every Genie Code attempt (~55 s, no conversation) for sandbox, owner-UI, in-job push and agent starts alike, and passed between them; the first build was classified `BUILD_PAUSED_PLATFORM` (first live occurrence). The unexplained second build was the owner's UI start (audit). MC3b resumes from step 2 after a passing smoke. Evidence: `<scratch>/out/MC3.md`.
+
 **Question:** with the thread channel built (L200-06), does the monitor post a readable escalation to the build's Genie One thread, does the owner's reply in the Genie One UI ("1") wake the agent with no `monitor_ctl answer`, and does the agent map "1" to exactly the offered action, repair once, and post the pass to the same thread?
 **Decides:** whether `monitor_ctl answer` can become a fallback only, and whether the richer post format (L200-06 3.2a) reads well for a reviewer.
 
