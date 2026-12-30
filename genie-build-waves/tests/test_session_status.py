@@ -321,3 +321,17 @@ def test_session_problem_names_continuation_pass():
     assert "hit the Genie Code step limit after continuation pass 1" in msg
     assert "conversation conv-2" in msg and "next step: run tests" in msg
     assert "continuation pass" not in ss.session_problem("36", "missing", None, "4-4")
+
+
+def test_set_aside_stale_status_only_when_older_than_the_rerun():
+    from session_status import set_aside_stale_status
+    moved = []
+    r = set_aside_stale_status("/b/.build-status/9/02.json", 2000.0, 77, getmtime=lambda p: 100.0,
+                               rename=lambda a, b: moved.append((a, b)))
+    assert moved == [("/b/.build-status/9/02.json", "/b/.build-status/9/02.stale-77.json")]
+    assert r["set_aside"].endswith("02.stale-77.json")
+    assert set_aside_stale_status("/x/02.json", 2000.0, 77, getmtime=lambda p: 1990.0,
+                                  rename=lambda a, b: moved.append(1)) is None
+    def missing(p):
+        raise FileNotFoundError(p)
+    assert set_aside_stale_status("/x/02.json", 2000.0, 77, getmtime=missing) is None

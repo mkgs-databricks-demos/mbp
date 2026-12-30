@@ -668,3 +668,25 @@ def prior_seed(source_status: dict, source_run_id, run_id, copied_at) -> dict:
                          "original_run_id": str(prior.get("original_run_id") or prior.get("run_id") or source_run_id),
                          "for_run_id": str(run_id), "copied_at": copied_at}
     return out
+
+
+def set_aside_stale_status(status_path: str, rerun_started_epoch: float, rerun_id, margin_s: float = 60.0,
+                           getmtime=None, rename=None) -> dict | None:
+    """MC3c F6: after a repair re-ran the session, a status file older than the re-run was written by an
+    earlier attempt (the re-run never started, for example in a Genie Code platform window). Checking it
+    would replay the old outcome (for example "blocked" after the owner fixed the cause). Rename it to
+    <id>.stale-<rerun_id>.json so the session counts as not finished: the wave's continuation pass
+    re-runs it. Returns what was done, or None when the file is missing or fresh."""
+    import os
+    getmtime = getmtime or os.path.getmtime
+    rename = rename or os.replace
+    try:
+        mtime = getmtime(status_path)
+    except OSError:
+        return None
+    if mtime >= rerun_started_epoch - margin_s:
+        return None
+    base, ext = os.path.splitext(status_path)
+    target = f"{base}.stale-{rerun_id}{ext}"
+    rename(status_path, target)
+    return {"set_aside": target, "status_file_mtime": mtime, "rerun_started": rerun_started_epoch}

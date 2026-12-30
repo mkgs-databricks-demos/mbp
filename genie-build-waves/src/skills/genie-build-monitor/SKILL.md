@@ -305,6 +305,10 @@ interactive session. Sections 1-9 still apply as written, with these changes:
 * **Platform start failures:** a session whose every Genie Code attempt failed at about 55 s with no
   conversation (`platform_unavailable`, `BUILD_PAUSED_PLATFORM`) is not the session's fault. Report it;
   repair from `w<w>_sync` only after a later tick sees a smoke or another task start normally.
+* **"The same failure returned after a repair" needs evidence from after the repair.** A status file,
+  gate problem or output older than the repair's start is the earlier attempt's. Check the session
+  re-run (`status_check`'s `session_rerun`: its run, result and conversation) before you conclude the
+  fix did not work; a re-run that never started is a platform start failure, not the same failure.
 
 ## Polling
 
