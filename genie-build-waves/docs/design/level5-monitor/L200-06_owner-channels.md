@@ -68,6 +68,7 @@ Every post carries its context so the reviewer and the monitor agent can act wit
 * Genie One answered only ACK and ran no tools on five monitor posts and on the owner's answer.
 * A post while a response was active got 409 `ALREADY_EXISTS`; one retry after 60 s succeeded.
 * A Genie Code job task (the monitor agent) can post and read with its own session credential, so C14 posts from the agent's session; `tick_check` (a notebook) reads.
+* Audit: every post, read and 409 is a `genieChat` row in `system.access.audit` under the owner's email; posts from the agent carry the Genie Code agent's `run_by`. Cost cannot be separated per post (hourly per-user rows, UI channel only): the one-post-per-tick rule is the cost control.
 
 ### 3.4 Slack
 
