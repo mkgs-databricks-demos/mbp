@@ -1,0 +1,44 @@
+# EMEA transfer gate (posture 1): full data stays in EU-bound schemas; third-country
+# entities read only pseudonymised or aggregate products, gated by security.gdpr_transfer_register.
+config_version: 1
+source_system: eu_claims_portal
+synthetic: true
+auto_loader:
+  format: json
+  inferColumnTypes: false
+  useManagedFileEvents: true          # needs file events on the storage location; set false if unavailable
+  cleanSource: DELETE
+  cleanSourceRetentionPeriod: 7 days
+
+bronze:
+  - name: health_claims
+    table: ${emea_catalog}.emea_bronze.health_claims
+    comment: Raw EU health claims. Key envelope + VARIANT payload. Personal and special-category data.
+    landing_path: /Volumes/${emea_catalog}/emea_landing/files/health_claims
+    envelope: {claim_id: string, customer_id: string, claim_date: date}
+    archive: ${emea_catalog}.emea_bronze.health_claims_archive
+
+silver:
+  table: ${emea_catalog}.emea_silver.health_claims     # schema tag reg_gdpr=eu: existing GDPR policies apply
+  columns:
+    - {name: policy_id,     path: policy_id,     type: string}
+    - {name: country,       path: country,       type: string}
+    - {name: business_unit, path: business_unit, type: string}
+    - {name: product_line,  path: product_line,  type: string}
+    - {name: birth_date,    path: birth_date,    type: date}
+    - {name: postcode,      path: postcode,      type: string}
+    - {name: diagnosis,     path: diagnosis,     type: string}        # Art. 9
+    - {name: claim_amount,  path: claim_amount,  type: "decimal(20,4)"}
+
+erasure_register: ${emea_catalog}.emea_privacy.erasure_requests
+keys_table: ${security_catalog}.security.pseudonymisation_keys
+
+products:
+  pseudonymised:
+    table: ${emea_catalog}.emea_global.health_claims_pseudo   # schema tag reg_gdpr=eu: transfer gate applies
+    hash_columns: [customer_id, policy_id]
+    drop_columns: [claim_id, diagnosis, birth_date, postcode, claim_date]   # Art. 9 dropped, quasi-identifiers generalised
+  aggregates:
+    table: ${emea_catalog}.emea_reporting.health_claims_agg   # untagged: anonymised (Legal confirms)
+    group_by: [country, product_line]
+    min_group_size: 10

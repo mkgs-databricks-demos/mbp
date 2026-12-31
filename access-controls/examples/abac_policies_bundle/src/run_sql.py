@@ -2,8 +2,22 @@
 # Runs one SQL template from src/sql: substitutes ${catalog}, ${governance_group},
 # ${pipeline_principal}, ${ingest_catalog}, ${tx_catalog}, ${nontx_catalog} (only those used), splits on ";<newline>" and executes each statement.
 # Statements containing the marker "@beta" are skipped when include_beta != "true".
-import os, re
-PARAMS = ["catalog", "governance_group", "pipeline_principal", "ingest_catalog", "tx_catalog", "nontx_catalog"]
+import os
+import re
+
+PARAMS = [
+    "catalog",
+    "governance_group",
+    "pipeline_principal",
+    "ingest_catalog",
+    "tx_catalog",
+    "nontx_catalog",
+    "emea_catalog",
+    "me_catalog",
+    "me_country",
+    "me_residency",
+    "usfed_catalog",
+]
 for w in ["sql_file", "include_beta"] + PARAMS:
     dbutils.widgets.text(w, "")
 sql_file = dbutils.widgets.get("sql_file")
@@ -22,7 +36,7 @@ for k, v in params.items():
 # COMMAND ----------
 ran = skipped = 0
 for raw in re.split(r";\s*\n", text):
-    body = "\n".join(l for l in raw.splitlines() if not l.strip().startswith("--")).strip()
+    body = "\n".join(line for line in raw.splitlines() if not line.strip().startswith("--")).strip()
     if not body:
         continue
     if "@beta" in raw and not include_beta:
@@ -32,6 +46,6 @@ for raw in re.split(r";\s*\n", text):
     print("RUN:", body.splitlines()[0][:100])
     df = spark.sql(body)
     if body.lstrip().upper().startswith("SELECT"):
-        df.collect()   # force evaluation so assert_true checks can fail the task
+        df.collect()  # force evaluation so assert_true checks can fail the task
     ran += 1
 print(f"{sql_file}: {ran} statements run, {skipped} beta statements skipped")

@@ -1,0 +1,34 @@
+# Requires the abac_policies job first (security tables, HIPAA policies, policy_partition).
+resources:
+  jobs:
+    usfed_doj_gate:
+      name: "[${bundle.target}] access-controls - US federal DOJ gate"
+      parameters:
+        - {name: catalog, default: "${var.catalog}"}
+        - {name: governance_group, default: "${var.governance_group}"}
+        - {name: pipeline_principal, default: "${var.pipeline_principal}"}
+        - {name: usfed_catalog, default: "${var.usfed_catalog}"}
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/18_usfed_setup.sql}
+        - task_key: seed_sample
+          depends_on: [{task_key: setup}]
+          notebook_task:
+            notebook_path: ../src/seed_regional_sample.py
+            base_parameters: {region: usfed}
+        - task_key: pipeline
+          depends_on: [{task_key: seed_sample}]
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.usfed_doj_gate.id}
+        - task_key: policies_and_tags
+          depends_on: [{task_key: pipeline}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/19_usfed_policies.sql}
+        - task_key: checks
+          depends_on: [{task_key: policies_and_tags}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/20_usfed_checks.sql}

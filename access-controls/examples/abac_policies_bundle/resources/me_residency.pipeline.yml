@@ -1,0 +1,16 @@
+resources:
+  pipelines:
+    me_residency:
+      name: "[${bundle.target}] access-controls - Middle East residency"
+      catalog: ${var.me_catalog}
+      schema: me_silver
+      serverless: true
+      root_path: ../src/pipelines
+      libraries:
+        - glob:
+            include: ../src/pipelines/me_residency/transformations/**
+      configuration:
+        config_path: ${workspace.file_path}/src/pipelines/me_residency/config/me.yml
+        me_catalog: ${var.me_catalog}
+        me_country: ${var.me_country}
+        security_catalog: ${var.catalog}

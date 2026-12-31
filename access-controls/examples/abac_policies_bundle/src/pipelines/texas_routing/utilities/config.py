@@ -1,4 +1,5 @@
 """Shared helpers for the Texas routing pipeline (imported from the pipeline root)."""
+
 import yaml
 from pyspark.sql import functions as F
 
@@ -18,7 +19,7 @@ def auto_loader_options(cfg):
     opts = {}
     for k, v in cfg["auto_loader"].items():
         opts["cloudFiles." + k] = str(v).lower() if isinstance(v, bool) else str(v)
-    opts["singleVariantColumn"] = "payload"   # whole record as one VARIANT column
+    opts["singleVariantColumn"] = "payload"  # whole record as one VARIANT column
     return opts
 
 

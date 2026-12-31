@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS ${catalog}.security.dora_need_to_use (principal STRIN
 CREATE TABLE IF NOT EXISTS ${catalog}.security.gdpr_permitted_countries (country_code STRING NOT NULL, basis STRING NOT NULL, reviewed_on DATE NOT NULL);
 CREATE TABLE IF NOT EXISTS ${catalog}.security.gdpr_controller_entities (organization STRING NOT NULL, is_eu_controller BOOLEAN NOT NULL);
 CREATE TABLE IF NOT EXISTS ${catalog}.security.gdpr_transfer_approvals (principal STRING NOT NULL, basis STRING NOT NULL, tia_ref STRING, approved_by STRING NOT NULL, expires_on DATE NOT NULL);
+CREATE TABLE IF NOT EXISTS ${catalog}.security.gdpr_transfer_register (entity STRING NOT NULL, country STRING NOT NULL, mechanism STRING NOT NULL, tia_ref STRING, valid_until DATE NOT NULL, requested_by STRING NOT NULL, approved_by STRING);
+CREATE TABLE IF NOT EXISTS ${catalog}.security.gdpr_principal_entity (principal STRING NOT NULL, entity STRING NOT NULL);
 CREATE TABLE IF NOT EXISTS ${catalog}.security.gdpr_special_category_entitlements (principal STRING NOT NULL, purpose STRING NOT NULL, art9_basis STRING NOT NULL, approved_by STRING NOT NULL, expires_on DATE NOT NULL);
 CREATE TABLE IF NOT EXISTS ${catalog}.security.pseudonymisation_keys (key_id STRING NOT NULL, pepper STRING NOT NULL, active BOOLEAN NOT NULL);
 CREATE TABLE IF NOT EXISTS ${catalog}.security.hipaa_role_phi_matrix (role_group STRING NOT NULL, phi_category STRING NOT NULL, access_level STRING NOT NULL, justification STRING NOT NULL, approved_by STRING NOT NULL, reviewed_on DATE NOT NULL);

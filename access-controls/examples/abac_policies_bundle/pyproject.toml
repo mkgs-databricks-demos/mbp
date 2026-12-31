@@ -1,0 +1,27 @@
+[project]
+name = "access_controls_abac_bundle"
+version = "0.1.0"
+description = "Example ABAC policies and regional residency pipelines (mbp access-controls)."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyyaml>=6", "pyspark>=3.5", "ruff==0.17.8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src/pipelines"]
+markers = ["spark: needs a SparkSession (local or Databricks Connect); skipped if none is available"]
+
+[tool.ruff]
+line-length = 120
+src = ["src/pipelines", "tests"]
+
+[tool.ruff.lint]
+# Explicit rule set so the result does not change with the ruff version.
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# Pipeline sources and notebooks use the runtime-provided spark, dbutils and display;
+# notebook cells import where they are used.
+"src/**/*.py" = ["F821", "E402"]

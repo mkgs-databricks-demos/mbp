@@ -32,6 +32,21 @@ variables:
   nontx_catalog:
     description: Catalog for non-Texas outputs (clinical schema). Read-only to general workspaces.
     default: ${var.catalog}
+  emea_catalog:
+    description: Catalog for the EMEA transfer gate (EU-bound). Sandbox default = catalog.
+    default: ${var.catalog}
+  me_catalog:
+    description: Catalog for the Middle East residency pipeline (one country per deployment).
+    default: ${var.catalog}
+  me_country:
+    description: ISO country code the Middle East deployment serves (booking_country and identity attribute country).
+    default: SA
+  me_residency:
+    description: Value of the residency governed tag for this country (ksa, uae, qat).
+    default: ksa
+  usfed_catalog:
+    description: Catalog for the US federal DOJ gate pipeline.
+    default: ${var.catalog}
 
 targets:
   dev:

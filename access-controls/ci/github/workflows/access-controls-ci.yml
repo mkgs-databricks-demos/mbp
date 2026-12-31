@@ -1,0 +1,81 @@
+# CI for access-controls (examples/abac_policies_bundle).
+#
+# Staged under access-controls/ci/github/workflows/; the owner moves it to
+# <repo root>/.github/workflows/ (see access-controls/ci/README.md). Paths in
+# `on:` are relative to the repository root; `run` steps start in the bundle.
+#
+# Every `uses:` is pinned to a reviewed release commit SHA with the release tag
+# in a trailing comment (pinning rule: ci/README.md; enforced by
+# tests/test_ci_workflow.py).
+name: access-controls-ci
+
+on:
+  pull_request:
+    paths:
+      - "access-controls/**"
+      - ".github/workflows/access-controls-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: access-controls-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: access-controls/examples/abac_policies_bundle
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - run: pip install "ruff==0.17.8"
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    # Static checks (configs, resources, jobs, SQL, governed tags, CI pins) plus the
+    # Spark rule tests on a local SparkSession. REQUIRE_SPARK=1 turns a missing
+    # SparkSession into a failure instead of a skip, so the rule tests always run here.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pyspark: ["3.5.*", "4.0.*"]
+    env:
+      REQUIRE_SPARK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Use the runner's preinstalled Java 17 for local Spark
+        run: echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+      - name: Install test dependencies
+        run: pip install "pytest>=8" "pyyaml>=6" "pyspark==${{ matrix.pyspark }}"
+      - run: python -m pytest -q -rs
+
+  bundle-validate:
+    # Runs only when the OIDC variables for a dev workspace are configured. The bundle
+    # is validated with a real sandbox catalog from a repository variable; skipped
+    # when those variables are not set.
+    if: ${{ vars.DATABRICKS_HOST != '' && vars.DATABRICKS_CLIENT_ID != '' && vars.ACCESS_CONTROLS_CATALOG != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_AUTH_TYPE: github-oidc
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: databricks/setup-cli@f4149eb6f0fc4dea80433c0bbdc4b543dbcb9848 # v1.31.0
+      - name: Validate the access-controls bundle (dev)
+        run: databricks bundle validate --strict -t dev --var "catalog=${{ vars.ACCESS_CONTROLS_CATALOG }}"

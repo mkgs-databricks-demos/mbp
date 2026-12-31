@@ -1,0 +1,15 @@
+resources:
+  pipelines:
+    emea_transfer_gate:
+      name: "[${bundle.target}] access-controls - EMEA transfer gate"
+      catalog: ${var.emea_catalog}
+      schema: emea_silver
+      serverless: true
+      root_path: ../src/pipelines
+      libraries:
+        - glob:
+            include: ../src/pipelines/emea_transfer_gate/transformations/**
+      configuration:
+        config_path: ${workspace.file_path}/src/pipelines/emea_transfer_gate/config/emea.yml
+        emea_catalog: ${var.emea_catalog}
+        security_catalog: ${var.catalog}

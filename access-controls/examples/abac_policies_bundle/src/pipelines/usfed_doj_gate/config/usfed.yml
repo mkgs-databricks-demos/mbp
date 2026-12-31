@@ -1,0 +1,42 @@
+# US federal: DOJ Data Security Program (28 CFR 202) bulk-data inventory and vendor gate,
+# plus a de-identified vendor product. Export-control data uses the existing ITAR registry pattern.
+config_version: 1
+source_system: claims_intake
+synthetic: true
+auto_loader:
+  format: json
+  inferColumnTypes: false
+  useManagedFileEvents: true          # needs file events on the storage location; set false if unavailable
+  cleanSource: DELETE
+  cleanSourceRetentionPeriod: 7 days
+
+bronze:
+  - name: claims
+    table: ${usfed_catalog}.usfed_bronze.claims
+    comment: Raw US health claims. Key envelope + VARIANT payload.
+    landing_path: /Volumes/${usfed_catalog}/usfed_landing/files/claims
+    envelope: {claim_id: string, member_id: string, service_date: date}
+    archive: ${usfed_catalog}.usfed_bronze.claims_archive
+
+silver:
+  table: ${usfed_catalog}.usfed_silver.claims             # schema tag reg_hipaa=phi: HIPAA policies apply
+  columns:
+    - {name: birth_date,    path: birth_date,    type: date}
+    - {name: zip,           path: zip,           type: string}
+    - {name: data_category, path: data_category, type: string}   # e.g. personal_health, personal_financial
+    - {name: record,        path: record,        type: string}
+    - {name: part2,         path: part2,         type: boolean}  # 42 CFR Part 2 record
+    - {name: paid_amount,   path: paid_amount,   type: "decimal(20,4)"}
+
+vendor_product:
+  table: ${usfed_catalog}.usfed_vendor.claims_deid           # schema tag reg_doj=vendor_product
+  exclude_part2: true                                         # no Part 2 consent for vendors
+  age_cap: 90
+
+doj:
+  thresholds: ${usfed_catalog}.usfed_gov.bulk_thresholds
+  countries_of_concern: ${usfed_catalog}.usfed_gov.countries_of_concern
+  vendor_registry: ${usfed_catalog}.usfed_gov.vendor_registry
+  inventory: ${usfed_catalog}.usfed_gov.bulk_inventory
+  vendor_status: ${usfed_catalog}.usfed_gov.vendor_access_status
+  lookback_months: 12

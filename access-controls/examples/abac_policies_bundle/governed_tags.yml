@@ -7,9 +7,13 @@ scope_keys:            # catalog / schema / table, inherited
   reg_dora: [critical_or_important]
   reg_gdpr: [eu, uk, ch]
   reg_hipaa: [phi, limited_data_set, deidentified]
+  reg_doj: [vendor_product]          # US federal bundle: DOJ vendor gate
+  residency: [ksa, uae, qat]          # Middle East bundle (not a reg_* key: own policies only)
+  privacy: [pdpl_personal, pseudonymised]
 column_keys:           # column only (no inheritance)
   itar_col: [controlled]
   gdpr_col: [direct_identifier, special]
+  pdpl_col: [identifier, behavioural]   # Middle East column classification (artifact data-flow example)
   hipaa_phi: [identifier, demographic, clinical, billing, age, free_text, psychotherapy_note, sud_counseling_note]
 entity_keys:
   entity_key: [patient_id, patient_state, business_unit]

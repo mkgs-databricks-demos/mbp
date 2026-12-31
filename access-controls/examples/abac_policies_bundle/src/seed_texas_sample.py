@@ -3,6 +3,7 @@
 # Members: M-1001 TX, M-1002 OK -> TX -> OK (sticky), M-1003 TX, M-1004 no state (fail closed),
 # M-1005 NM. include_release=true also records a Legal release for M-1002.
 import json
+
 for w in ["ingest_catalog", "include_release"]:
     dbutils.widgets.text(w, "")
 cat = dbutils.widgets.get("ingest_catalog")
@@ -26,10 +27,14 @@ claims = [
     ("C-9004", "M-1004", "2026-10-09", "00172375810", "Lisinopril 10 mg", "7.25"),
     ("C-9005", "M-1005", "2026-10-11", "00378180110", "Levothyroxine 50 mcg", "4.80"),
 ]
-e_lines = [json.dumps({"member_id": m, "effective_ts": ts, "event_type": ev,
-                       "address": {"state": st, "zip": z}}) for m, ts, ev, st, z in elig]
-c_lines = [json.dumps({"claim_id": c, "member_id": m, "fill_date": d, "ndc": n,
-                       "drug_name": dn, "paid_amount": p}) for c, m, d, n, dn, p in claims]
+e_lines = [
+    json.dumps({"member_id": m, "effective_ts": ts, "event_type": ev, "address": {"state": st, "zip": z}})
+    for m, ts, ev, st, z in elig
+]
+c_lines = [
+    json.dumps({"claim_id": c, "member_id": m, "fill_date": d, "ndc": n, "drug_name": dn, "paid_amount": p})
+    for c, m, d, n, dn, p in claims
+]
 dbutils.fs.put(f"{root}/eligibility/eligibility_sample.json", "\n".join(e_lines), overwrite=True)
 dbutils.fs.put(f"{root}/pharmacy_claims/claims_sample.json", "\n".join(c_lines), overwrite=True)
 print(f"Wrote {len(e_lines)} eligibility events and {len(c_lines)} claims under {root}")

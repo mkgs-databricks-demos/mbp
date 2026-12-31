@@ -14,17 +14,22 @@ PROPS = {"delta.enableChangeDataFeed": "true"}
 def routed():
     c = spark.read.table(RT["source"])
     s = spark.read.table(R["status"]).select("member_id", "route_tx", "current_state")
-    shred = [F.expr(f"payload:{col['path']}::{col['type']}").alias(col["name"])
-             for col in CFG["silver_columns"]]
-    j = (c.join(s, RT["key"], "left")
-          .withColumn("route_tx", F.coalesce("route_tx", F.lit(True))))   # no residency -> Texas
+    shred = [F.expr(f"payload:{col['path']}::{col['type']}").alias(col["name"]) for col in CFG["silver_columns"]]
+    j = c.join(s, RT["key"], "left").withColumn(
+        "route_tx", F.coalesce("route_tx", F.lit(True))
+    )  # no residency -> Texas
     return j.select(
-        "claim_id", "member_id",
+        "claim_id",
+        "member_id",
         F.when(F.col("route_tx"), F.lit("TX"))
-         .otherwise(F.coalesce("current_state", F.lit("TX"))).alias("patient_state"),
-        "fill_date", *shred, "route_tx",
+        .otherwise(F.coalesce("current_state", F.lit("TX")))
+        .alias("patient_state"),
+        "fill_date",
+        *shred,
+        "route_tx",
         F.col("_metadata.file_path").alias("source_file"),
-        "_object_metadata")
+        "_object_metadata",
+    )
 
 
 def make_target(key, t):
@@ -36,8 +41,12 @@ def make_target(key, t):
         target = dp.expect_or_fail("no_texas_rows", "NOT route_tx")(target)
     target = dp.expect_all(WARN)(target)
     target = dp.expect_all_or_drop(DROP)(target)
-    dp.materialized_view(name=t["table"], cluster_by_auto=True, table_properties=PROPS,
-                         comment=f"Pharmacy claims routed by residency ({key})")(target)
+    dp.materialized_view(
+        name=t["table"],
+        cluster_by_auto=True,
+        table_properties=PROPS,
+        comment=f"Pharmacy claims routed by residency ({key})",
+    )(target)
 
 
 for k, t in RT["targets"].items():

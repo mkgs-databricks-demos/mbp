@@ -45,6 +45,7 @@ WHEN has_tag_value('reg_hipaa', 'phi')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_dora')
  AND NOT has_tag('reg_gdpr')
+ AND NOT has_tag('reg_doj')
 MATCH COLUMNS has_tag_value('entity_key', 'patient_id') AS pid
 USING COLUMNS (pid);
 CREATE OR REPLACE POLICY hipaa_lds_requires_dua
@@ -54,7 +55,13 @@ ROW FILTER ${catalog}.security.hipaa_lds_dua_filter
 TO `account users`
 EXCEPT `${pipeline_principal}`
 FOR TABLES
-WHEN has_tag_value('reg_hipaa', 'limited_data_set');
+WHEN has_tag_value('reg_hipaa', 'limited_data_set')
+ AND NOT has_tag('reg_tx_genomic')
+ AND NOT has_tag('reg_itar')
+ AND NOT has_tag('reg_tx_sb1188')
+ AND NOT has_tag('reg_dora')
+ AND NOT has_tag('reg_gdpr')
+ AND NOT has_tag('reg_doj');
 CREATE OR REPLACE POLICY hipaa_mn_identifier
 ON CATALOG ${catalog}
 COLUMN MASK ${catalog}.security.hipaa_min_necessary_mask_v

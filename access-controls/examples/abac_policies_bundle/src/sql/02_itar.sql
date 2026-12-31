@@ -20,7 +20,8 @@ WHEN has_tag_value('reg_itar', 'controlled')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_dora')
  AND NOT has_tag('reg_gdpr')
- AND NOT has_tag('reg_hipaa');
+ AND NOT has_tag('reg_hipaa')
+ AND NOT has_tag('reg_doj');
 CREATE OR REPLACE POLICY itar_us_person_columns
 ON CATALOG ${catalog}
 COLUMN MASK ${catalog}.security.mask_itar_v

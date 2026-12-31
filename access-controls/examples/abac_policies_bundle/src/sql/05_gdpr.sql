@@ -10,7 +10,13 @@ RETURN EXISTS (SELECT 1 FROM ${catalog}.security.gdpr_controller_entities o
     OR EXISTS (SELECT 1 FROM ${catalog}.security.gdpr_permitted_countries p
                WHERE array_contains(user_identity_attribute_values(session_user(), 'country'), p.country_code))
     OR EXISTS (SELECT 1 FROM ${catalog}.security.gdpr_transfer_approvals t
-               WHERE t.principal = session_user() AND t.expires_on >= current_date());
+               WHERE t.principal = session_user() AND t.expires_on >= current_date())
+    OR EXISTS (SELECT 1 FROM ${catalog}.security.gdpr_principal_entity pe
+               JOIN ${catalog}.security.gdpr_transfer_register r ON r.entity = pe.entity
+               WHERE pe.principal = session_user()
+                 AND r.approved_by IS NOT NULL AND r.approved_by <> r.requested_by
+                 AND r.valid_until >= current_date()
+                 AND r.mechanism IN ('adequacy', 'dpf', 'sccs', 'bcrs'));
 CREATE OR REPLACE FUNCTION ${catalog}.security.gdpr_pseudonymise_v(val VARIANT)
 RETURNS VARIANT
 RETURN CASE
@@ -38,7 +44,8 @@ WHEN has_tag('reg_gdpr')
  AND NOT has_tag('reg_itar')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_dora')
- AND NOT has_tag('reg_hipaa');
+ AND NOT has_tag('reg_hipaa')
+ AND NOT has_tag('reg_doj');
 CREATE OR REPLACE POLICY gdpr_pseudonymise_identifiers
 ON CATALOG ${catalog}
 COLUMN MASK ${catalog}.security.gdpr_pseudonymise_v
