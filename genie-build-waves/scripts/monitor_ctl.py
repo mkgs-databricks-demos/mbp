@@ -110,18 +110,62 @@ def status_summary(job: dict, heartbeat, journal) -> dict:
             "open_escalations": open_esc, "actions": len((journal or {}).get("actions") or [])}
 
 
-def _paths(build_root, manifest_path):
-    with open(manifest_path) as f:
-        m = json.load(f)
+class WorkspaceFiles:
+    """Monitor files through the Workspace API, never the caller's file view (MC3c F10: a sandbox's view
+    of /Workspace can miss a file a job wrote, so a journal read there may be stale and a write would
+    overwrite the agent's newer journal). `api` is an ApiClient-like object with do(method, path, ...)."""
+
+    def __init__(self, api):
+        self.api = api
+
+    @staticmethod
+    def _p(path: str) -> str:
+        return path[len("/Workspace"):] if path.startswith("/Workspace/") else path
+
+    def read(self, path: str):
+        """The file's text, or None when it does not exist."""
+        import base64
+        try:
+            r = self.api.do("GET", "/api/2.0/workspace/export", query={"path": self._p(path), "format": "AUTO"})
+        except Exception as e:
+            if "RESOURCE_DOES_NOT_EXIST" in str(e) or "does not exist" in str(e).lower() or "404" in str(e):
+                return None
+            raise
+        return base64.b64decode((r or {}).get("content") or "").decode("utf-8")
+
+    def write(self, path: str, text: str) -> None:
+        import base64
+        self.api.do("POST", "/api/2.0/workspace/mkdirs", body={"path": os.path.dirname(self._p(path))})
+        self.api.do("POST", "/api/2.0/workspace/import", body={
+            "path": self._p(path), "format": "AUTO", "overwrite": True,
+            "content": base64.b64encode(text.encode("utf-8")).decode("ascii")})
+
+    def read_json(self, path: str):
+        text = self.read(path)
+        return None if text is None else json.loads(text)
+
+
+def _paths(files, build_root, manifest_path):
+    m = files.read_json(manifest_path)
+    if m is None:
+        raise FileNotFoundError(manifest_path)
     d = os.path.join(build_root, m["status_dir"], "monitor")
     return d, os.path.join(d, "journal.json"), os.path.join(d, "last_check.json")
 
 
-def _read(path):
-    if not os.path.isfile(path):
-        return None
-    with open(path) as f:
-        return json.load(f)
+def save_journal(files, path: str, old, new: dict, retries: int = 3) -> None:
+    """Write the journal only if it still equals `old` (re-read through the API right before the write),
+    and only as an append to it (monitor_journal.check_append_only). A changed journal raises: re-run
+    the command so it starts from the newer journal."""
+    import monitor_journal as mj
+    problems = mj.check_append_only(old or {}, new)
+    if problems:
+        raise ValueError("journal rewrite refused: " + "; ".join(problems))
+    current = files.read_json(path)
+    if (current or None) != (old or None):
+        raise RuntimeError("journal changed since it was read (another writer, for example the monitor "
+                           "agent): nothing written; run the command again")
+    files.write(path, json.dumps(new, indent=2, default=str))
 
 
 def main(argv=None) -> int:
@@ -154,18 +198,18 @@ def main(argv=None) -> int:
 
     if not (a.build_root and a.manifest):
         ap.error("--build-root and --manifest are required for start and status")
-    mdir, jpath, hpath = _paths(a.build_root, a.manifest)
+    files = WorkspaceFiles(api)
+    mdir, jpath, hpath = _paths(files, a.build_root, a.manifest)
     if a.command == "status":
-        print(json.dumps(status_summary(job, _read(hpath), _read(jpath)), indent=2, default=str))
+        print(json.dumps(status_summary(job, files.read_json(hpath), files.read_json(jpath)), indent=2, default=str))
         return 0
     if a.command == "answer":
         if not a.text:
             ap.error("answer needs --text")
-        import monitor_journal as mj
-        old = mj.load(jpath)
+        old = files.read_json(jpath)
         who = w.current_user.me().user_name or getpass.getuser()
         new, eid = answered_journal(old, a.text, who, a.escalation)
-        mj.save(jpath, old, new)
+        save_journal(files, jpath, old, new)
         from monitor_push import push_tick
         r = push_tick(lambda j: jobs_api.get_job(api, j), lambda j, **kw: jobs_api.run_now(api, j, **kw), a.monitor_job,
                       build_run_id="", reason="owner")
@@ -174,13 +218,13 @@ def main(argv=None) -> int:
 
     settings = start_settings(job, a.level, a.max_repairs, a.level5_mode, a.observe)
     api.do("POST", "/api/2.2/jobs/update", body={"job_id": int(a.monitor_job), "new_settings": settings})
-    if not os.path.isfile(jpath):
-        os.makedirs(mdir, exist_ok=True)
+    if files.read(jpath) is None:
         who = w.current_user.me().user_name or getpass.getuser()
-        with open(jpath, "w") as f:
-            json.dump(journal_skeleton(job, a.level, a.build_root, who, max_repairs=a.max_repairs,
-                                       level5_mode=a.level5_mode), f, indent=2)
+        files.write(jpath, json.dumps(journal_skeleton(job, a.level, a.build_root, who, max_repairs=a.max_repairs,
+                                                       level5_mode=a.level5_mode), indent=2))
         print(f"journal created: {jpath}")
+    else:
+        print(f"journal kept: {jpath}")
     if a.no_tick:
         print(f"monitor started: level {a.level}{' (observe)' if a.observe else ''}, schedule unpaused; no tick pushed "
               f"(start job {a.monitor_job} from the Jobs UI with job parameter reason=owner)")

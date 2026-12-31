@@ -353,6 +353,34 @@ Genie Code prompt to wire it up:
 
 **Between builds.** The same agent can make small owner-requested changes on the build branch while no run is active: Genie Code drafts the prompt (scope, files allowed, checks, expected branch HEAD), you review it, the agent pulls, checks the HEAD, commits and pushes fast-forward only, and Genie Code pulls, reviews the diff, validates with your credentials and deploys. Keep one writer at a time on the branch.
 
+## Level 5 monitor (in-workspace, optional)
+
+The bundle also deploys a monitor job, `<project>: Build Waves Monitor`, that watches the build from inside the workspace: a short `tick_check` notebook decides each tick whether anything changed, and only then a Genie Code task (the monitor agent, skill `genie_build_monitor`) reads the run, reports, and acts within its level through `monitor_act.py` (C14). It is off (level 0, schedule paused) until you start it. Design: `docs/design/level5-monitor/`; live checks: `docs/plans/2026-12-24_level5-spikes-runbook.md`.
+
+**Start, check, answer, stop** (`scripts/monitor_ctl.py`, from any machine with the Databricks SDK; it reads and writes the monitor files through the Workspace API):
+
+```bash
+python scripts/monitor_ctl.py start  --monitor-job <id> --build-root <root> --manifest <manifest> --level 4 --max-repairs 2 [--no-tick]
+python scripts/monitor_ctl.py status --monitor-job <id> --build-root <root> --manifest <manifest>
+python scripts/monitor_ctl.py answer --monitor-job <id> --build-root <root> --manifest <manifest> --text "1"
+python scripts/monitor_ctl.py stop   --monitor-job <id>
+```
+
+* `start` sets the level and `max_repairs`, unpauses the schedule, creates the journal (`<status_dir>/monitor/journal.json`) if there is none, and pushes a first tick. `--no-tick` skips the push: the next scheduled tick (or a Jobs UI start with `reason=owner`) starts it. `--observe` decides and records without ever starting the agent.
+* Levels: 1 report, 2 repair, 3 fix and repair, 4 act for you (start the first run, repair from `w<wave>_sync` or `w<wave>_sessions`, fresh runs with `skip_passed_from_run`), all within `max_repairs` and the skill's stop conditions. Level 5 (frames) is not built yet.
+* **Restart budget:** `max_repairs` counts repairs plus fresh runs; the build's first run is free. The budget lives in the journal: setting `journal.json` aside starts a fresh budget, as for a new build.
+
+**Ticks.** `monitor_tick_cron` (Quartz, UTC; default `0 7/7 * * * ?`, minutes 7, 14, ..., 56) is the safety tick; the build also pushes a tick at run start, at each wave end and at the verdict. A tick with nothing new ends in about 20 s without starting the agent. After the final report the next tick pauses the schedule. Do not add triggers to the monitor job by hand: a second trigger turns the job into the multi-trigger form and every later deploy of it fails; change `monitor_tick_cron` instead.
+
+**The project's Genie One thread.** Every report and escalation goes to one Genie One conversation per project. On the first post the monitor creates it and writes its id into your vars file as `genie_one_conversation_id` (deploy with `scripts/deploy_instance.py`, which passes the vars file's path as `vars_file`); later deploys reuse it. Rename and pin it in Genie One (API conversations show under the "Genie API" source filter). If you delete it, the next post creates a new one and updates the vars file. Genie One answers each post with "ACK" only.
+
+**Answering an escalation.** An escalation lists numbered options, each with its effect, and fails the tick so you also get the job's failure email. Reply in the thread with the option number (add a sentence if you changed something outside Git, such as a gitignored file, a setting or a grant), or use `monitor_ctl.py answer`. The next tick reads the answer and acts on exactly that option.
+
+**Deploys and repairs.**
+* Every deploy sets the monitor schedule back to PAUSED: run `monitor_ctl.py start` again afterwards.
+* Never redeploy between a build run and its repair, even for notebook-only changes: Jobs refuses to repair a run whose job's tasks were replaced ("job structure has changed"). The monitor then falls back to a fresh run that reuses the passed sessions, which costs a restart.
+* Genie Code start-up failures (every attempt fails after about 55 s with no conversation) are classified `BUILD_PAUSED_PLATFORM`. The monitor reports them and repairs only after a later tick sees a smoke run or another task start normally.
+
 ## Changing a build
 
 * **Skill or prompt change**: Edit the `SKILL.md` in this repo, then re-run the setup job (it republishes the skills). On `dev`, deployments are source-linked, so setup reads `src/skills` straight from this repo. On other targets, setup reads the deployed copy, so run `bundle deploy` first.

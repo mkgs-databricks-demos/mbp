@@ -112,3 +112,49 @@ def test_status_shows_fresh_runs_and_budget():
                         "schedule": {"pause_status": "PAUSED"}}}
     s = status_summary(job, None, {"budget_used": {"repairs": 1, "fresh_runs": 1}})
     assert s["repairs_used"] == 1 and s["fresh_runs_used"] == 1 and s["budget"] == "2 of 2"
+
+
+class _FakeWsApi:
+    """Workspace export/import/mkdirs over a dict (MC3c F10 tests)."""
+
+    def __init__(self, files=None):
+        self.files = dict(files or {})
+        self.calls = []
+
+    def do(self, method, path, query=None, body=None):
+        import base64
+        self.calls.append((method, path, (query or body or {}).get("path")))
+        if path.endswith("/export"):
+            if query["path"] not in self.files:
+                raise RuntimeError("RESOURCE_DOES_NOT_EXIST: Path does not exist")
+            return {"content": base64.b64encode(self.files[query["path"]].encode()).decode()}
+        if path.endswith("/import"):
+            self.files[body["path"]] = base64.b64decode(body["content"]).decode()
+        return {}
+
+
+def test_workspace_files_strip_prefix_and_missing_is_none():
+    import json as _json
+    api = _FakeWsApi({"/Users/u/m.json": _json.dumps({"status_dir": ".build-status"})})
+    f = ctl.WorkspaceFiles(api)
+    assert f.read_json("/Workspace/Users/u/m.json") == {"status_dir": ".build-status"}
+    assert f.read("/Workspace/Users/u/none.json") is None
+    d, j, h = ctl._paths(f, "/Workspace/Users/u/repo", "/Workspace/Users/u/m.json")
+    assert j == "/Workspace/Users/u/repo/.build-status/monitor/journal.json"
+    f.write(j, "{}")
+    assert api.files["/Users/u/repo/.build-status/monitor/journal.json"] == "{}"
+
+
+def test_save_journal_refuses_when_the_journal_changed_underneath():
+    # MC3c F10: a stale read must never overwrite the agent's newer journal.
+    import json as _json
+    path = "/Workspace/Users/u/repo/.build-status/monitor/journal.json"
+    old = {"actions": [{"id": "a-0001"}], "escalations": []}
+    newer = {"actions": [{"id": "a-0001"}, {"id": "a-0002"}], "escalations": []}
+    api = _FakeWsApi({"/Users/u/repo/.build-status/monitor/journal.json": _json.dumps(newer)})
+    f = ctl.WorkspaceFiles(api)
+    with pytest.raises(RuntimeError, match="journal changed"):
+        ctl.save_journal(f, path, old, {**old, "escalations": []})
+    api.files["/Users/u/repo/.build-status/monitor/journal.json"] = _json.dumps(old)
+    ctl.save_journal(f, path, old, {**old, "note": "x"})
+    assert _json.loads(api.files["/Users/u/repo/.build-status/monitor/journal.json"])["note"] == "x"
