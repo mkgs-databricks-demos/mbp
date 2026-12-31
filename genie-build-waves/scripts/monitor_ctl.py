@@ -142,6 +142,19 @@ def labelled_rows(text) -> list:
     return out
 
 
+def _is_not_found(e) -> bool:
+    """A Workspace API "no such file" error, whatever its wording (MC4 F1: the SDK says "doesn't exist")."""
+    try:
+        from databricks.sdk.errors import NotFound, ResourceDoesNotExist
+        if isinstance(e, (NotFound, ResourceDoesNotExist)):
+            return True
+    except Exception:
+        pass
+    s = str(e).lower()
+    return any(m in s for m in ("resource_does_not_exist", "does not exist", "doesn't exist", "doesn\u2019t exist",
+                                "not found", "404"))
+
+
 class WorkspaceFiles:
     """Monitor files through the Workspace API, never the caller's file view (MC3c F10: a sandbox's view
     of /Workspace can miss a file a job wrote, so a journal read there may be stale and a write would
@@ -160,7 +173,7 @@ class WorkspaceFiles:
         try:
             r = self.api.do("GET", "/api/2.0/workspace/export", query={"path": self._p(path), "format": "AUTO"})
         except Exception as e:
-            if "RESOURCE_DOES_NOT_EXIST" in str(e) or "does not exist" in str(e).lower() or "404" in str(e):
+            if _is_not_found(e):
                 return None
             raise
         return base64.b64decode((r or {}).get("content") or "").decode("utf-8")
@@ -256,15 +269,19 @@ def main(argv=None) -> int:
     if problem:
         print(f"refused: {problem}")
         return 2
-    settings = start_settings(job, a.level, a.max_repairs, a.level5_mode, a.observe)
-    api.do("POST", "/api/2.2/jobs/update", body={"job_id": int(a.monitor_job), "new_settings": settings})
+    settings = start_settings(job, a.level, a.max_repairs, a.level5_mode, a.observe)  # validates first
+    # MC4 F1: the journal exists before the job is armed, so a failure here leaves the monitor off.
     if files.read(jpath) is None:
         who = w.current_user.me().user_name or getpass.getuser()
         files.write(jpath, json.dumps(journal_skeleton(job, a.level, a.build_root, who, max_repairs=a.max_repairs,
                                                        level5_mode=a.level5_mode), indent=2))
+        if files.read(jpath) is None:
+            print(f"refused: journal not readable after writing {jpath}; monitor not started")
+            return 2
         print(f"journal created: {jpath}")
     else:
         print(f"journal kept: {jpath}")
+    api.do("POST", "/api/2.2/jobs/update", body={"job_id": int(a.monitor_job), "new_settings": settings})
     if a.no_tick:
         print(f"monitor started: level {a.level}{' (observe)' if a.observe else ''}, schedule unpaused; no tick pushed "
               f"(start job {a.monitor_job} from the Jobs UI with job parameter reason=owner)")

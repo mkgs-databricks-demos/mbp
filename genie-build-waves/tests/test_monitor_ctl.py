@@ -170,3 +170,16 @@ def test_level5_start_needs_a_valid_policy_and_status_counts_frames():
     j = {"frames": [{"kind": "a", "verdict": "shadow"}, {"kind": "a", "verdict": "escalate"}, {"kind": "a", "verdict": "shadow"}]}
     assert ctl.frame_counts(j) == {"a": {"shadow": 2, "escalate": 1}}
     assert ctl.labelled_rows('{"a": 1}\nbad\n{"b": 2}') == [{"a": 1}, {"b": 2}]
+
+
+def test_missing_file_with_sdk_wording_is_none():
+    # MC4 F1: the SDK's message is "Path (...) doesn't exist."
+    class Api:
+        def do(self, method, path, query=None, body=None):
+            raise RuntimeError("ResourceDoesNotExist: Path (/Users/u/x.json) doesn't exist.")
+    assert ctl.WorkspaceFiles(Api()).read("/Workspace/Users/u/x.json") is None
+    class Boom:
+        def do(self, method, path, query=None, body=None):
+            raise RuntimeError("PERMISSION_DENIED: no access")
+    with pytest.raises(RuntimeError):
+        ctl.WorkspaceFiles(Boom()).read("/Workspace/Users/u/x.json")
