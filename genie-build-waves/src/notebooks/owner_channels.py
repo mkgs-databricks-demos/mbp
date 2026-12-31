@@ -216,7 +216,7 @@ def context_lines(ctx: dict) -> list:
 
 
 def escalation_body(ctx: dict, stop: str, evidence: list, done: list, options: list, escalation_id: str,
-                    reminder_at: str = "") -> str:
+                    reminder_at: str = "", level5: dict | None = None) -> str:
     """The escalation as a reviewer reads it, plus a machine-readable block for the monitor agent.
 
     options: [{"id", "summary", "recommended", "effect" (what happens if chosen), "action" (C14 action,
@@ -228,6 +228,14 @@ def escalation_body(ctx: dict, stop: str, evidence: list, done: list, options: l
         lines += ["", "**Evidence**", ""] + [f"- {e}" for e in evidence[:12]]
     if done:
         lines += ["", "**What the monitor already did**", ""] + [f"- {d}" for d in done[:8]]
+    if level5:
+        verdict = level5.get("verdict")
+        lines += ["", f"**Level 5 ({'shadow' if verdict == 'shadow' else verdict})**", "",
+                  f"- Kind: `{level5.get('kind')}` \u00b7 {level5.get('policy_line') or ''}".rstrip(" \u00b7"),
+                  (f"- Level 5 would choose option **{level5['choice']}**; shadow mode: nothing was done, your answer decides"
+                   if verdict == "shadow" and level5.get("choice") else
+                   f"- No level 5 choice: {'; '.join(level5.get('reasons') or ['no matching option'])}"),
+                  "- Checks: " + ", ".join(level5.get("checks") or [])]
     lines += ["", "**Options**", ""]
     for o in options or []:
         lines.append(f"{o.get('id')}. **{o.get('summary')}**{' \u2b50 recommended' if o.get('recommended') else ''}")

@@ -15,8 +15,10 @@ login), with the session's SDK client:
 Every action returns {"ok": bool, "result": ..., "action_id": ...}; a refusal names the failed check.
 Budget: `max_repairs` caps restarts per monitored build, repairs and fresh runs together; the build's
 first run (the job had no runs) is not a restart and is not charged.
-Level 5 (frames, shadow rows, owner_decisions entries) is not wired in yet: at level 5 every acting
-step is refused with "level 5 frames not built", so a level 5 monitor acts like level 4 or escalates.
+Level 5 (build 1, shadow only; plan 2026-12-31): `level5_check(proposal, inputs)` runs the decision
+pipeline (level5.py), writes the frame, the journal's `frames` entry and a shadow row; `escalate(...,
+frame_id=)` recommends the frame's choice; `answer` labels the row. No action is taken on a frame: a
+`repair` or `fresh_run` with a frame_id is refused. Without a frame a level 5 monitor acts as level 4.
 """
 
 import re
@@ -33,7 +35,7 @@ try:
 except Exception:  # pragma: no cover
     build_label = lambda manifest: None
 
-MIN_LEVEL = {"report": 1, "escalate": 1, "answer": 1, "lesson": 1, "repair": 2, "fresh_run": 2}
+MIN_LEVEL = {"report": 1, "escalate": 1, "answer": 1, "lesson": 1, "repair": 2, "fresh_run": 2, "level5_check": 5}
 ACTIVE = {"PENDING", "QUEUED", "RUNNING", "TERMINATING", "BLOCKED"}
 
 
@@ -216,8 +218,6 @@ class Act:
         """The first failed check for an acting step, or None."""
         if self.level < MIN_LEVEL.get(kind, 99):
             return f"level {self.level} does not allow {kind} (needs {MIN_LEVEL.get(kind)})"
-        if self.level >= 5 and kind in ("repair", "fresh_run"):
-            return "level 5 frames not built (act at level 4 or escalate)"
         if kind in ("repair", "fresh_run"):
             bj = str(self.params.get("build_job_id") or (self.journal.get("monitor") or {}).get("build_job_id") or "")
             if run is not None and bj and str(run.get("job_id")) != bj:
@@ -270,32 +270,143 @@ class Act:
         return {"ok": True, "result": "recorded", "action_id": aid, "genie_one": thread}
 
     def escalate(self, run_id, wave, stop: str, options: list, reason: str = "", evidence: list | None = None,
-                 done: list | None = None, session=None) -> dict:
-        """Open an escalation; tick_report then fails the tick with ESCALATION: ... (failure email)."""
+                 done: list | None = None, session=None, frame_id=None) -> dict:
+        """Open an escalation; tick_report then fails the tick with ESCALATION: ... (failure email).
+
+        frame_id: a level 5 frame from level5_check this tick. Its choice (the option whose action and
+        args equal the frame's allowed_action) is marked recommended, the post shows a Level 5 block, and
+        the owner's answer later labels the frame's shadow row."""
         check = self.guard("escalate")
         if check:
             return self._refuse("escalate", {"stop": stop}, check, reason)
+        frame = self.load_frame(frame_id) if frame_id else None
+        opts = [_option(i, o) for i, o in enumerate(options or [])]
+        l5 = None
+        if frame:
+            import level5_kinds as lk
+            want = frame.get("allowed_action")
+            match = next((o for o in opts if want and lk.norm_action(o) and lk._same(want, lk.norm_action(o))), None)
+            if match:
+                for o in opts:
+                    o["recommended"] = o is match
+            l5 = {"frame_id": frame.get("frame_id"), "kind": frame.get("kind"), "verdict": frame.get("verdict"),
+                  "choice": match["id"] if match else None, "reasons": frame.get("reasons") or [],
+                  "policy_line": frame.get("policy_line"),
+                  "checks": [f"{c.get('name')}: {'ok' if c.get('ok') else ('not run' if c.get('ok') is None else 'failed')}"
+                             for c in frame.get("checks") or []]}
         new = mj.copy_of(self.journal)
         eid = mj.next_id(new.get("escalations"), "e")
-        opts = [_option(i, o) for i, o in enumerate(options or [])]
         new.setdefault("escalations", []).append({
             "id": eid, "opened_at": mj.now_iso(self.now()), "run_id": str(run_id or ""), "wave": str(wave or ""),
-            "stop": stop, "options": opts, "shadow_row_id": None,
+            "stop": stop, "options": opts, "shadow_row_id": (frame or {}).get("frame_id"),
             "channels": {"failure": self.tick_run_id}, "reminded_at": None, "answered_at": None, "answer": None,
             "answered_by": None, "via": None, "closed_at": None})
         aid = mj.next_id(new.get("actions"), "a")
         new.setdefault("actions", []).append({"id": aid, "at": mj.now_iso(self.now()), "tick_run_id": self.tick_run_id,
                                               "kind": "escalate", "args": {"escalation": eid, "stop": stop},
-                                              "result": "ok", "reason": reason, "frame_id": None, "decision_id": None})
+                                              "result": "ok", "reason": reason,
+                                              "frame_id": (frame or {}).get("frame_id"), "decision_id": None})
         mj.save(self.path, self.journal, new)
         self.journal = new
         from datetime import timedelta
         wait = float(self.params.get("max_wait_hours") or 24)
         remind = (self.now() + timedelta(hours=wait / 2)).strftime("%Y-%m-%dT%H:%MZ")  # tick_state rule 6
         body = oc.escalation_body(self.post_context(run_id, wave, session), stop, list(evidence or []),
-                                  list(done or []), opts, eid, reminder_at=remind)
+                                  list(done or []), opts, eid, reminder_at=remind, level5=l5)
         thread = self._post_thread("ESCALATION", body)
         return {"ok": True, "result": eid, "action_id": aid, "genie_one": thread}
+
+    # -- level 5 (build 1: shadow only) ------------------------------------------------------
+    def monitor_dir(self) -> str:
+        import os
+        return os.path.dirname(self.path)
+
+    def load_frame(self, frame_id: str):
+        import json, os
+        p = os.path.join(self.monitor_dir(), "frames", f"{frame_id}.json")
+        if not os.path.isfile(p):
+            return None
+        with open(p) as f:
+            return json.load(f)
+
+    def _append_labelled(self, row: dict) -> None:
+        """One line of <status_dir>/monitor/labelled.jsonl (B3: gitignored, next to the journal)."""
+        import json, os
+        with open(os.path.join(self.monitor_dir(), "labelled.jsonl"), "a") as f:
+            f.write(json.dumps(row, sort_keys=True, default=str) + "\n")
+
+    def build_key(self) -> str:
+        """The followed build for per-build limits (B5): one journal is one build."""
+        mon = self.journal.get("monitor") or {}
+        return str(mon.get("started_at") or mon.get("build_job_id") or "journal")
+
+    def precondition_results(self, wave, uc_exists=None) -> list:
+        """Run wave `wave`'s preconditions now (W2 checks, seconds), for clear_owner_stop."""
+        from preconditions import run_preconditions
+        wv = next((w for w in self.manifest.get("waves") or [] if str(w.get("wave_id")) == str(wave)), None)
+        if wv is None or not self.build_root:
+            return []
+        if uc_exists is None:
+            from databricks.sdk import WorkspaceClient
+            from databricks.sdk.errors import NotFound, PermissionDenied
+            w = WorkspaceClient()
+            getters = {"catalog": w.catalogs.get, "schema": w.schemas.get, "table": w.tables.get, "volume": w.volumes.read}
+
+            def uc_exists(object_type, name):
+                try:
+                    getters[object_type](name)
+                    return True
+                except (NotFound, PermissionDenied):
+                    return False
+        return run_preconditions(wv.get("preconditions") or [], self.build_root, uc_exists)["results"]
+
+    def level5_check(self, proposal: dict, inputs: dict | None = None, classifier: dict | None = None,
+                     targets: list | None = None, run: dict | None = None) -> dict:
+        """Run the level 5 pipeline on the agent's proposal and record the frame (never acts).
+
+        proposal: {kind, stop, options[{id, action, args, summary}], chosen, evidence[]}.
+        inputs: what the kind helper needs (see level5_kinds); C14 adds run_id, task_keys and
+        failed_wave from `run` and the proposal when missing. classifier: {"choice", "confidence"} from
+        ai_decide (recorded only, B2). targets: names the chosen action touches (protection guard)."""
+        import json, os
+        import level5
+        check = self.guard("level5_check")
+        if check:
+            return self._refuse("level5_check", {"kind": (proposal or {}).get("kind")}, check, "level 5")
+        inp = dict(inputs or {})
+        stop = (proposal or {}).get("stop") or {}
+        if run:
+            inp.setdefault("run_id", str(run.get("run_id")))
+            inp.setdefault("task_keys", sorted({t.get("task_key") for t in run.get("tasks") or [] if t.get("task_key")}))
+        inp.setdefault("failed_wave", stop.get("wave"))
+        if (proposal or {}).get("kind") == "clear_owner_stop" and "precondition_results" not in inp and stop.get("wave"):
+            try:
+                inp["precondition_results"] = self.precondition_results(stop["wave"])
+            except Exception as e:  # recorded: the helper then escalates "not checked this tick"
+                inp["precondition_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        frame = level5.check(proposal or {}, {"manifest": self.manifest, "journal": self.journal,
+                                              "tick_run_id": self.tick_run_id, "now": self.now(),
+                                              "at": mj.now_iso(self.now()), "build_key": self.build_key(),
+                                              "inputs": inp, "classifier": classifier, "targets": targets or []})
+        d = os.path.join(self.monitor_dir(), "frames")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, f"{frame['frame_id']}.json"), "w") as f:
+            json.dump(frame, f, indent=2, default=str)
+        new = mj.copy_of(self.journal)
+        new.setdefault("frames", []).append({k: frame.get(k) for k in (
+            "frame_id", "at", "tick_run_id", "build_key", "kind", "verdict", "allowed_action", "proposal_sha")}
+            | {"reasons": (frame.get("reasons") or [])[:3]})
+        mj.save(self.path, self.journal, new)
+        self.journal = new
+        if frame["verdict"] in level5.COUNTED:
+            self._append_labelled({"source": "monitor", "frame_id": frame["frame_id"], "at": frame["at"],
+                                   "kind": frame["kind"], "build_key": frame["build_key"],
+                                   "shadow_option": str((proposal or {}).get("chosen") or ""),
+                                   "shadow_action": frame.get("allowed_action"), "proposal_sha": frame["proposal_sha"],
+                                   "classifier": next((c for c in frame["checks"] if c["name"] == "classifier.ai_decide"), None)})
+        aid = self._record("level5_check", {"kind": frame["kind"]}, frame["verdict"], "; ".join(frame["reasons"])[:500],
+                           frame_id=frame["frame_id"])
+        return {"ok": True, "result": frame["verdict"], "frame_id": frame["frame_id"], "frame": frame, "action_id": aid}
 
     def answer(self, escalation_id: str, answer: str, answered_by: str, via: str, close: bool = True) -> dict:
         """Record the owner's answer to an escalation (the agent then acts on the chosen option)."""
@@ -308,6 +419,14 @@ class Act:
             esc["closed_at"] = esc["answered_at"]
         mj.save(self.path, self.journal, new)
         self.journal = new
+        if esc.get("shadow_row_id"):  # label the level 5 shadow row (L200-03 3.6)
+            m = re.search(r"\d+", str(answer))
+            owner_option = m.group(0) if m else None
+            frame_choice = next((o.get("id") for o in esc.get("options") or [] if o.get("recommended")), None)
+            self._append_labelled({"labels_for": esc["shadow_row_id"], "at": mj.now_iso(self.now()),
+                                   "escalation": escalation_id, "owner_option": owner_option,
+                                   "frame_option": frame_choice, "answered_by": answered_by, "via": via,
+                                   "same_option": owner_option is not None and owner_option == frame_choice})
         aid = self._record("answer", {"escalation": escalation_id, "via": via}, "ok", "owner answer")
         return {"ok": True, "result": escalation_id, "action_id": aid}
 
@@ -323,9 +442,12 @@ class Act:
         aid = self._record("answer", {"escalation": escalation_id, "outcome": str(outcome)[:500]}, "ok", "closed")
         return {"ok": True, "result": escalation_id, "action_id": aid}
 
-    def repair(self, run_id, rerun_tasks: list, reason: str, rerun_dependent_tasks: bool = True) -> dict:
+    def repair(self, run_id, rerun_tasks: list, reason: str, rerun_dependent_tasks: bool = True, frame_id=None) -> dict:
         """Repair a finished run from the named task(s) with the run's own job parameters."""
         args = {"run_id": str(run_id), "rerun_tasks": list(rerun_tasks or []), "rerun_dependent_tasks": rerun_dependent_tasks}
+        if frame_id:
+            return self._refuse("repair", {**args, "frame_id": frame_id}, "live level 5 actions not built: frames are "
+                                "shadow only (escalate with the frame)", reason)
         if not rerun_tasks:
             return self._refuse("repair", args, "no rerun_tasks", reason)
         run = jobs_api.get_run(self.api, run_id, include_history="true")
@@ -356,10 +478,13 @@ class Act:
         aid = self._record("repair", {**args, "repair_id": resp.get("repair_id")}, "ok", reason)
         return {"ok": True, "result": resp.get("repair_id"), "action_id": aid}
 
-    def fresh_run(self, job_parameters: dict | None, only: list | None, reason: str) -> dict:
+    def fresh_run(self, job_parameters: dict | None, only: list | None, reason: str, frame_id=None) -> dict:
         """Start a fresh build run (for example restart_point.restart_plan's fresh_run)."""
         bj = str(self.params.get("build_job_id") or (self.journal.get("monitor") or {}).get("build_job_id") or "")
         args = {"job_id": bj, "job_parameters": dict(job_parameters or {}), "only": list(only or [])}
+        if frame_id:
+            return self._refuse("fresh_run", {**args, "frame_id": frame_id}, "live level 5 actions not built: frames "
+                                "are shadow only (escalate with the frame)", reason)
         first = self.is_first_run()
         check = self.guard("fresh_run", first_run=first)
         if check:

@@ -300,6 +300,16 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `answered_at` set and no `closed_at` (recorded by `monitor_ctl.py answer`) is also the owner's answer.
   `act.report` and `act.escalate` also post to the thread; never post to it yourself. Re-read the run and the branch, act only on the chosen option
   (guardrail 10), then call `act.close_escalation(id, outcome)` in the same tick.
+* **Level 5 (shadow only in this build).** At level 5, before you escalate a stop that a listed
+  `monitor_policy` kind could decide (restart point after a fix, an owner stop a wave precondition
+  covers, an artifact identical to its source), call `act.level5_check(proposal, inputs, classifier, targets, run)`:
+  `proposal` = `{kind, stop: {wave, precondition | target, ...}, options: [{id, action, args, summary}],
+  chosen, evidence}` with the options you would offer the owner; `inputs` = what the kind needs
+  (`changed_paths` from `git diff --name-only <synced head>..<fix head>`, the gate's artifact comparison;
+  preconditions are run for you). Then escalate as at level 4 with `frame_id=` the returned frame id:
+  the post recommends the frame's choice and shows the Level 5 block. Never act on a frame: `repair`
+  and `fresh_run` refuse a `frame_id`. Stops no listed kind covers (platform windows, blocked sessions)
+  escalate without a frame, and level 4 actions work as before.
 * **Write posts for a reader who glances (owner feedback 2026-12-30).** The post already opens with a
   headline and a context table (project, build, run link, wave, restarts, level): do not repeat them.
   Pass `status` (`passed`, `failed`, `running`, `paused`, `waiting`) and a short `title` (for example

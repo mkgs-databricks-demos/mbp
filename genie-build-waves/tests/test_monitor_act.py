@@ -78,7 +78,8 @@ def test_repair_refusals(tmp_path):
     act, _ = _act(tmp_path / "b", api=other)
     assert "belongs to job 8" in act.repair(100, ["w1_sync"], "x")["result"]
     act, _ = _act(tmp_path / "c", level="5")
-    assert "level 5 frames not built" in act.repair(100, ["w1_sync"], "x")["result"]
+    assert "live level 5 actions not built" in act.repair(100, ["w1_sync"], "x", frame_id="f-555-1")["result"]
+    assert "live level 5 actions not built" in act.fresh_run({}, None, "x", frame_id="f-555-1")["result"]
     act, path = _act(tmp_path / "d")
     act.journal["budget_used"] = {"repairs": 2, "fresh_runs": 1}
     mj.save(path, None, act.journal)
@@ -343,3 +344,64 @@ def test_end_tick_records_final_report_while_the_run_is_terminating(tmp_path):
     running = {**run, "tasks": [{"task_key": "w1_gate", "state": {"life_cycle_state": "RUNNING"}}]}
     act2.end_tick(running, branch_head="a" * 40, final_verdict="BUILD_PASSED")
     assert "final_report" not in mj.load(path2)
+
+
+def _l5_manifest():
+    return {"status_dir": ".s", "branch": "f", "workflow": {"mode": "git", "sync_branch": True},
+            "waves": [{"wave_id": "1", "sessions": [{"session_id": "01", "title": "01", "owned_paths": ["src/a/**"],
+                                                       "plan_file": "01.md"}]}],
+            "authorization_policy": {"monitor_policy": {"kinds": {"choose_restart_point": {}}}}}
+
+
+def test_level5_check_records_frame_row_and_labels_the_answer(tmp_path):
+    import json, os
+    act, path = _act(tmp_path, level="5", manifest=_l5_manifest())
+    act.poster = lambda text, cid: {"status": 200, "conversation_id": "c"}
+    posts = []
+    act.poster = lambda text, cid: (posts.append(text), {"status": 200, "conversation_id": "c"})[1]
+    run = {"run_id": 100, "tasks": [{"task_key": k} for k in ("w1_sync", "w1_sessions", "w1_gate", "build_verdict")]}
+    prop = {"kind": "choose_restart_point", "stop": {"wave": "1"}, "chosen": "1",
+            "options": [{"id": "1", "action": "repair", "args": {"rerun_tasks": ["w1_sync"]}},
+                        {"id": "2", "action": "none", "args": {}}]}
+    r = act.level5_check(prop, {"changed_paths": ["src/a/x.py"],
+                                "session_runs": {"01": {"status": "fail", "iteration_failed": True, "pass": "first"}}},
+                         classifier={"choice": "choose_restart_point", "confidence": 0.9}, run=run)
+    assert r["result"] == "shadow" and r["frame_id"] == "f-555-1"
+    mdir = os.path.dirname(path)
+    assert os.path.isfile(os.path.join(mdir, "frames", "f-555-1.json"))
+    j = mj.load(path)
+    assert j["frames"][0]["verdict"] == "shadow" and j["actions"][-1]["frame_id"] == "f-555-1"
+    rows = [json.loads(x) for x in open(os.path.join(mdir, "labelled.jsonl"))]
+    assert rows[0]["shadow_option"] == "1" and rows[0]["classifier"]["ok"] is True
+    # escalate with the frame: option matching the frame's action is recommended; post has the Level 5 block
+    act.escalate(100, "1", "session 01 failed; fix pushed", [
+        {"summary": "Leave failed", "action": "none", "args": {}},
+        {"summary": "Repair from w1_sync", "action": "repair", "args": {"rerun_tasks": ["w1_sync"], "rerun_dependent_tasks": True}}],
+        frame_id="f-555-1")
+    e = mj.load(path)["escalations"][0]
+    assert [o["recommended"] for o in e["options"]] == [False, True] and e["shadow_row_id"] == "f-555-1"
+    assert "**Level 5 (shadow)**" in posts[-1] and "would choose option **2**" in posts[-1]
+    act.answer(e["id"], "2", "owner", "genie_one")
+    rows = [json.loads(x) for x in open(os.path.join(mdir, "labelled.jsonl"))]
+    assert rows[-1]["labels_for"] == "f-555-1" and rows[-1]["same_option"] is True and rows[-1]["owner_option"] == "2"
+
+
+def test_level5_check_needs_level_5_and_escalate_frames_are_not_counted(tmp_path):
+    import os
+    act, path = _act(tmp_path / "a", level="4", manifest=_l5_manifest())
+    assert "does not allow level5_check" in act.level5_check({"kind": "choose_restart_point"})["result"]
+    act, path = _act(tmp_path / "b", level="5", manifest=_l5_manifest())
+    r = act.level5_check({"kind": "run_named_job", "options": [], "chosen": "1"})
+    assert r["result"] == "escalate"
+    assert not os.path.exists(os.path.join(os.path.dirname(path), "labelled.jsonl"))
+
+
+def test_precondition_results_run_now(tmp_path):
+    root = tmp_path / "root"
+    (root / "flags").mkdir(parents=True)
+    (root / "flags" / "ok").write_text("x")
+    m = {"status_dir": ".s", "waves": [{"wave_id": "2", "preconditions": [
+        {"name": "flag", "check": "file_exists", "path": "flags/ok"}]}]}
+    act, _ = _act(tmp_path / "a", level="5", manifest=m)
+    act.build_root = str(root)
+    assert act.precondition_results("2", uc_exists=lambda t, n: True)[0]["result"] == "pass"

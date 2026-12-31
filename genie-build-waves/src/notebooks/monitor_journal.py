@@ -12,7 +12,7 @@ import json
 import os
 from datetime import datetime, timezone
 
-APPEND_ONLY = ("actions", "escalations", "spikes")
+APPEND_ONLY = ("actions", "escalations", "spikes", "frames")
 ESCALATION_UPDATABLE = ("reminded_at", "answered_at", "answer", "answered_by", "via", "closed_at")
 
 
