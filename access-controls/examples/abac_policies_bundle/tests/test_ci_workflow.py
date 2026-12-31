@@ -1,4 +1,4 @@
-"""Checks on the access-controls CI workflow (staged copy, or the repo-root copy once moved)."""
+"""Checks on the access-controls CI workflow (.github/workflows/access-controls-ci.yml)."""
 
 import re
 

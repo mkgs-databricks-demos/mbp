@@ -1,12 +1,11 @@
 # CI for access-controls (examples/abac_policies_bundle).
 #
-# Staged under access-controls/ci/github/workflows/; the owner moves it to
-# <repo root>/.github/workflows/ (see access-controls/ci/README.md). Paths in
-# `on:` are relative to the repository root; `run` steps start in the bundle.
+# Lives at <repo root>/.github/workflows/ (moved from access-controls/ci/github/workflows/).
+# Paths in `on:` are relative to the repository root; `run` steps start in the bundle.
 #
 # Every `uses:` is pinned to a reviewed release commit SHA with the release tag
-# in a trailing comment (pinning rule: ci/README.md; enforced by
-# tests/test_ci_workflow.py).
+# in a trailing comment (pinning rule: access-controls/ci/README.md; enforced by
+# access-controls/examples/abac_policies_bundle/tests/test_ci_workflow.py).
 name: access-controls-ci
 
 on:

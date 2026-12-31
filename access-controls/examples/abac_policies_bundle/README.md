@@ -142,7 +142,7 @@ pytest                      # from this folder
 - The rules live in `src/pipelines/common/rules.py`, so the pipelines and the tests run the same code.
 - `tests/test_ci_workflow.py`: the CI workflow pins every action to a release SHA, triggers on `access-controls/**`, and runs the rule tests with `REQUIRE_SPARK=1`.
 - Lint: `ruff check . && ruff format --check .` (rule set pinned in `pyproject.toml`).
-- CI: `access-controls/ci/github/workflows/access-controls-ci.yml` runs lint, the tests (PySpark 3.5 and 4.0) and, when OIDC variables are set, `bundle validate`. It is staged; move it to `.github/workflows/` as `access-controls/ci/README.md` describes.
+- CI: `.github/workflows/access-controls-ci.yml` runs lint, the tests (PySpark 3.5 and 4.0) and, when OIDC variables are set, `bundle validate`, on pull requests that touch `access-controls/**`. See `access-controls/ci/README.md`.
 
 ## Persona tests (workspace)
 `src/persona_tests_regional.py` checks what each persona actually sees after the three regional jobs have run.

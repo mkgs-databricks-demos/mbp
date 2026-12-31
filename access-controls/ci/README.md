@@ -1,12 +1,12 @@
-# CI for access-controls (staged)
+# CI for access-controls
 
-Build sessions write only inside the `access-controls` folder, so repository-root CI files are **staged here** and moved by the owner.
+The workflow lives at the repository root in `.github/workflows/access-controls-ci.yml`. It was first staged in this folder and moved on 2026-12-30.
 
 ## Files
 
-| Staged file | Moves to (repository root) | What it does |
+| Workflow | Was staged at | What it does |
 |---|---|---|
-| `ci/github/workflows/access-controls-ci.yml` | `.github/workflows/access-controls-ci.yml` | Runs on pull requests that touch `access-controls/**`. Jobs: `lint` (ruff check + format check), `test` (pytest with a local SparkSession, matrix: PySpark 3.5 and 4.0; `REQUIRE_SPARK=1` so the rule tests fail instead of skipping if Spark cannot start), `bundle-validate` (`databricks bundle validate --strict -t dev` with GitHub OIDC; skipped until the variables below are set) |
+| `.github/workflows/access-controls-ci.yml` | `access-controls/ci/github/workflows/access-controls-ci.yml` | Runs on pull requests that touch `access-controls/**`. Jobs: `lint` (ruff check + format check), `test` (pytest with a local SparkSession, matrix: PySpark 3.5 and 4.0; `REQUIRE_SPARK=1` so the rule tests fail instead of skipping if Spark cannot start), `bundle-validate` (`databricks bundle validate --strict -t dev` with GitHub OIDC; skipped until the variables below are set) |
 
 ## Local equivalents
 
@@ -39,16 +39,8 @@ Every `uses:` that is not a local path (`./...`) is pinned to the **full 40-hex 
 * Never a tag (`@v4`), a branch (`@main`) or a short SHA.
 * To upgrade, change the SHA and the tag comment together, in one reviewed change.
 * Java comes from the runner image (`JAVA_HOME_17_X64`), so no `setup-java` action is needed.
-* `examples/abac_policies_bundle/tests/test_ci_workflow.py` enforces the pins, the trigger paths, the working directory and `REQUIRE_SPARK`.
+* `examples/abac_policies_bundle/tests/test_ci_workflow.py` enforces the pins, the trigger paths, the working directory and `REQUIRE_SPARK` on `.github/workflows/access-controls-ci.yml`.
 
-## Owner step: move the workflow to the repository root
+## Changing the workflow
 
-From the repository root, on a feature branch:
-
-```bash
-mkdir -p .github/workflows
-git mv access-controls/ci/github/workflows/access-controls-ci.yml .github/workflows/access-controls-ci.yml
-git status --short
-```
-
-Then `tests/test_ci_workflow.py` checks `<repo root>/.github/workflows/access-controls-ci.yml` instead of the staged copy.
+Edit `.github/workflows/access-controls-ci.yml` directly. Pushing a change to a workflow file needs a GitHub token or connection with the `workflow` scope.

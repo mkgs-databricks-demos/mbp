@@ -67,3 +67,8 @@ Matthew Giglia | Field Engineering
 ## Follow-up (same day): illustrative-only notice
 - Added an "Illustrative examples only: not deployed" notice to the access-controls README (top, and on the bundle row)
   and to the bundle README. Nothing in `examples/` has been validated, deployed or run in a workspace.
+
+## Follow-up (same day): CI workflow moved
+- Moved the workflow from `access-controls/ci/github/workflows/` to `.github/workflows/access-controls-ci.yml` and updated
+  its header, `ci/README.md` and the bundle README. `tests/test_ci_workflow.py` now reads the repo-root copy.
+- Prepared a corrected commit message for 49ada88 (subject + body); the amend and force-push are run by the owner.
