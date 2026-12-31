@@ -1,0 +1,5 @@
+# Sessions Index
+
+Reverse-chronological list of build session summaries.
+
+* 2026-12-31 | wave 1 | session 01 | Writer | edit | pass | [2026-12-31_w1-01-writer.md](2026-12-31_w1-01-writer.md)
