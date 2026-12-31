@@ -449,3 +449,12 @@ def test_answer_labels_the_newest_shadow_frame_not_an_escalated_one(tmp_path):
     assert len(lab) == 1 and lab[0]["labels_for"] == r2["frame_id"] and lab[0]["frame_option"] == "1" and lab[0]["same_option"]
     # an answer in words labels nothing
     act2, path2 = _act(tmp_path / "b", level="5", manifest=_l5_manifest())
+
+
+def test_answer_option_parsing():
+    from monitor_act import answer_option
+    opts = [{"id": "1"}, {"id": "2"}, {"id": "3"}]
+    assert answer_option("1", opts) == "1" and answer_option("option 2", opts) == "2"
+    assert answer_option(" 3. go ahead", opts) == "3" and answer_option("1 - repair", opts) == "1"
+    assert answer_option("I created mc4/flags/ready.flag.", opts) is None   # MC4 F5
+    assert answer_option("4", opts) is None and answer_option("12", opts) is None

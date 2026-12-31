@@ -57,6 +57,20 @@ def _option(i: int, o) -> dict:
     return out
 
 
+_ANSWER = re.compile(r"^\s*(?:option\s*)?#?(\d+)\s*(?:$|[.):,;!-]|\s)", re.I)
+
+
+def answer_option(answer, options) -> str | None:
+    """The option number an owner answer starts with ("1", "option 2", "1. go ahead"), only when it is one
+    of the escalation's option ids; None for an answer in words (MC4 F5: "I created mc4/flags/..." was
+    read as option 4)."""
+    m = _ANSWER.match(str(answer or ""))
+    if not m:
+        return None
+    ids = {str(o.get("id")) for o in options or []}
+    return m.group(1) if (not ids or m.group(1) in ids) else None
+
+
 def repair_parameters(run: dict) -> dict:
     """The run's own job parameters for runs/repair: each parameter's value, else its default; a
     parameter with neither (or an empty one) is left out, because runs/repair rejects an entry without a
@@ -464,9 +478,8 @@ class Act:
         mj.save(self.path, self.journal, new)
         self.journal = new
         frame = self.shadow_frame_for(esc)
-        m = re.search(r"\d+", str(answer))
-        if frame and m:  # label the level 5 shadow row (L200-03 3.6) with the owner's option number
-            owner_option = m.group(0)
+        owner_option = answer_option(answer, esc.get("options") or [])
+        if frame and owner_option:  # label the level 5 shadow row (L200-03 3.6) with the owner's option number
             frame_choice = self.frame_option(frame, esc.get("options") or [])
             self._append_labelled({"labels_for": frame["frame_id"], "at": mj.now_iso(self.now()),
                                    "escalation": escalation_id, "owner_option": owner_option,
