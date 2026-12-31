@@ -329,3 +329,17 @@ def test_deleted_configured_thread_is_replaced(tmp_path):
     r = act.report("x")
     assert r["genie_one"]["conversation_id"] == "fresh" and r["genie_one"]["vars_file"] == "written"
     assert json.loads(vars_file.read_text())["genie_one_conversation_id"] == "fresh"
+
+
+def test_end_tick_records_final_report_while_the_run_is_terminating(tmp_path):
+    # MC3c F8: build_verdict ended while the run was still TERMINATING; the final report was dropped and
+    # the next ticks woke the agent again and repeated the report.
+    act, path = _act(tmp_path, level="4")
+    run = {**FakeApi().run, "state": {"life_cycle_state": "TERMINATING"},
+           "tasks": [{"task_key": "build_verdict", "state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"}}]}
+    act.end_tick(run, branch_head="a" * 40, final_verdict="BUILD_PASSED")
+    assert mj.load(path)["final_report"]["verdict"] == "BUILD_PASSED"
+    act2, path2 = _act(tmp_path / "b", level="4")
+    running = {**run, "tasks": [{"task_key": "w1_gate", "state": {"life_cycle_state": "RUNNING"}}]}
+    act2.end_tick(running, branch_head="a" * 40, final_verdict="BUILD_PASSED")
+    assert "final_report" not in mj.load(path2)

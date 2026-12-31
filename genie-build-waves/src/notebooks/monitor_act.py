@@ -406,7 +406,12 @@ class Act:
             if seen_answers:  # read when the tick opened: a later answer still wakes the next tick
                 new["cursor"]["last_owner_item_id"] = seen_answers[-1]["id"]
             life = (run.get("state") or {}).get("life_cycle_state")
-            if final_verdict and life in ("TERMINATED", "SKIPPED", "INTERNAL_ERROR"):
+            # MC3c F8: build_verdict can finish while the run is still TERMINATING; all tasks ended is
+            # enough (the signature covers task states, not the run's own state, so it still matches).
+            tasks_done = bool(run.get("tasks")) and all(
+                ((t.get("state") or {}).get("life_cycle_state") or "") in ("TERMINATED", "SKIPPED", "INTERNAL_ERROR")
+                for t in run.get("tasks") or [])
+            if final_verdict and (life in ("TERMINATED", "SKIPPED", "INTERNAL_ERROR") or tasks_done):
                 new["final_report"] = {"run_id": str(run.get("run_id")), "at": mj.now_iso(self.now()),
                                        "verdict": final_verdict, "sig": sig,
                                        "repair_count": new["cursor"].get("repair_count")}
