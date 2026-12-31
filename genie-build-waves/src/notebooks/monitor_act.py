@@ -339,6 +339,32 @@ class Act:
         with open(p) as f:
             return json.load(f)
 
+    def shadow_frame_for(self, esc: dict):
+        """The shadow frame an answer to `esc` labels (MC4 F5): the escalation's own frame when it is a
+        shadow frame, else the newest shadow frame recorded after the escalation opened for the same run
+        (the agent re-checked after an answer in words and reported instead of escalating again)."""
+        own = self.load_frame(esc["shadow_row_id"]) if esc.get("shadow_row_id") else None
+        if own and own.get("verdict") == "shadow":
+            return own
+        opened = str(esc.get("opened_at") or "")
+        for f in reversed(self.journal.get("frames") or []):
+            if f.get("verdict") == "shadow" and str(f.get("at") or "") >= opened:
+                fr = self.load_frame(f.get("frame_id"))
+                if fr and str(((fr.get("proposal") or {}).get("stop") or {}).get("run_id") or esc.get("run_id")) == str(esc.get("run_id")):
+                    return fr
+        return None
+
+    @staticmethod
+    def frame_option(frame: dict, options: list):
+        """The id of the option whose action and args the frame allows, or None."""
+        import level5_kinds as lk
+        want = frame.get("allowed_action")
+        for o in options or []:
+            na = lk.norm_action(o)
+            if want and na and lk._same(want, na):
+                return str(o.get("id"))
+        return None
+
     def _append_labelled(self, row: dict) -> None:
         """One line of <status_dir>/monitor/labelled.jsonl (B3: gitignored, next to the journal)."""
         import json, os
@@ -437,14 +463,15 @@ class Act:
             esc["closed_at"] = esc["answered_at"]
         mj.save(self.path, self.journal, new)
         self.journal = new
-        if esc.get("shadow_row_id"):  # label the level 5 shadow row (L200-03 3.6)
-            m = re.search(r"\d+", str(answer))
-            owner_option = m.group(0) if m else None
-            frame_choice = next((o.get("id") for o in esc.get("options") or [] if o.get("recommended")), None)
-            self._append_labelled({"labels_for": esc["shadow_row_id"], "at": mj.now_iso(self.now()),
+        frame = self.shadow_frame_for(esc)
+        m = re.search(r"\d+", str(answer))
+        if frame and m:  # label the level 5 shadow row (L200-03 3.6) with the owner's option number
+            owner_option = m.group(0)
+            frame_choice = self.frame_option(frame, esc.get("options") or [])
+            self._append_labelled({"labels_for": frame["frame_id"], "at": mj.now_iso(self.now()),
                                    "escalation": escalation_id, "owner_option": owner_option,
                                    "frame_option": frame_choice, "answered_by": answered_by, "via": via,
-                                   "same_option": owner_option is not None and owner_option == frame_choice})
+                                   "same_option": frame_choice is not None and owner_option == frame_choice})
         aid = self._record("answer", {"escalation": escalation_id, "via": via}, "ok", "owner answer")
         return {"ok": True, "result": escalation_id, "action_id": aid}
 

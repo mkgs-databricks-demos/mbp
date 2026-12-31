@@ -422,3 +422,30 @@ def test_level5_escalation_needs_a_frame_or_a_skip_reason(tmp_path):
     assert r["ok"] is True and mj.load(path)["actions"][-1]["args"]["level5_skip"].startswith("platform")
     act4, _ = _act(tmp_path / "b", level="4", manifest=_l5_manifest())
     assert act4.escalate(100, "2", "x", ["y"])["ok"] is True
+
+
+def test_answer_labels_the_newest_shadow_frame_not_an_escalated_one(tmp_path):
+    # MC4 F5: e-0003 carried an `escalate` frame; after an answer in words the agent re-checked (shadow
+    # frame) and reported. The owner's "1" must label the shadow frame, with the frame's option.
+    import json, os
+    act, path = _act(tmp_path, level="5", manifest=_l5_manifest())
+    act.poster = lambda text, cid: {"status": 200, "conversation_id": "c"}
+    run = {"run_id": 100, "tasks": [{"task_key": k} for k in ("w1_sync", "w1_sessions", "w1_gate", "build_verdict")]}
+    bad = {"kind": "choose_restart_point", "stop": {"wave": "1"}, "chosen": "1",
+           "options": [{"id": "1", "action": "repair", "args": {"rerun_tasks": ["w9_sync"]}}]}
+    r1 = act.level5_check(bad, {"changed_paths": ["src/a/x.py"],
+                                "session_runs": {"01": {"status": "fail", "iteration_failed": True, "pass": "first"}}}, run=run)
+    assert r1["result"] == "escalate"
+    act.escalate(100, "1", "stop", [{"summary": "repair w1", "action": "repair", "args": {"rerun_tasks": ["w1_sync"]}},
+                                    {"summary": "nothing", "action": "none", "args": {}}], frame_id=r1["frame_id"])
+    good = {**bad, "options": [{"id": "1", "action": "repair", "args": {"rerun_tasks": ["w1_sync"]}}]}
+    r2 = act.level5_check(good, {"changed_paths": ["src/a/x.py"],
+                                 "session_runs": {"01": {"status": "fail", "iteration_failed": True, "pass": "first"}}}, run=run)
+    assert r2["result"] == "shadow"
+    e = mj.load(path)["escalations"][0]
+    act.answer(e["id"], "1", "owner", "genie_one")
+    rows = [json.loads(x) for x in open(os.path.join(os.path.dirname(path), "labelled.jsonl"))]
+    lab = [x for x in rows if x.get("labels_for")]
+    assert len(lab) == 1 and lab[0]["labels_for"] == r2["frame_id"] and lab[0]["frame_option"] == "1" and lab[0]["same_option"]
+    # an answer in words labels nothing
+    act2, path2 = _act(tmp_path / "b", level="5", manifest=_l5_manifest())

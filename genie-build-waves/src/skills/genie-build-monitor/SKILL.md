@@ -317,8 +317,9 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   (`PRECONDITION_FAILED`) is a `clear_owner_stop` stop: check it even while the precondition still fails
   (the frame then escalates with the precondition's hint). In shadow mode, when the owner answers
   in words (no option number) and the stop is a listed kind, run `level5_check` again with what changed;
-  if the frame is `shadow`, escalate with it so the owner confirms the option by number (that confirmation
-  is the label). An option number is acted on directly, as at level 4.
+  if the frame is `shadow`, ask the owner to confirm by option number (a report is enough while the
+  escalation is still open: C14 labels the newest shadow frame with that answer). An option number is
+  acted on directly, as at level 4.
 * **Write posts for a reader who glances (owner feedback 2026-12-30).** The post already opens with a
   headline and a context table (project, build, run link, wave, restarts, level): do not repeat them.
   Pass `status` (`passed`, `failed`, `running`, `paused`, `waiting`) and a short `title` (for example
