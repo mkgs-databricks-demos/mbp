@@ -30,6 +30,8 @@ A field run on a large CPG supply-chain use case (10-13 source schemas) timed ou
 
 The session list of each wave is rendered into the job's `for_each` inputs at setup. A session cannot create new sessions, and Genie Code tasks cannot be defined through bundles or the Jobs API (UI only, per the public docs; the framework creates them through its setup notebook). So the number of discovery sessions must be fixed before the run. Build 3b renders a fixed number of slots (`04-01` .. `04-NN`) at scaffold time from the `max_concurrent_sessions` setting; session 01 decides at run time how many of them have work. An empty slot ends `pass` with detail `not triggered: no shard assigned`, the pattern build 2 already uses for required checks.
 
+> **Superseded by review decisions R1, R2 and D18 (2026-12-31):** discovery runs as framework **fan-out sessions**: a sub-job sized at run time from the shard plan, with shard session ids `04.sNN` (context `03.sNN`). No fixed slots are rendered at scaffold. See `../design/small-builds-review-decisions.md`.
+
 ### 2. Task budget is not the constraint
 
 Per genie-build-waves, each wave costs 4 tasks (sessions `for_each`, integrate, gate, gate check) plus 3 per continuation pass plus 2 for Branch Sync in `hybrid` workflows. The run kit's 18 waves with their current pass settings come to about 225 tasks. Adding waves `1b` (merges) and `1c` (ontology snippets) with 2 passes each adds 24 tasks; a separate wave for agent composition (build 7) adds 12. The total stays under 300, well below 1,000. The slots themselves are `for_each` iterations, not tasks.
@@ -69,7 +71,7 @@ The context skill budgets 50 files per run and 20 pages per PDF. Per-file slots 
 | 3b-S1 | Concurrent Genie Code sessions per identity | 20 no-op sessions at concurrency 20, build identity | No start error after retries; record the highest clean concurrency |
 | 3b-S2 | Minutes per profiled table | One 30-table shard on a public sample catalog | Session ends `pass` within 120 minutes, progress recorded per table |
 | 3b-S3 | Warehouse behaviour at 20 profilers | Same run, query history for queue time | Peak queued queries recorded; sizing rule confirmed |
-| 3b-S4 | Session id format | Setup on a manifest with ids `04-01` and `04m` | Setup accepts the ids and task keys render |
+| 3b-S4 | Session id format | Setup on a manifest with ids `04.s01`, `04.s02` and `04m` (fan-out shard ids per review decision R1) | Setup accepts the ids and task keys render |
 | 3b-S5 | Automation count | Count Genie automations after setup of an instance with 20-slot waves | Count recorded against the 200 figure |
 
 ## Open questions
