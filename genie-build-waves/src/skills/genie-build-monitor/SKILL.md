@@ -262,7 +262,7 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   Give escalation options as plain text without numbers; mark the recommended one with `{"summary": ...,
   "recommended": True}`.
 * **Write posts a reviewer can act on without opening anything else.** Pass the context:
-  `act.report(text, run_id=..., wave=...)`; `act.escalate(run_id, wave, stop, options, reason,
+  `act.report(text, run_id=..., wave=..., status=..., title=...)`; `act.escalate(run_id, wave, stop, options, reason,
   evidence=[...], done=[...], session=...)`. `stop` is one plain sentence (what is wrong and why the monitor
   stopped); `evidence` quotes the lines that show it (status file field and value, gate problem, error text,
   with the file path); `done` lists what the monitor already did (repairs used, posts, checks). Each option
@@ -300,6 +300,18 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `answered_at` set and no `closed_at` (recorded by `monitor_ctl.py answer`) is also the owner's answer.
   `act.report` and `act.escalate` also post to the thread; never post to it yourself. Re-read the run and the branch, act only on the chosen option
   (guardrail 10), then call `act.close_escalation(id, outcome)` in the same tick.
+* **Write posts for a reader who glances (owner feedback 2026-12-30).** The post already opens with a
+  headline and a context table (project, build, run link, wave, restarts, level): do not repeat them.
+  Pass `status` (`passed`, `failed`, `running`, `paused`, `waiting`) and a short `title` (for example
+  "Wave 1 passed · BUILD_PASSED" or "Wave 1 running · 1 of 2 sessions done"). Write `text` as short
+  Markdown, at most about 15 lines:
+  * `**Sessions**` as a table: `| Session | Status | Note |` (one row each; ✅ complete, ❌ failed,
+    ⛔ blocked, 🔄 running).
+  * `**Verdict**` one line when the build has one; `**Problems**` as bullets, or "none".
+  * `**Action**` one line (what you did, or "none" and why); `**Next**` one line when something is
+    expected (a push, the owner's answer, a reminder time).
+  Separate these lines with blank lines (single line breaks run together). Put commit SHAs (12
+  characters), task states and parameter overrides in one final italic `_…_` line, not in the body.
 * **Escalate, then end the tick.** `act.escalate` records the stop and its options; the tick's
   `tick_report` task then fails with `ESCALATION: ...`, which emails the owner. Do not wait for an answer.
 * **Platform start failures:** a session whose every Genie Code attempt failed at about 55 s with no

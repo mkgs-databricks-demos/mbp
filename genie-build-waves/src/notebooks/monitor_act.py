@@ -254,7 +254,7 @@ class Act:
         return None
 
     # -- actions ----------------------------------------------------------------------------
-    def report(self, text: str, run_id=None, wave=None) -> dict:
+    def report(self, text: str, run_id=None, wave=None, status: str | None = None, title: str | None = None) -> dict:
         """Record a report (one post per tick at most) and post it with its context to the thread."""
         posted = [a for a in self.journal.get("actions") or [] if a.get("kind") == "post"
                   and a.get("tick_run_id") == self.tick_run_id]
@@ -264,7 +264,8 @@ class Act:
         if check:
             return self._refuse("post", {"text": text[:4000]}, check, "report")
         marker = f"[gbw-monitor tick {self.tick_run_id}]"
-        thread = self._post_thread("REPORT", oc.report_body(self.post_context(run_id, wave), text))
+        thread = self._post_thread("REPORT", oc.report_body(self.post_context(run_id, wave), text,
+                                                                   status=status, title=title))
         aid = self._record("post", {"text": f"{marker}\n{text}"[:4000], "genie_one": thread}, "ok", "report")
         return {"ok": True, "result": "recorded", "action_id": aid, "genie_one": thread}
 

@@ -222,29 +222,66 @@ def escalation_body(ctx: dict, stop: str, evidence: list, done: list, options: l
     options: [{"id", "summary", "recommended", "effect" (what happens if chosen), "action" (C14 action,
     e.g. "repair"), "args" (e.g. {"rerun_tasks": ["w1_sync"]})}]. The JSON block lets the next tick map
     the owner's answer ("1") to exactly the action that was offered."""
-    lines = context_lines(ctx) + ["", f"What happened: {stop}"]
+    lines = headline("escalation", f"Decision needed ({escalation_id})") + context_table(ctx)
+    lines += ["**What happened**", "", stop.strip()]
     if evidence:
-        lines += ["", "Evidence:"] + [f"- {e}" for e in evidence[:12]]
+        lines += ["", "**Evidence**", ""] + [f"- {e}" for e in evidence[:12]]
     if done:
-        lines += ["", "What the monitor already did:"] + [f"- {d}" for d in done[:8]]
-    lines += ["", "Options:"]
+        lines += ["", "**What the monitor already did**", ""] + [f"- {d}" for d in done[:8]]
+    lines += ["", "**Options**", ""]
     for o in options or []:
-        lines.append(f"{o.get('id')}. {o.get('summary')}{' (recommended)' if o.get('recommended') else ''}")
+        lines.append(f"{o.get('id')}. **{o.get('summary')}**{' \u2b50 recommended' if o.get('recommended') else ''}")
         if o.get("effect"):
-            lines.append(f"   Effect: {o['effect']}")
-    lines += ["", "How to answer: reply in this thread with the option number (for example \"1\"); add a sentence "
-              "if you changed something outside Git (a file, a setting, a grant) so the monitor can check it."
+            lines.append(f"   - Effect: {o['effect']}")
+    lines += ["", "**How to answer**", "",
+              "> Reply in this thread with the option number (for example `1`). Add a sentence if you changed "
+              "something outside Git (a file, a setting, a grant) so the monitor can check it."
               + (f" A reminder is posted at {reminder_at} if there is no answer." if reminder_at else "")]
     data = {"escalation_id": escalation_id, "run_id": str((ctx or {}).get("run_id") or ""),
             "wave": str((ctx or {}).get("wave") or ""),
             "options": [{k: o.get(k) for k in ("id", "action", "args") if o.get(k) is not None} for o in options or []]}
-    lines += ["", "monitor-data (for the monitor agent; reviewers can ignore):",
+    lines += ["", "_monitor-data (for the monitor agent; reviewers can ignore)_",
               "```json", json.dumps(data, separators=(",", ":")), "```"]
     return "\n".join(lines)
 
+STATUS_ICONS = {"passed": "\u2705", "failed": "\u274c", "running": "\U0001f504", "paused": "\u23f8\ufe0f",
+                "waiting": "\u23f3", "escalation": "\u26a0\ufe0f", "info": "\u2139\ufe0f"}
 
-def report_body(ctx: dict, text: str) -> str:
-    return "\n".join(context_lines(ctx) + ["", text.strip()])
+
+def headline(status: str | None, title: str | None) -> list:
+    """A one-line heading a reader takes in at a glance (owner feedback 2026-12-30)."""
+    if not (status or title):
+        return []
+    icon = STATUS_ICONS.get(str(status or "").lower(), "")
+    return [f"### {icon + ' ' if icon else ''}{(title or str(status)).strip()}", ""]
+
+
+def context_table(ctx: dict) -> list:
+    """The post's context as a two-column Markdown table (Genie One renders it)."""
+    c = ctx or {}
+    rows = []
+    if c.get("project"):
+        rows.append(("Project", f"{c['project']}" + (f" \u00b7 `{c['project_root']}`" if c.get("project_root") else "")))
+    if c.get("build") or c.get("build_job_id"):
+        extra = " \u00b7 ".join(x for x in (f"instance {c['instance']}" if c.get("instance") else "",
+                                             f"job {c['build_job_id']}" if c.get("build_job_id") else "") if x)
+        rows.append(("Build", f"{c.get('build') or '(no build label)'}" + (f" \u00b7 {extra}" if extra else "")))
+    if c.get("run_id"):
+        run = f"[{c['run_id']}]({c['run_url']})" if c.get("run_url") else str(c["run_id"])
+        rows.append(("Run", run + (f" \u00b7 repair {c['repair_id']}" if c.get("repair_id") else "")))
+    if c.get("wave"):
+        rows.append(("Wave", f"{c['wave']}" + (f" \u00b7 session {c['session']}" if c.get("session") else "")))
+    if c.get("budget"):
+        rows.append(("Restarts used", c["budget"]))
+    if c.get("level"):
+        rows.append(("Monitor level", c["level"]))
+    if not rows:
+        return []
+    return ["| | |", "|---|---|"] + [f"| **{k}** | {str(v).replace('|', '/')} |" for k, v in rows] + [""]
+
+
+def report_body(ctx: dict, text: str, status: str | None = None, title: str | None = None) -> str:
+    return "\n".join(headline(status, title) + context_table(ctx) + [text.strip()])
 
 
 def parse_monitor_data(text: str):

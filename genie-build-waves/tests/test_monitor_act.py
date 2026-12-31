@@ -242,7 +242,7 @@ def test_report_and_escalate_post_to_the_thread_and_keep_its_id(tmp_path):
     assert r["genie_one"]["conversation_id"] == "conv-1" and mj.load(path)["genie_one"]["conversation_id"] == "conv-1"
     assert posts[0][1] is None and posts[0][0].startswith("[gbw-monitor tick 555] REPORT:")
     act.escalate(100, "1", "session 02 blocked", [{"summary": "remove the flag", "recommended": True}])
-    assert posts[1][1] == "conv-1" and "1. remove the flag (recommended)" in posts[1][0]
+    assert posts[1][1] == "conv-1" and "1. **remove the flag** \u2b50 recommended" in posts[1][0]
 
 
 def test_thread_failure_never_blocks_the_action(tmp_path):
@@ -275,8 +275,8 @@ def test_escalation_keeps_option_actions_and_posts_context(tmp_path):
          "action": "repair", "args": {"rerun_tasks": ["w1_sync"]}}], evidence=["02.json: blocked"], session="02")
     opt = mj.load(path)["escalations"][0]["options"][0]
     assert opt["action"] == "repair" and opt["args"] == {"rerun_tasks": ["w1_sync"]} and opt["effect"] == "re-runs 02 only"
-    assert "Run: 100 https://h/jobs/7/runs/100" in posts[0] and "Evidence:" in posts[0] and "monitor-data" in posts[0]
-    assert "Project: mc3" in posts[0]  # from the build job's name when the manifest has no name
+    assert "| **Run** | [100](https://h/jobs/7/runs/100) |" in posts[0] and "**Evidence**" in posts[0]
+    assert "monitor-data" in posts[0] and "| **Project** | mc3" in posts[0]  # from the build job's name when the manifest has no name
 
 
 def test_thread_id_found_when_the_stream_has_none(tmp_path, monkeypatch):

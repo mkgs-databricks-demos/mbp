@@ -80,10 +80,12 @@ def test_escalation_body_has_context_effects_and_machine_block():
     body = escalation_body(ctx, "Session 02 is blocked on a manual prerequisite.",
                            [".build-status/100/02.json: status=blocked, blocked_on=external_fix"],
                            ["no repairs yet"], opts, "e-0001")
-    for needle in ("Project: mc3 (/Workspace/p)", "Build: mc3-1 (instance -mc3; build job 7)", "Run: 100 https://h/jobs/7/runs/100",
-                   "Wave: 1 / session 02", "Restarts used: 0 of 2", "Evidence:", "What the monitor already did:",
-                   "1. Delete the flag, then I repair from w1_sync (recommended)", "Effect: re-runs session 02 only",
-                   "How to answer: reply in this thread with the option number"):
+    for needle in ("### \u26a0\ufe0f Decision needed (e-0001)", "| **Project** | mc3 \u00b7 `/Workspace/p` |",
+                   "| **Build** | mc3-1 \u00b7 instance -mc3 \u00b7 job 7 |", "| **Run** | [100](https://h/jobs/7/runs/100) |",
+                   "| **Wave** | 1 \u00b7 session 02 |", "| **Restarts used** | 0 of 2 |", "**Evidence**",
+                   "**What the monitor already did**",
+                   "1. **Delete the flag, then I repair from w1_sync** \u2b50 recommended", "   - Effect: re-runs session 02 only",
+                   "> Reply in this thread with the option number"):
         assert needle in body, needle
     data = parse_monitor_data(body)
     assert data["escalation_id"] == "e-0001" and data["options"][0] == {"id": "1", "action": "repair",
@@ -131,3 +133,13 @@ def test_record_conversation_id_never_overwrites_the_owners_choice(tmp_path):
     assert record_conversation_id(str(p), "mine") == "same"
     assert record_conversation_id(str(p), "other", replace=True) == "written"
     assert record_conversation_id("", "x") == "no vars file"
+
+
+def test_report_body_headline_and_table():
+    from owner_channels import report_body
+    b = report_body({"project": "mc3", "run_id": "9", "run_url": "https://h/r/9", "budget": "1 of 2"},
+                    "**Action:** none", status="passed", title="Wave 1 passed \u00b7 BUILD_PASSED")
+    lines = b.split("\n")
+    assert lines[0] == "### \u2705 Wave 1 passed \u00b7 BUILD_PASSED"
+    assert "| **Run** | [9](https://h/r/9) |" in lines and lines[-1] == "**Action:** none"
+    assert report_body({}, "x") == "x"
