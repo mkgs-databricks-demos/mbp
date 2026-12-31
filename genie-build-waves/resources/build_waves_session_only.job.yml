@@ -1,0 +1,46 @@
+# resources/build_waves_session_only.job.yml
+# The Genie Code session runner alone (backlog item 7 / P1, design A2). Only the session job's
+# status_check starts it, to re-run a session during a repair (a repair re-runs status_check, not
+# the session task above it). Deployed as a notebook placeholder; setup restores the genie_task.
+# Parameters are the same as build_waves_session.job.yml; keep the two in step.
+
+resources:
+  jobs:
+    build_waves_session_only:
+      name: "${var.project_name}: Build Waves Session Re-run"
+      description: "The Genie Code session runner alone. Started only by status_check to re-run a session in a repair; patched by setup_build_waves."
+      max_concurrent_runs: 20
+      queue:
+        enabled: true
+      tags:
+        purpose: build-waves
+        managed_by: genie-build-waves
+      # External monitor: setup grants monitor_principal CAN_VIEW (no permissions block).
+      parameters:
+        - name: session_id
+          default: ""
+        - name: title
+          default: ""
+        - name: wave
+          default: ""
+        - name: run_id
+          default: ""
+        - name: continuation
+          default: "0"
+        - name: authorizations
+          default: ""
+        - name: branch
+          default: ${var.build_branch}
+        - name: build_root
+          default: ${var.build_root}
+        - name: manifest_path
+          default: ${var.manifest_path}
+        - name: skip_passed_from_run
+          default: ""
+      tasks:
+        # Placeholder: setup replaces it with the runner genie_task
+        - task_key: session
+          notebook_task:
+            notebook_path: ../src/notebooks/genie_task_placeholder.ipynb
+            base_parameters:
+              automation: runner

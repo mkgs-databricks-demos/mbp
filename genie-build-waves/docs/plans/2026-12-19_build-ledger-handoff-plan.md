@@ -1,7 +1,7 @@
 # Plan: build ledger, monitor hand-off and framework requests (backlog 12, P5, 26, 31)
 
 **Date:** 2026-12-19
-**Status:** Approved 2026-12-19 (owner accepted the recommendation for O1-O4). Not started.
+**Status:** Approved 2026-12-19 (owner accepted the recommendation for O1-O4). Phases 1 and 4 done 2026-12-20 on branch `mg-genie-build-waves-build-ledger` (session summary `docs/sessions/2026-12-20_build-ledger-phases-1-4.md`); phases 2, 3, 5 and 6 done 2026-12-21 on `mg-genie-build-waves-level5-prereqs` (session summary `docs/sessions/2026-12-21_build-ledger.md`); validation steps 1-3 done (step 3 read-only, stale case simulated).
 **Backlog:** items 12, 26 and 31 in `docs/plans/2026-11-15_framework-backlog.md`; P5 in `docs/plans/2026-12-13_build-efficiency-proposals.md`. All four are confirmed adopt (2026-12-19).
 
 ## Goal
@@ -94,11 +94,11 @@ Each phase is one commit with tests; the framework suite must pass on a clean co
 | Phase | Change | Files | Tests / checks |
 |---|---|---|---|
 | 1 | `build_ledger.py`: pure `compute_ledger(manifest, status_root, runs, current_run) -> dict` and helpers (D3) | `src/notebooks/build_ledger.py` (new) | `tests/test_build_ledger.py` (new): latest wins, pass-then-fail, stale wave, archived waves ignored, unreadable files reported, budget counts, request dedupe, uncommitted credit |
-| 2 | Gate writes `checked_at` (O3) | `src/notebooks/wave_gate_check.ipynb`, `gate_helpers.py` if the result is built there | existing gate tests plus a field test |
-| 3 | `build_verdict` lists the job's runs (`jobs_api.list_runs`, new, paged), computes and writes the ledger, prints the second line and `FRAMEWORK_REQUESTS: n`; ledger errors are warnings, never a verdict change | `build_verdict.ipynb`, `jobs_api.py` | `tests/test_jobs_api.py` paging; verdict message tests |
+| 2 (done 2026-12-21 on `mg-genie-build-waves-level5-prereqs`: `gate_helpers.utc_now_iso`, gate result `checked_at`; tests `test_utc_now_iso_is_the_ledger_checked_at_format`, `test_checked_at_beats_mtime`) | Gate writes `checked_at` (O3) | `src/notebooks/wave_gate_check.ipynb`, `gate_helpers.py` if the result is built there | existing gate tests plus a field test |
+| 3 (done 2026-12-21 on `mg-genie-build-waves-level5-prereqs`: `jobs_api.list_runs`; `build_ledger.api_runs` / `refresh_ledger`; `build_verdict` and, per replay amendment 1, each `w<wave>_gate` rewrite the ledger inside a warn-only `try`; verdict adds `build` to `build_verdict.json` and the second line to the exit value. 289 tests pass. Replay with the live Jobs API on a `/tmp` copy of Build 2's status root matched the 2026-12-19 replay: 2-18 and 2-19 never run, 5 fresh runs + 4 repairs = 9. Not yet run inside a job: scratch instance, validation step 2) | `build_verdict` lists the job's runs (`jobs_api.list_runs`, new, paged), computes and writes the ledger, prints the second line and `FRAMEWORK_REQUESTS: n`; ledger errors are warnings, never a verdict change | `build_verdict.ipynb`, `jobs_api.py` | `tests/test_jobs_api.py` paging; verdict message tests |
 | 4 | `to: "framework"` request schema; integrator summary heading; planner observations-table rule | runner and integrator skills, planner skill, `docs/manifest-schema.md` | `tests/test_skill_frontmatter.py`; grep check that all three skills show the same request keys |
-| 5 | Monitor: section 0 ledger step, budget from ledger, lessons rule, O1 journal with its guardrail exception and the sync-first repair rule; ledger reads the journal into `monitor_journal` | monitor skill, `docs/prompts/repair-failed-wave.md`, `docs/plans/2026-11-03_devin-monitor-requirements.md` | monitor grant tests if the journal reuses `monitor_grants.py` validation |
-| 6 | Docs | `README.md` ("Build ledger" section), `docs/manifest-schema.md`, backlog file states, session summary | `bundle validate --strict` for the framework bundle |
+| 5 (done 2026-12-21; monitor dry read in validation step 3) | Monitor: section 0 ledger step, budget from ledger, lessons rule, O1 journal with its guardrail exception and the sync-first repair rule; ledger reads the journal into `monitor_journal` | monitor skill, `docs/prompts/repair-failed-wave.md`, `docs/plans/2026-11-03_devin-monitor-requirements.md` | 296 tests passed, including journal refresh, malformed data and path validation; validation step 3 done |
+| 6 (done 2026-12-21; `bundle validate --strict` OK, 296 tests) | Docs | `README.md` ("Build ledger" section), `docs/manifest-schema.md`, backlog file states, session summary | `bundle validate --strict` for the framework bundle |
 
 ## Validation
 
@@ -127,6 +127,55 @@ Amendments found by the replay (fold into the phases):
 2. **String requests.** Two session status files hold `requests` entries that are plain strings, not objects. The ledger keeps them as `{to: "owner", change: <string>}` and adds a ledger problem; the runner and integrator skills should say requests are always objects (phase 1, phase 4).
 3. **A pass without a commit.** One wave passed with `commit_sha: ""` (nothing to commit). The ledger stores `null` and does not treat it as a failure (phase 1 test).
 4. **mtime ordering was right here** because repairs rewrite gate files in place; `checked_at` (O3) is still needed for copied or restored folders.
+
+## Scratch instance results (2026-12-21, validation step 2)
+
+Instance `-ledger-test` (build job `1052851126757513`, setup run `612771506768937`), project `scratch/spike-ledger-test`: waves 0-2, one session each. Session 01 raises one fixed `to: "framework"` request; session 02 ends `blocked` while `out/force_fail.txt` exists. The jobs run the notebooks live from the framework Git folder, so the fixes below reached the instance without a redeploy.
+
+| Step | Run | Result |
+|---|---|---|
+| Forced gate failure | A `776978311859800` (switch on) | w0 pass, w1 gate fail (02 blocked), w2 excluded, `BUILD_FAILED`. Ledger `BUILD_INCOMPLETE`, not_passed w1 fail + w2 not run, budget 0/0/0, 02's owner request open |
+| (c) repair | Repair `338856072316018` of A (switch removed; `w1_sessions` + dependents) | Ledger `repairs: 1`. The wave still failed: the repair kept 02's SUCCESS iteration and re-ran nothing (item 7), and the gate said so |
+| (b) fresh run from the failed wave | B `1117216939049401` (`only` = w1, w2, `build_verdict`) | `BUILD_PASSED` (w0 disabled). Ledger `BUILD_COMPLETE: 3 wave(s) passed across 2 run(s)`, w0 from A, w1/w2 from B, `fresh_runs: 1`, `repairs: 1` |
+| (a) / (d) clean pass, request dedupe | C `405611707415644` (full run) | `BUILD_PASSED`. One framework entry, `count: 2` (runs A and C; B did not run 01) |
+| (e) cancel before the verdict | D `97620527512467`, cancelled after `w0_gate_check`; then verdict-only run `614902003753498` (`only` = `build_verdict`) | `w0_gate` already added D to the ledger (amendment 1), with no end time yet. The verdict-only run (`BUILD_WARNING`, nothing checked) rewrote it: D `CANCELED`, end time equal to the Jobs API's, budget 3 fresh + 1 repair = 4, `BUILD_COMPLETE` across 4 runs, framework `count: 3`. The verdict-only run wrote no status files, so it is not counted as a build run |
+
+(a) as written (one clean run, one-run ledger) is covered by Run C on a build that already had runs; a one-run `BUILD_COMPLETE` was not tested separately.
+
+**Hand check.** Recomputed without `build_ledger.py`, from the run folders and `runs/get` (`include_history`): member runs, kind, start and end time, result, waves per run, per-wave history, budget, verdict and framework count all match the final ledger.
+
+Defects found and fixed (branch `mg-genie-build-waves-level5-prereqs`, 294 tests):
+
+1. Framework request counted twice in one run: the wave gate file repeats its sessions' requests. Now counted once per run.
+2. A running run's `end_time` of 0 became `1970-01-01T00:00:00Z`. `iso_utc(0)` now returns `None`.
+3. `build_verdict.json` had no `checked_at`. Added.
+4. The verdict advised "repair from wN_integrate (or wN_sessions / wN_gate)" for a blocked session, which re-runs nothing. It now reads the session status files and advises a fresh run with `only` for `blocked` / `fail` sessions (`gate_helpers.FRESH_RUN_STATUSES`; empty it when item 7 ships).
+
+Open findings (not fixed):
+
+* `build_verdict` has no `max_retries`, so serverless retried each deliberate `BUILD_FAILED` once (4 attempts over Run A and its repair). Fixed in `waves_manifest.make_verdict_task`: `max_retries: 0` and `disable_auto_optimization: true` (serverless auto-optimization retries even without a retry policy); reaches an instance at its next setup run. Checked live: after setup run `744920039811819`, forced-fail run `430525725558155` (w1, w2, `build_verdict`) ended with one `build_verdict` attempt, `BUILD_FAILED` with the fresh-run advice for blocked session 02 (Run A had 2 attempts, 4 with its repair).
+* Wave `history` is per run, not per repair attempt: Run A's wave 1 shows one `fail` after the original attempt and the repair.
+* **A cancelled Genie Code task keeps working.** Session 02 in Run D wrote `02.json` (`pass`) at 13:23:54, about 80 s after the run was cancelled and 12 s after the last ledger write. The ledger still shows D's session 02 `in_progress` until the next refresh. The ledger is right for the files it read. `docs/prompts/repair-failed-wave.md` now has a "Cancelled runs" section (wait for the sessions to stop, re-read their status files, refresh the ledger with an `only=["build_verdict"]` run); the monitor skill's decision table has a matching `CANCELED` / `TIMEDOUT` row (no repair or run until no status file has changed for 10 minutes).
+
+## Monitor dry read results (2026-12-21, validation step 3)
+
+Read-only, level 1, following monitor skill section 0 step 9 on `-ledger-test` (no runs started, no files written). Done by Genie Code from scratch Python, not by an external monitor session.
+
+**Section 0 ledger block (as reported):** generated by `430525725558155` / `build_verdict` at 22:01:39Z. `BUILD_INCOMPLETE`: wave 1 `fail` (last run `430525725558155`). Budget `4 fresh + 1 repair = 5` of `max_repairs` 3. Open session `02` (wave 1, `blocked`: force_fail switch, no `progress_next` / `wait_id`). Uncommitted: none. Open requests: one owner request (remove `out/force_fail.txt`). Framework requests: one (docs, `count: 3`). Journal: empty. Problems: none.
+
+**Cross-checks against live state:**
+
+* Latest gate per wave from the files: w0 `pass` (D), w1 `fail` (`430525725558155`), w2 `pass` (C). Matches the ledger. `02.json` in the last run says `blocked` with the same reason.
+* Repairs from `runs/get` with `include_history`: one `REPAIR` (`338856072316018` on A), none elsewhere. Fresh runs after the first matching run: B, C, D, `430525725558155` = 4. Budget matches.
+* Freshness: no job run started after `generated_by_run`, and no run folder has a file newer than `generated_at`. Correctly not stale.
+* Stale check: replayed the same rule against an older snapshot (generated by C at 13:02Z). It flagged runs D, `614902003753498` and `430525725558155` as both newer runs and newer files, so the monitor would read those folders directly.
+
+Open findings:
+
+* The stale case was simulated against an older snapshot, not observed live. A live check needs a run that starts after the ledger was written.
+* `jobs list-runs` returns no `repair_history`; the budget fallback needs `runs/get` with `include_history`. Fixed: the monitor skill's fallback names `databricks jobs get-run <run_id> --include-history -o json` (checked on run A: `ORIGINAL`, `REPAIR 338856072316018`).
+* Verdict-only run `614902003753498` writes no gate or sync file, so it is not a build run and not counted in the budget, although the monitor started it. Decided 2026-12-21: refresh runs (`only` = `["build_verdict"]`) do not count against `max_repairs`. They run no session, change no code and write no gate or sync file, so the ledger already excludes them and the hand count agrees. Limits instead (monitor skill section 4, new row): levels 2-4 only, no build run active, at most one per stale ledger, escalate if still stale, list each in the report.
+* The owner request for `out/force_fail.txt` stays open after the file was moved to the trash: requests close only when a later run of the session stops raising them.
 
 ## Out of scope
 

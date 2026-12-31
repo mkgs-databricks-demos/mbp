@@ -12,6 +12,8 @@ resources:
       name: "${var.project_name}: Build Waves Smoke Test"
       description: "Smoke test: Genie Code task inside for_each, verifying input values reach the prompt."
       max_concurrent_runs: 1
+      # Same identity as setup and build (it owns the automations); default = deploying user.
+      run_as: ${var.run_as}
       tags:
         purpose: build-waves-smoke
         managed_by: genie-build-waves

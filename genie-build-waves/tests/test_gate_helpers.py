@@ -17,6 +17,15 @@ def test_gate_failure_message_is_tagged_and_bounded():
     assert gh.gate_result_path("/s/123", "4-1") == "/s/123/wave_4-1_gate_result.json"
 
 
+def test_utc_now_iso_is_the_ledger_checked_at_format():
+    """The gate writes checked_at with this; the ledger compares it as a string (latest wins)."""
+    assert gh.utc_now_iso(0) == "1970-01-01T00:00:00Z"
+    assert gh.utc_now_iso(1797831000.9) == "2026-12-21T05:30:00Z"
+    import re
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", gh.utc_now_iso())
+    assert gh.utc_now_iso(100) < gh.utc_now_iso(200)
+
+
 # --- run verdict -------------------------------------------------------------------------
 
 def test_latest_task_states_keeps_latest_attempt():
@@ -46,6 +55,63 @@ def test_verdict_fails_on_failed_gate_and_ignores_excluded_waves():
     assert msg.startswith("BUILD_FAILED: 1 wave gate(s) failed: 2")
     assert "  - session 33 hit the step limit" in msg
     assert "repair from w2_integrate" in msg
+
+
+def test_verdict_advises_fresh_run_for_blocked_or_failed_session():
+    # Scratch ledger test repair 338856072316018: a repair kept blocked session 02's SUCCESS
+    # iteration and re-ran nothing, so the advice must be a fresh run, not a repair.
+    states = {"w1_gate": "SUCCESS", "w2_gate": "EXCLUDED"}
+    results = {"1": {"status": "fail", "problems": ["session 02: status='blocked'"]}}
+    statuses = {"1": {"02": "blocked", "03": "pass", "04": "fail", "05": "error", "06": None}, "2": {"07": None}}
+    v = gh.build_verdict(["1", "2"], states, results, None, statuses)
+    assert v["waves"][0]["rerun_sessions"] == [["02", "blocked"], ["04", "fail"]]
+    assert "rerun_sessions" not in v["waves"][1]
+    msg = gh.verdict_message(v)
+    assert "Session(s) 02 (blocked), 04 (fail) must run again" in msg
+    assert "start a fresh run with `only` = wave 1's tasks" in msg
+    assert "repair from" not in msg
+
+
+def test_verdict_keeps_repair_advice_for_error_sessions_or_passing_waves():
+    states = {"w1_gate": "SUCCESS", "w2_gate": "SUCCESS"}
+    results = {"1": {"status": "pass"}, "2": {"status": "fail", "problems": ["session 09 crashed"]}}
+    # A blocked session in a passing wave (owner override elsewhere) does not change the advice.
+    v = gh.build_verdict(["1", "2"], states, results, None, {"1": {"01": "blocked"}, "2": {"09": "error"}})
+    assert all("rerun_sessions" not in e for e in v["waves"])
+    assert "repair from w2_integrate" in gh.verdict_message(v)
+
+
+def test_verdict_advises_repair_with_session_jobs():
+    """Item 7: with session jobs a blocked / fail / error iteration failed, so a repair re-runs it."""
+    states = {"w1_gate": "SUCCESS", "w1_sync": "SUCCESS", "w2_gate": "EXCLUDED"}
+    results = {"1": {"status": "fail", "problems": ["session 02: status='blocked'"]}}
+    statuses = {"1": {"02": "blocked", "03": "pass", "04": "fail", "05": "error", "06": None}}
+    v = gh.build_verdict(["1", "2"], states, results, None, statuses, session_jobs=True)
+    assert v["waves"][0]["rerun_sessions"] == [["02", "blocked"], ["04", "fail"], ["05", "error"]]
+    assert v["waves"][0]["rerun_by"] == "repair"
+    msg = gh.verdict_message(v)
+    assert "Session(s) 02 (blocked), 04 (fail), 05 (error) must run again" in msg
+    assert "repair from w1_sync (a fix pushed to the branch) or w1_sessions" in msg
+    assert "fresh run" not in msg
+    inline = gh.build_verdict(["1", "2"], states, results, None, statuses)
+    assert inline["waves"][0]["rerun_by"] == "fresh_run" and "fresh run" in gh.verdict_message(inline)
+
+
+def test_uses_session_jobs_reads_the_for_each_inner_task():
+    run_job = {"tasks": [{"task_key": "w1_sync", "notebook_task": {}},
+                         {"task_key": "w1_sessions", "for_each_task": {"task": {
+                             "task_key": "w1_session", "run_job_task": {"job_id": 271609560370308}}}}]}
+    inline = {"tasks": [{"task_key": "w1_sessions", "for_each_task": {"task": {
+        "task_key": "w1_session", "genie_task": {}}}}]}
+    assert gh.uses_session_jobs(run_job) is True
+    assert gh.uses_session_jobs(inline) is False
+    assert gh.uses_session_jobs(None) is False and gh.uses_session_jobs({}) is False
+
+
+def test_verdict_sync_failure_advice_wins_over_fresh_run():
+    states = {"w1_sync": "FAILED", "w1_gate": "EXCLUDED"}
+    v = gh.build_verdict(["1"], states, {}, {"1": {"ok": False, "error": "conflict"}}, {"1": {"02": "blocked"}})
+    assert "repair from w1_sync" in gh.verdict_message(v)
 
 
 def test_verdict_fails_on_crashed_gate_or_missing_result():

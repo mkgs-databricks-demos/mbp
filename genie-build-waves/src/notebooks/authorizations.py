@@ -22,6 +22,8 @@ the same-named task parameter in every task of the run, even when the job does n
 import fnmatch
 import re
 
+from protection import protected_entries, render_protected, target_hits
+
 ACTIONS = {
     "bundle.deploy",
     "jobs.run_now",
@@ -147,7 +149,31 @@ def validate_authorizations(m: dict) -> tuple[list[str], list[str]]:
                                 f"(sessions ignore approvals in files). Use authorizations instead")
             if not wv.get("archived"):
                 warnings.extend(deploy_approval_warnings(m, s))
+    errors.extend(protected_approval_errors(m))
     return errors, warnings
+
+
+def protected_approval_errors(m: dict) -> list[str]:
+    """P6: a tier 1 or tier 2 approval of a runnable session must not name a protected resource."""
+    entries = protected_entries(m)
+    if not entries:
+        return []
+    out = []
+    for wv in m.get("waves") or []:
+        if not isinstance(wv, dict) or wv.get("archived"):
+            continue
+        for s in wv.get("sessions") or []:
+            if not isinstance(s, dict):
+                continue
+            for a in implied_authorizations(m, s) + owner_authorizations(m, s):
+                for e in target_hits(m, a["target"], entries):
+                    src = "implied by its mode" if a["tier"] == 1 else "from authorizations"
+                    msg = (f"session {s.get('session_id')}: approval `{a['action']}` on {a['target']!r} "
+                           f"({src}) names protected {e['type']} {e['name_pattern']!r} ({e['reason']}); "
+                           f"remove the approval or the protection")
+                    if msg not in out:
+                        out.append(msg)
+    return out
 
 
 def deploy_approval_warnings(m: dict, session: dict, plan_text: str | None = None) -> list[str]:
@@ -284,6 +310,9 @@ def filter_monitor_grants(m: dict, grants) -> tuple[dict, list[tuple[dict, str]]
             dropped.append((g, "target is required"))
         elif not (isinstance(g.get("evidence"), str) and g["evidence"].strip()):
             dropped.append((g, "evidence (quoted refusal and run id) is required"))
+        elif target_hits(m, target):
+            e = target_hits(m, target)[0]
+            dropped.append((g, f"target is protected ({e['type']} {e['name_pattern']!r}: {e['reason']})"))
         elif not any(a.get("action") == action and _within_scope(m, sessions[sid], a.get("scope"), target)
                      for a in allow):
             dropped.append((g, "not covered by authorization_policy.monitor_may_authorize for this session"))
@@ -331,8 +360,9 @@ def session_authorizations(m: dict, session: dict, monitor_kept: dict | None = N
 def render_authorizations(m: dict, session: dict, monitor_kept: dict | None = None) -> str:
     """One line (for_each input values are JSON strings): heading, then numbered approvals."""
     entries = session_authorizations(m, session, monitor_kept)
+    protected = render_protected(m)  # P6: always after the approvals, so it reads as the last word
     if not entries:
-        return NONE_TEXT
+        return NONE_TEXT + (f" {protected}" if protected else "")
     items = []
     for i, e in enumerate(entries, 1):
         who = "granted by the build monitor within the owner's policy" if e["tier"] == 3 else f"tier {e['tier']}"
@@ -341,7 +371,8 @@ def render_authorizations(m: dict, session: dict, monitor_kept: dict | None = No
                      f"including reruns after a fix in this session")
     return (f"{HEADING}: " + "; ".join(items)
             + ". Anything else that needs the owner (permissions, grants, secrets, other targets, "
-              "deleting what this session did not create) is not approved.")
+              "deleting what this session did not create) is not approved."
+            + (f" {protected}" if protected else ""))
 
 
 def parameter_overrides(run_job_parameters, job_parameter_defs) -> list[str]:
