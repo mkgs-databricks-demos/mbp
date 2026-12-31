@@ -1,7 +1,7 @@
 # Session 20: Cross-domain Router
 
 ## Scope
-When `sdk_config.json` lists `cross_domain_agents`, write one project-level router, `ontology-genie-agents/agents/cross_domain_router_agent.geniespace.json`, over the domain-level agents of other projects (B32, D16), plus the per-target id file and the preview section. Files only; deployment is session 09. Sub-agents are attached by hand (B17 C21).
+When `sdk_config.json` lists `cross_domain_agents`, write one project-level router, `ontology-genie-agents/agents/cross_domain_router_agent.geniespace.json`, over the domain-level agents of other projects (B32, D16), plus the per-target id file and the preview section. This session also renders and deploys the `ontology-genie-agents` bundle to `{{bundle_target}}` (`bundle.deploy`, wave 16) so the router exists after the domain agents (D16); only that bundle and target. Sub-agents are attached by hand (B17 C21).
 
 ## Context
 * Skill: load `ontology-agent-curation` by its Unity Catalog id `<catalog>.<schema>.ontology_agent_curation` from `sdk_config.json` `skills` (B11: `readSkillFile("skills/<catalog>.<schema>.ontology_agent_curation/SKILL.md")`; setup's `check_prereqs` `skill_load` check proved that one id loads as the build identity), section 6. If the id is not in this session's skill list, read `skills/ontology-agent-curation/SKILL.md` in the SDK checkout, and say in the summary which source you used.

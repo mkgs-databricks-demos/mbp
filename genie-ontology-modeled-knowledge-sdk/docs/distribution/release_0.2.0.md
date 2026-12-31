@@ -59,10 +59,11 @@ B16 requires one verification run on the release commit that evaluates every wav
 | 2-12, 2-13, 2-14 | pass | build run C |
 | 2-15, 2-16 | pass | build run D (first release run) |
 | 2-17 | fail (session 80 blocked on version pins) | build run D; repair in build run E |
+| 2-18, 2-19 | pass | final run `858914245062436` (after this release; `skip_passed` skipped 2-0..2-17) |
 
 All of 2-0..2-16 passed, but across four build runs; no single run evaluated every wave, and no run has a `build_verdict.json` that passes. So the B16 rule is **not met** by this release on its own.
 
-**Verdict: owner to confirm.** Either accept 0.2.0 on the per-wave results above (record the decision here), or run a verification build on the release commit and check its `build_verdict.json` with `release.release_verdict_errors` (CLI `check-verdict`).
+**Verdict: accepted on per-wave results (owner decision, 2026-12-30).** Every wave of build 2 now has a passing gate across runs A–E and the final run (`858914245062436`, `BUILD_PASSED`), but no single run evaluated every wave — the final run used `skip_passed`, which makes B16's single-run assumption moot in the current framework. No dedicated verification build was run for this release; 0.2.0 is accepted on the per-wave results above (0.2.1–0.2.5 have shipped since, each with its own release record).
 
 ## Open items
 
