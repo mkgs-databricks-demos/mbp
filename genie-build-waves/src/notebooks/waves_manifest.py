@@ -408,7 +408,9 @@ def validate_manifest(m: dict) -> tuple[list[str], list[str]]:
 
     a_err, a_warn = validate_authorizations(m)
     p_err, p_warn = validate_protection(m)  # P6: protected_resources, blackout_windows
-    return errors + a_err + p_err, warnings + a_warn + p_warn
+    from monitor_policy import validate_monitor_policy  # C9: level 5 policy (L300-01)
+    mp_err, mp_warn = validate_monitor_policy(m)
+    return errors + a_err + p_err + mp_err, warnings + a_warn + p_warn + mp_warn
 
 
 # --- Test ownership (setup warnings only) ---------------------------------------
