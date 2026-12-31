@@ -42,3 +42,9 @@ def test_skill_has_tick_mode():
     with open(os.path.join(ROOT, "src", "skills", "genie-build-monitor", "SKILL.md")) as f:
         text = f.read()
     assert "## Tick mode" in text and "act.end_tick" in text and "{{act_path}}" in text
+
+
+def test_authorizations_name_the_level5_methods():
+    # MC4 F4: the agent read the method list as exhaustive and never called level5_check.
+    a = wm.monitor_authorizations(7, "b", "/r")
+    assert "level5_check" in a and "precondition_results" in a and "ai_decide" in a and "Do nothing else" in a
