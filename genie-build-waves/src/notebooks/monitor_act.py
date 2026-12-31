@@ -361,7 +361,7 @@ class Act:
         return run_preconditions(wv.get("preconditions") or [], self.build_root, uc_exists)["results"]
 
     def level5_check(self, proposal: dict, inputs: dict | None = None, classifier: dict | None = None,
-                     targets: list | None = None, run: dict | None = None) -> dict:
+                     targets: list | None = None, run: dict | None = None, run_sql=None) -> dict:
         """Run the level 5 pipeline on the agent's proposal and record the frame (never acts).
 
         proposal: {kind, stop, options[{id, action, args, summary}], chosen, evidence[]}.
@@ -375,6 +375,14 @@ class Act:
             return self._refuse("level5_check", {"kind": (proposal or {}).get("kind")}, check, "level 5")
         inp = dict(inputs or {})
         stop = (proposal or {}).get("stop") or {}
+        if classifier is None and run_sql is not None:  # B2: ai_decide kind check, recorded only
+            try:
+                from monitor_policy import effective_policy
+                kinds = list(((effective_policy(self.manifest) or {}).get("kinds") or {}).keys())
+                classifier = level5.parse_classifier(run_sql(level5.classifier_sql(proposal or {}, kinds)))
+            except Exception as e:
+                classifier = None
+                inp["classifier_error"] = f"{type(e).__name__}: {str(e)[:200]}"
         if run:
             inp.setdefault("run_id", str(run.get("run_id")))
             inp.setdefault("task_keys", sorted({t.get("task_key") for t in run.get("tasks") or [] if t.get("task_key")}))

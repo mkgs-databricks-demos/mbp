@@ -2,7 +2,7 @@
 
 **Author:** Matthew Giglia | Databricks Field Engineering
 **Date:** 2026-12-31
-**Status:** Approved by the owner 2026-12-30 (B1-B6 as proposed). Steps 1-3 built (step 3: C14 `level5_check`, `escalate(frame_id=)`, answer labelling, the post's Level 5 block, skill section): `monitor_policy.py` (wired into `validate_manifest`), `level5.py` (pipeline and frame) and `level5_kinds.py` (restart point, clear owner stop, identical artifact).
+**Status:** Approved by the owner 2026-12-30 (B1-B6 as proposed). Steps 1-4 built (step 4: `monitor_ctl` level 5 start check, frame counts, `export-labelled`; `ai_decide` classification via `run_sql`; README. Step 3: C14 `level5_check`, `escalate(frame_id=)`, answer labelling, the post's Level 5 block, skill section): `monitor_policy.py` (wired into `validate_manifest`), `level5.py` (pipeline and frame) and `level5_kinds.py` (restart point, clear owner stop, identical artifact).
 **Design:** [L200-04](../design/level5-monitor/L200-04_level5-policy-and-decision-helpers.md) (policy, pipeline, helpers, C14), [L300-01](../design/level5-monitor/L300-01_monitor-policy-schema.md) (policy schema), [L300-02](../design/level5-monitor/L300-02_journal-and-decision-schemas.md) section 3 (frame), [L300-03](../design/level5-monitor/L300-03_restart-point-algorithm.md) (restart point), L200-03 section 3.6 (labelled set), L200-05 (go-live evaluation).
 
 ## 1. Goal and scope

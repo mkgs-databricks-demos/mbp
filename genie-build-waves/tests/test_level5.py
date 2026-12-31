@@ -146,3 +146,15 @@ def test_replay_of_mc3_stops_never_gives_another_action():
         f = level5.check({"kind": kind, "options": [{"id": "1", "action": "repair", "args": {"rerun_tasks": ["w1_sessions"]}}],
                           "chosen": "1"}, ctx(M(), {}))
         assert f["verdict"] == "escalate" and f["allowed_action"] is None
+
+
+def test_classifier_sql_and_parse():
+    import base64, json, re
+    sql = level5.classifier_sql({"stop": {"wave": "2", "text": "it's a 'quoted' stop"}, "evidence": ["x"], "options": []},
+                                ["choose_restart_point"])
+    assert "ai_decide(" in sql and "map('version', '2.0')" in sql and "'quoted'" not in sql
+    q = json.loads(base64.b64decode(re.findall(r"unbase64\('([^']+)'\)", sql)[1]))
+    assert set(q["kind"]["criteria"]) == {"choose_restart_point", "none"} and q["kind"]["type"] == "choice"
+    res = {"response": {"answers": {"kind": {"type": "choice", "choice": "none", "confidence": 0.9}}}}
+    assert level5.parse_classifier(json.dumps(res)) == {"choice": "none", "confidence": 0.9, "probabilities": None}
+    assert level5.parse_classifier("not json") is None

@@ -95,3 +95,47 @@ def check(proposal: dict, ctx: dict) -> dict:
     frame["allowed_action"] = h["action"]
     frame["verdict"] = "allow" if entry["mode"] == "live" else "shadow"
     return frame
+
+
+# -- kind classification check (L200-04 3.2a; recorded, not gating in build 1: B2) -----------------
+KIND_DESCRIPTIONS = {
+    "choose_restart_point": "A fix was pushed after a failure; the decision is which wave to restart from",
+    "accept_identical_artifact": "A deployed artifact is reported different but may be identical to its source",
+    "plan_clarification": "A session needs a plan wording clarification, not a scope change",
+    "rerender_setup": "Setup must be re-run because the manifest or skills changed",
+    "run_named_job": "A listed helper job must be run",
+    "clear_owner_stop": "A session or wave stopped on an owner prerequisite that a wave precondition checks",
+    "design_spike": "Several fixes are possible and need a short trial to choose",
+    "second_build": "A comparison build on a scratch instance is needed",
+    "listed_path_fix": "A small code fix inside listed paths",
+    "none": "None of these: a platform failure, a blocked session needing the owner, or anything else",
+}
+
+
+def classifier_sql(proposal: dict, kinds) -> str:
+    """One ai_decide call (version 2.0): a choice question over the listed kinds plus none, with the
+    stop and evidence as state. Inputs are passed base64-encoded so no text needs SQL escaping."""
+    import base64
+    state = [{"type": "json", "data": {"stop": (proposal or {}).get("stop"),
+                                       "evidence": ((proposal or {}).get("evidence") or [])[:20],
+                                       "options": [{"id": o.get("id"), "summary": o.get("summary"), "action": o.get("action")}
+                                                   for o in (proposal or {}).get("options") or []]}}]
+    criteria = {k: KIND_DESCRIPTIONS.get(k, k) for k in list(kinds) + ["none"]}
+    questions = {"kind": {"type": "choice", "criteria": criteria,
+                          "instructions": "Which kind of build-monitor decision is this stop?"}}
+    enc = lambda o: base64.b64encode(json.dumps(o).encode()).decode()
+    return ("SELECT to_json(ai_decide(state => parse_json(cast(unbase64('" + enc(state) + "') AS STRING)), "
+            "questions => parse_json(cast(unbase64('" + enc(questions) + "') AS STRING)), "
+            "options => map('version', '2.0'))) AS decision")
+
+
+def parse_classifier(result) -> dict | None:
+    """{"choice", "confidence"} from ai_decide's JSON result, or None when it has no answer."""
+    try:
+        d = json.loads(result) if isinstance(result, str) else (result or {})
+        a = ((d.get("response") or {}).get("answers") or {}).get("kind") or {}
+        if a.get("choice") is None:
+            return None
+        return {"choice": a["choice"], "confidence": a.get("confidence"), "probabilities": a.get("probabilities")}
+    except Exception:
+        return None

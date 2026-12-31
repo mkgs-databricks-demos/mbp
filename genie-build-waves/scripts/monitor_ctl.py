@@ -107,7 +107,39 @@ def status_summary(job: dict, heartbeat, journal) -> dict:
             "last_check": heartbeat, "repairs_used": repairs, "fresh_runs_used": fresh,
             # MC3c F9: restarts = repairs + fresh runs (the first run is free), against max_repairs
             "budget": f"{repairs + fresh} of {limit}" if limit else str(repairs + fresh),
-            "open_escalations": open_esc, "actions": len((journal or {}).get("actions") or [])}
+            "open_escalations": open_esc, "actions": len((journal or {}).get("actions") or []),
+            "frames": frame_counts(journal)}
+
+
+def frame_counts(journal) -> dict:
+    """Level 5 frames by kind and verdict, for example {"choose_restart_point": {"shadow": 2}}."""
+    out = {}
+    for f in (journal or {}).get("frames") or []:
+        k = out.setdefault(str(f.get("kind")), {})
+        k[str(f.get("verdict"))] = k.get(str(f.get("verdict")), 0) + 1
+    return out
+
+
+def level5_start_problem(manifest: dict, level: int):
+    """Level 5 needs a valid monitor_policy in the manifest; None when the start may go ahead."""
+    if level < 5:
+        return None
+    from monitor_policy import get_policy, validate_monitor_policy
+    if get_policy(manifest) is None:
+        return "level 5 needs authorization_policy.monitor_policy in the manifest (none found)"
+    errors, _ = validate_monitor_policy(manifest)
+    return f"monitor_policy is invalid: {errors[0]}" if errors else None
+
+
+def labelled_rows(text) -> list:
+    """The shadow rows and their labels from labelled.jsonl text (bad lines skipped)."""
+    out = []
+    for line in (text or "").splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
 
 
 class WorkspaceFiles:
@@ -170,7 +202,7 @@ def save_journal(files, path: str, old, new: dict, retries: int = 3) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=("start", "status", "stop", "answer"))
+    ap.add_argument("command", choices=("start", "status", "stop", "answer", "export-labelled"))
     ap.add_argument("--text", help="answer: the owner's answer")
     ap.add_argument("--escalation", help="answer: escalation id (default: the newest open one)")
     ap.add_argument("--monitor-job", required=True)
@@ -203,6 +235,10 @@ def main(argv=None) -> int:
     if a.command == "status":
         print(json.dumps(status_summary(job, files.read_json(hpath), files.read_json(jpath)), indent=2, default=str))
         return 0
+    if a.command == "export-labelled":
+        for row in labelled_rows(files.read(os.path.join(mdir, "labelled.jsonl"))):
+            print(json.dumps(row, sort_keys=True))
+        return 0
     if a.command == "answer":
         if not a.text:
             ap.error("answer needs --text")
@@ -216,6 +252,10 @@ def main(argv=None) -> int:
         print(f"answer recorded on {eid}; tick: {r}")
         return 0 if r.get("status") == "pushed" else 1
 
+    problem = level5_start_problem(files.read_json(a.manifest) or {}, a.level)
+    if problem:
+        print(f"refused: {problem}")
+        return 2
     settings = start_settings(job, a.level, a.max_repairs, a.level5_mode, a.observe)
     api.do("POST", "/api/2.2/jobs/update", body={"job_id": int(a.monitor_job), "new_settings": settings})
     if files.read(jpath) is None:

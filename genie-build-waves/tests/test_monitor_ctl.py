@@ -158,3 +158,15 @@ def test_save_journal_refuses_when_the_journal_changed_underneath():
     api.files["/Users/u/repo/.build-status/monitor/journal.json"] = _json.dumps(old)
     ctl.save_journal(f, path, old, {**old, "note": "x"})
     assert _json.loads(api.files["/Users/u/repo/.build-status/monitor/journal.json"])["note"] == "x"
+
+
+def test_level5_start_needs_a_valid_policy_and_status_counts_frames():
+    assert ctl.level5_start_problem({}, 4) is None
+    assert "needs authorization_policy.monitor_policy" in ctl.level5_start_problem({}, 5)
+    bad = {"authorization_policy": {"monitor_policy": {"kinds": {"nope": {}}}}}
+    assert "unknown kind nope" in ctl.level5_start_problem(bad, 5)
+    ok = {"authorization_policy": {"monitor_policy": {"kinds": {"choose_restart_point": {}}}}}
+    assert ctl.level5_start_problem(ok, 5) is None
+    j = {"frames": [{"kind": "a", "verdict": "shadow"}, {"kind": "a", "verdict": "escalate"}, {"kind": "a", "verdict": "shadow"}]}
+    assert ctl.frame_counts(j) == {"a": {"shadow": 2, "escalate": 1}}
+    assert ctl.labelled_rows('{"a": 1}\nbad\n{"b": 2}') == [{"a": 1}, {"b": 2}]

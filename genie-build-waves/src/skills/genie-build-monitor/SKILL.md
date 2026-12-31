@@ -302,7 +302,8 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   (guardrail 10), then call `act.close_escalation(id, outcome)` in the same tick.
 * **Level 5 (shadow only in this build).** At level 5, before you escalate a stop that a listed
   `monitor_policy` kind could decide (restart point after a fix, an owner stop a wave precondition
-  covers, an artifact identical to its source), call `act.level5_check(proposal, inputs, classifier, targets, run)`:
+  covers, an artifact identical to its source), call `act.level5_check(proposal, inputs, targets=..., run=run, run_sql=lambda q: spark.sql(q).collect()[0][0])`
+  (`run_sql` lets C14 ask `ai_decide` to classify the stop; its answer is recorded, not used to decide):
   `proposal` = `{kind, stop: {wave, precondition | target, ...}, options: [{id, action, args, summary}],
   chosen, evidence}` with the options you would offer the owner; `inputs` = what the kind needs
   (`changed_paths` from `git diff --name-only <synced head>..<fix head>`, the gate's artifact comparison;
