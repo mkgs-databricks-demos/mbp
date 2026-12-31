@@ -310,7 +310,10 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   preconditions are run for you). Then escalate as at level 4 with `frame_id=` the returned frame id:
   the post recommends the frame's choice and shows the Level 5 block. Never act on a frame: `repair`
   and `fresh_run` refuse a `frame_id`. Stops no listed kind covers (platform windows, blocked sessions)
-  escalate without a frame, and level 4 actions work as before.
+  escalate without a frame, and level 4 actions work as before. In shadow mode, when the owner answers
+  in words (no option number) and the stop is a listed kind, run `level5_check` again with what changed;
+  if the frame is `shadow`, escalate with it so the owner confirms the option by number (that confirmation
+  is the label). An option number is acted on directly, as at level 4.
 * **Write posts for a reader who glances (owner feedback 2026-12-30).** The post already opens with a
   headline and a context table (project, build, run link, wave, restarts, level): do not repeat them.
   Pass `status` (`passed`, `failed`, `running`, `paused`, `waiting`) and a short `title` (for example

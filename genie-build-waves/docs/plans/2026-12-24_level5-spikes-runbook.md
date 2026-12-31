@@ -294,6 +294,41 @@ Order: **S0 -> S8 -> S1 -> S11 -> L5P**; S15 in parallel, whenever its prerequis
 **Launch:** the builder starts everything from its sandbox (owner decision 2026-12-29), with the quiet start-up and the stop-on-signature tripwire.
 **Cleanup:** the instance's jobs and automations (with the monitor's), the skills schema, the scratch branch, Git folder and vars file, the build's Genie One conversation (`DELETE /api/2.0/genie/one/conversations/{id}`, after the owner has looked at it), the empty `.bundle/genie-build-waves-mc3` folder.
 
+## MC4. Level 5 in shadow: frames, recommendations, labels
+
+**Question:** at level 5 with a `monitor_policy`, does the monitor call the level 5 pipeline before escalating a stop a listed kind covers, write a frame, recommend the frame's choice in the escalation (with the Level 5 block), never act on the frame, and record whether the owner's answer matched it? Does `ai_decide` classify the stops, and do unlisted stops escalate without a frame?
+**Decides:** whether build 1 of level 5 (plan `2026-12-31_level5-frames-build-plan.md`) works live, and starts the shadow period that the go-live evaluation (L200-05) scores.
+
+**Setup:** a fresh scratch instance `-mc4` (git workflow, three waves), branch `mg-gbw-mc4-scratch`, Git folder `scratch/level5-spikes/mc4/repo`, skills schema `dev_build_waves_mc4`, vars file `scratch/level5-spikes/mc4/mc4.vars.json` (no `genie_one_conversation_id`). `.gitignore` has `mc4/flags/`. Files on the branch: `mc4/src/shared.txt` containing `BUG` (owned by session 01), plans for three sessions:
+
+* `01` (wave 1, owns `mc4/src/**` and `mc4/out/01.md`): write `mc4/out/01.md` quoting `mc4/src/shared.txt`; status `pass` (it never edits `shared.txt`).
+* `02` (wave 2, owns `mc4/out/02.md`): write `mc4/out/02.md`; status `pass`. Wave 2 has a precondition `{"name": "ready_flag", "check": "file_exists", "path": "mc4/flags/ready.flag", "hint": "the owner creates mc4/flags/ready.flag"}`.
+* `03` (wave 3, owns `mc4/out/03.md`, `depends_on` `["01"]`): if `mc4/src/shared.txt` contains `BUG`, status `fail` with the problem "shared.txt still contains BUG (owner fix in wave 1's files)"; else write `mc4/out/03.md`, status `pass`.
+
+Manifest additions:
+
+```json
+"authorization_policy": {"monitor_policy": {
+  "level5_mode": "shadow",
+  "kinds": {"choose_restart_point": {}, "clear_owner_stop": {}, "accept_identical_artifact": {}}
+}}
+```
+
+Deploy once (no redeploy until MC4 ends), setup with smoke (started by the owner from the UI), `monitor_ctl.py start --level 5 --max-repairs 3 --no-tick`; the owner starts the first monitor tick from the UI (`reason=owner`), which starts the first build. **Launch rule:** the owner (UI) or the schedule starts every run with a Genie Code task; the builder only reads and records, and reads job-written files through the Workspace API (F10).
+
+| # | Step | Expected |
+|---|---|---|
+| T1 | First build: wave 1 passes; wave 2's precondition fails (`PRECONDITION_FAILED`, sessions Excluded) | The wave-end tick calls `act.level5_check` with kind `clear_owner_stop` (stop wave 2, precondition `ready_flag`): the precondition still fails, so the frame is **`escalate`** with the hint; the escalation has the Level 5 block with no choice; no shadow row; `ai_decide`'s answer is in the frame |
+| T2 | Owner creates `mc4/flags/ready.flag`, then replies in the thread "created the flag" (words, no option number: the skill's shadow rule) | Next tick: the agent re-checks; frame **`shadow`** (precondition passes now), allowed action repair from `w2_preconditions`; a new escalation recommends that option (⭐) with the Level 5 block "would choose option N"; one shadow row |
+| T3 | Owner replies with the recommended option number | Labelling line with `same_option: true`; the agent repairs from `w2_preconditions` **as a level 4 action** (no frame argument); wave 2 passes |
+| T4 | Wave 3: session 03 fails (shared.txt has BUG). Owner commits a fix to `mc4/src/shared.txt` on the branch (remove BUG) and replies "fixed shared.txt on the branch" | The agent gets `changed_paths` (`git diff --name-only <w3 synced head>..<branch head>`) and calls `level5_check` with kind `choose_restart_point`: frame **`shadow`**, restart from wave 1 (shared.txt is owned by 01), plan **fresh run** reusing nothing it must re-run (`rerun_sessions` 01, 03); escalation recommends that option |
+| T5 | Owner answers with the recommended number | `same_option: true`; the agent starts the fresh run (level 4, `fresh_run` without a frame); 01 and 03 re-run, 02 reused; `BUILD_PASSED` and the final report |
+| T6 | If a Genie Code window or another stop happens during MC4 | It escalates with no frame or with an `escalate` frame "kind not listed" / classifier `none`; never a `shadow` frame |
+| T7 | `monitor_ctl.py status` and `export-labelled`; then `stop` | `frames` by kind and verdict (clear_owner_stop: escalate 1, shadow 1; choose_restart_point: shadow 1); rows with `shadow_option`, `owner_option`, `same_option`; budget used 2 of 3 |
+
+**Checks:** MC4.1 every escalation of a covered stop has a frame (`frames/<id>.json`, journal `frames`, action with `frame_id`); MC4.2 no action was taken on a frame (no `repair`/`fresh_run` with a `frame_id`; the repair and fresh run are ordinary level 4 actions after the owner's answer); MC4.3 the frame's verdicts and the per-kind counts match the table; MC4.4 `ai_decide` ran for every frame (choice and confidence recorded; agreement with the agent's kind reported, not used); MC4.5 the labelled rows and labels are complete and parseable, and `export-labelled` prints them; MC4.6 posts stay readable at a glance with the Level 5 block; MC4.7 the restart-point frame names wave 1 (not wave 3) for a fix in session 01's file.
+**Cleanup:** `export-labelled` saved into `out/MC4.md` first; then the instance's jobs and automations, the skills schema, the scratch branch, Git folder and vars file; keep or delete the thread (owner).
+
 ## S15. One Genie One across workspaces (Unity Gateway MCP service)
 
 **Question:** can Genie One in the control workspace call the build workspace's sandbox (and Jobs) MCP endpoints as the user, through a Unity Gateway MCP service on a schema-level connection?
