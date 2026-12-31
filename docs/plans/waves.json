@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "description": "Scratch manifest for -mc4 (spike MC4, level 5 in shadow, 2026-12-31): three waves; 01 passes; wave 2 precondition ready_flag; 03 fails while mc4/src/shared.txt contains BUG. Never the framework.",
+  "workflow": {
+    "mode": "git"
+  },
+  "repo_root": "/Workspace/Users/matthew.giglia@databricks.com/scratch/level5-spikes/mc4/repo",
+  "bundle_root": "/Workspace/Users/matthew.giglia@databricks.com/scratch/level5-spikes/mc4/repo",
+  "branch": "mg-gbw-mc4-scratch",
+  "bundle_target": "dev",
+  "status_dir": ".build-status",
+  "plans_dir": "docs/plans",
+  "sessions_dir": "docs/sessions",
+  "context_files": [],
+  "authorization_policy": {
+    "monitor_policy": {
+      "level5_mode": "shadow",
+      "kinds": {
+        "choose_restart_point": {},
+        "clear_owner_stop": {},
+        "accept_identical_artifact": {}
+      }
+    }
+  },
+  "waves": [
+    {
+      "wave_id": "1",
+      "name": "MC4 wave 1",
+      "build": "mc4-1",
+      "concurrency": 1,
+      "manual_prereqs": [],
+      "gate": [
+        "All sessions have status pass"
+      ],
+      "sessions": [
+        {
+          "session_id": "01",
+          "title": "Writer",
+          "plan_file": "01_writer.md",
+          "scope": "All tasks in plan 01: write mc4/out/01.md quoting mc4/src/shared.txt, then pass. Never edit mc4/src/shared.txt. Do not deploy or run anything.",
+          "owned_paths": [
+            "mc4/src/**",
+            "mc4/out/01.md"
+          ],
+          "exclude_paths": [],
+          "allow_deploy": false,
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "wave_id": "2",
+      "name": "MC4 wave 2",
+      "build": "mc4-1",
+      "concurrency": 1,
+      "manual_prereqs": [],
+      "gate": [
+        "All sessions have status pass"
+      ],
+      "preconditions": [
+        {
+          "name": "ready_flag",
+          "check": "file_exists",
+          "path": "mc4/flags/ready.flag",
+          "hint": "the owner creates mc4/flags/ready.flag"
+        }
+      ],
+      "sessions": [
+        {
+          "session_id": "02",
+          "title": "Writer",
+          "plan_file": "02_writer.md",
+          "scope": "All tasks in plan 02: write mc4/out/02.md, then pass. Do not deploy or run anything.",
+          "owned_paths": [
+            "mc4/out/02.md"
+          ],
+          "exclude_paths": [],
+          "allow_deploy": false,
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "wave_id": "3",
+      "name": "MC4 wave 3",
+      "build": "mc4-1",
+      "concurrency": 1,
+      "manual_prereqs": [],
+      "gate": [
+        "All sessions have status pass"
+      ],
+      "sessions": [
+        {
+          "session_id": "03",
+          "title": "Checker",
+          "plan_file": "03_checker.md",
+          "scope": "All tasks in plan 03: read mc4/src/shared.txt (read only). If it contains BUG, end with status fail and the problem \"shared.txt still contains BUG (owner fix in wave 1's files)\". Otherwise write mc4/out/03.md and pass. Do not deploy or run anything.",
+          "owned_paths": [
+            "mc4/out/03.md"
+          ],
+          "exclude_paths": [],
+          "allow_deploy": false,
+          "depends_on": [
+            "01"
+          ]
+        }
+      ]
+    }
+  ]
+}
