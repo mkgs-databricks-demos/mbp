@@ -138,3 +138,11 @@ def test_signature_inputs_without_git(tmp_path):
     (tmp_path / ".s" / "build_ledger.json").write_text('{"generated_at": "t1"}')
     assert signature_inputs(str(tmp_path), {"status_dir": ".s", "workflow": {"mode": "workspace"}}) == ("t1", "unknown")
     assert signature_inputs(str(tmp_path / "none"), {"status_dir": ".s", "branch": "b", "workflow": {"mode": "git"}})[0] is None
+
+
+def test_no_run_is_a_first_tick_only_once():
+    # MC4 F2: after an agent tick with no run, the next scheduled tick must not start the agent again.
+    j = {"monitor": {}, "cursor": {"last_tick_run_id": "934"}, "actions": [{"id": "a-0001", "kind": "post"}]}
+    d = decide({**P, "reason": "schedule"}, j, None, now=NOW)
+    assert d["needs_agent"] is False and d["reason"] != "first tick"
+    assert decide({**P, "reason": "owner"}, j, None, now=NOW)["needs_agent"] is True

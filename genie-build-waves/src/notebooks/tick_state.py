@@ -177,7 +177,10 @@ def decide(params: dict, journal, run, *, ledger_updated_at=None, branch_head=No
         return {**base, "reason": f"blackout: {blackout.get('reason') or blackout.get('name') or 'window in force'}"}
 
     cursor = (journal or {}).get("cursor") or {}
-    first_tick = journal is None or not cursor.get("sig")
+    # MC4 F2: once an agent tick has run (it acted or ended its tick), "no run yet" is not a first tick
+    # again; the build's run_start push, a run appearing or an owner push wakes the agent instead.
+    first_tick = journal is None or (not cursor.get("sig") and not cursor.get("last_tick_run_id")
+                                     and not (journal or {}).get("actions"))
     ch = changes(cursor, run, branch_head) if run else []
 
     # Rule 8: pause when the followed run is finished and reported, or nothing ran for a day.

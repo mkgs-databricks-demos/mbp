@@ -405,3 +405,9 @@ def test_precondition_results_run_now(tmp_path):
     act, _ = _act(tmp_path / "a", level="5", manifest=m)
     act.build_root = str(root)
     assert act.precondition_results("2", uc_exists=lambda t, n: True)[0]["result"] == "pass"
+
+
+def test_end_tick_without_a_run_records_the_tick(tmp_path):
+    act, path = _act(tmp_path, level="4")
+    act.end_tick(None)
+    assert mj.load(path)["cursor"]["last_tick_run_id"] == "555"

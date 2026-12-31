@@ -548,6 +548,9 @@ class Act:
                 new["final_report"] = {"run_id": str(run.get("run_id")), "at": mj.now_iso(self.now()),
                                        "verdict": final_verdict, "sig": sig,
                                        "repair_count": new["cursor"].get("repair_count")}
+        else:  # no run yet (MC4 F2): record the tick so the next one is not a "first tick" again
+            new["cursor"] = {**(new.get("cursor") or {}), "last_tick_at": mj.now_iso(self.now()),
+                             "last_tick_run_id": self.tick_run_id}
         mj.save(self.path, self.journal, new)
         self.journal = new
         return {"ok": True, "result": (new.get("cursor") or {}).get("sig"), "action_id": None}

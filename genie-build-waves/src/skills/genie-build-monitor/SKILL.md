@@ -129,9 +129,11 @@ Every number and status must match the files. Say `not checked` for anything you
 
 ## 4. Decide
 
+Level 5 acts as level 4 in every row (use the Level 4 column); it adds the level 5 frames (shadow only in this build) before an escalation that a listed `monitor_policy` kind covers.
+
 | Observation | Level 1 | Level 2 | Level 3 | Level 4 |
 |---|---|---|---|---|
-| Told to complete the build, no run of the build yet | Report | Same | Same | Start the first run (section 8) |
+| No run of the build yet (in Tick mode the monitor job itself is the instruction to complete the build) | Report | Same | Same | Start the first run (section 8; `act.fresh_run`, free) |
 | Wave passed, or run `BUILD_PASSED` | Report | Report | Report | Report |
 | `BUILD_WARNING` (nothing checked) | Report | Report; do not repair | Same | Same |
 | Genie Code task failed after its retries (`INTERNAL_ERROR: start_agent_run`, platform auth error) | Report | Repair from `w<w>_sessions` | Same | Same |
