@@ -99,9 +99,14 @@ def status_summary(job: dict, heartbeat, journal) -> dict:
     s = (job or {}).get("settings") or {}
     params = {p.get("name"): p.get("default") for p in s.get("parameters") or []}
     open_esc = [e.get("id") for e in (journal or {}).get("escalations") or [] if not e.get("closed_at")]
+    used = (journal or {}).get("budget_used") or {}
+    repairs, fresh = int(used.get("repairs") or 0), int(used.get("fresh_runs") or 0)
+    limit = params.get("max_repairs")
     return {"level": params.get("level"), "agent_mode": params.get("agent_mode"),
             "schedule": (s.get("schedule") or {}).get("pause_status"),
-            "last_check": heartbeat, "repairs_used": ((journal or {}).get("budget_used") or {}).get("repairs"),
+            "last_check": heartbeat, "repairs_used": repairs, "fresh_runs_used": fresh,
+            # MC3c F9: restarts = repairs + fresh runs (the first run is free), against max_repairs
+            "budget": f"{repairs + fresh} of {limit}" if limit else str(repairs + fresh),
             "open_escalations": open_esc, "actions": len((journal or {}).get("actions") or [])}
 
 

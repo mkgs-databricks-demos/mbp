@@ -103,3 +103,12 @@ def test_a_seen_answer_does_not_wake_every_tick():
     assert decide({**p, "reason": "schedule"}, j, RUN, branch_head="a" * 40, now=now)["needs_agent"] is False
     j["escalations"].append({"id": "e-0002", "opened_at": "2026-12-29T07:35:00Z", "answered_at": "2026-12-29T07:50:00Z"})
     assert decide(p, j, RUN, branch_head="a" * 40, now=now)["reason"] == "owner answer"
+
+
+def test_status_shows_fresh_runs_and_budget():
+    # MC3c F9: status showed repairs only; the budget counts repairs and fresh runs.
+    status_summary = ctl.status_summary
+    job = {"settings": {"parameters": [{"name": "level", "default": "4"}, {"name": "max_repairs", "default": "2"}],
+                        "schedule": {"pause_status": "PAUSED"}}}
+    s = status_summary(job, None, {"budget_used": {"repairs": 1, "fresh_runs": 1}})
+    assert s["repairs_used"] == 1 and s["fresh_runs_used"] == 1 and s["budget"] == "2 of 2"
