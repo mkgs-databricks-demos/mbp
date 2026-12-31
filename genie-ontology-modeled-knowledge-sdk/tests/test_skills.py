@@ -23,11 +23,13 @@ EXPECTED = {
     "ontology-mv-synthesis",
     "ontology-agent-curation",
     "ontology-tuning",
+    "ontology-dashboard",
 }
 SKILL_FOLDERS = sorted(p.name for p in SKILLS_DIR.iterdir() if p.is_dir() and p.name.startswith("ontology-"))
 
 
-def test_six_skills_present():
+def test_seven_skills_present():
+    assert len(EXPECTED) == 7
     assert set(SKILL_FOLDERS) == EXPECTED
 
 

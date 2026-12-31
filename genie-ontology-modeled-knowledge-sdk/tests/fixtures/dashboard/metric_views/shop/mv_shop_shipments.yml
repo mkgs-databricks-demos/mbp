@@ -1,0 +1,19 @@
+# subdomain: fulfillment (dashboard fixture)
+version: 1.1
+comment: "Shipment line metrics"
+source: ${source_catalog}.${source_schema}.shipments
+dimensions:
+  - name: Order Year
+    expr: YEAR(source.order_date)
+  - name: Ship Mode
+    expr: source.ship_mode
+measures:
+  - name: Shipment Count
+    expr: COUNT(1)
+    comment: "Number of shipment lines"
+  - name: Late Shipment Count
+    expr: COUNT(1) FILTER (WHERE source.late)
+    comment: "Shipment lines received late"
+  - name: Late Share
+    expr: MEASURE(`Late Shipment Count`) / MEASURE(`Shipment Count`)
+    comment: "Share of late shipment lines"

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "genie-ontology-modeled-knowledge-sdk"
 # Single source of the SDK version: __version__ reads it from the installed wheel's
 # metadata (or from this file in a source tree); see CHANGELOG.md.
-version = "0.1.2"
+version = "0.2.5"
 description = "Automates the standup of modeled knowledge for Genie Ontology: UC sources -> metric views -> UC Pages -> Genie Agents -> tuning plan."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -25,8 +25,10 @@ dev = ["pytest>=7.4", "ruff>=0.6", "mypy>=1.10", "types-PyYAML"]
 [project.scripts]
 gos-check-config = "genie_ontology_modeled_knowledge_sdk:check_config_main"
 gos-validate-mv = "genie_ontology_modeled_knowledge_sdk.mv_yaml:main"
+gos-mv-dry-run = "genie_ontology_modeled_knowledge_sdk.dry_run:main"
 gos-build-manifest = "genie_ontology_modeled_knowledge_sdk.manifest:main"
 gos-render-agents = "genie_ontology_modeled_knowledge_sdk.geniespace:main"
+gos-render-dashboards = "genie_ontology_modeled_knowledge_sdk.dashboard:main"
 gos-scaffold = "genie_ontology_modeled_knowledge_sdk.scaffold:main"
 gos-resolve-target = "genie_ontology_modeled_knowledge_sdk.targets:main"
 gos-benchmark = "genie_ontology_modeled_knowledge_sdk.benchmark:main"
@@ -44,16 +46,18 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-# Lint scope is the SDK package and its tests. Notebooks, templates, examples and
-# skills are owned by other build sessions and are brought under lint separately
-# (see ci/README.md); the start-session notebook is never edited.
+# Lint scope: the SDK package, tests, notebooks (.ipynb are linted natively),
+# templates, examples and skills (B33). Databricks notebook globals are declared
+# as builtins. Excluded: docs, generated or local output (.databricks, .rendered,
+# build, dist) and the start-session notebook, which is never edited.
+builtins = ["spark", "dbutils", "display", "displayHTML"]
 extend-exclude = [
   "Genie Code Start Session - DO NOT EDIT.ipynb",
   "docs",
-  "examples",
-  "notebooks",
-  "skills",
-  "templates",
+  ".databricks",
+  ".rendered",
+  "build",
+  "dist",
 ]
 
 [tool.ruff.lint]
@@ -63,3 +67,6 @@ select = ["E", "F", "W", "I", "B", "UP"]
 python_version = "3.11"
 ignore_missing_imports = true
 strict_optional = true
+
+[tool.databricks.environment]
+environment_version = '6'

@@ -2,6 +2,17 @@
 #
 #   generate_manifest -> register_each_mv (forEach, 4 at a time) -> smoke_test
 #                                                               -> cardinality_test
+#                                                               -> check_mv_relationships
+#                                                                  -> register_relationships (only if true)
+#
+# Metric view relationships (B23, Beta): check_mv_relationships is a condition
+# task on the job parameter enable_mv_relationships (default: the bundle variable
+# of the same name, "false"). When it is "true", register_relationships re-applies
+# every relationship in relationships/<domain>.yml (DROP CONSTRAINT IF EXISTS,
+# then ADD) after every registration run, because CREATE OR REPLACE VIEW deletes
+# or hides them (B17 C11). The run kit deploys with
+# --var enable_mv_relationships=true only when features.previews.mv_relationships
+# resolves to apply. Otherwise register_relationships is skipped (not a failure).
 #
 # All tasks are serverless notebook tasks (no cluster spec). Paths in the
 # manifest are relative to the bundle root, passed as ${workspace.file_path}.
@@ -10,12 +21,23 @@
 # (environment_key). For classic compute, drop environment_key and add instead:
 #   libraries:
 #     - whl: ${var.sdk_wheel}
+variables:
+  enable_mv_relationships:
+    description: >-
+      "true" to re-apply the UC metric view relationships from relationships/<domain>.yml
+      after every registration run (Beta; only when features.previews.mv_relationships
+      resolves to apply). Default "false": the register_relationships task is skipped.
+    default: "false"
+
 resources:
   jobs:
     register_metric_views:
       name: register_metric_views
-      description: Register Genie Ontology metric views (CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML), then smoke and cardinality test them
+      description: Register Genie Ontology metric views (CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML), then smoke and cardinality test them, and optionally re-apply their UC relationships
       max_concurrent_runs: 1
+      parameters:
+        - name: enable_mv_relationships
+          default: ${var.enable_mv_relationships}
       environments:
         - environment_key: sdk
           spec:
@@ -75,5 +97,27 @@ resources:
               metric_views_dir: metric_views
               source_catalog: ${var.source_catalog}
               source_schema: ${var.source_schema}
+              target_catalog: ${resources.schemas.ontology_schema.catalog_name}
+              target_schema: ${resources.schemas.ontology_schema.name}
+
+        - task_key: check_mv_relationships
+          depends_on:
+            - task_key: register_each_mv
+          condition_task:
+            op: EQUAL_TO
+            left: "{{job.parameters.enable_mv_relationships}}"
+            right: "true"
+
+        - task_key: register_relationships
+          environment_key: sdk
+          depends_on:
+            - task_key: check_mv_relationships
+              outcome: "true"
+          notebook_task:
+            notebook_path: ../notebooks/register_relationships.ipynb
+            base_parameters:
+              bundle_root: ${workspace.file_path}
+              relationships_dir: relationships
+              metric_views_dir: metric_views
               target_catalog: ${resources.schemas.ontology_schema.catalog_name}
               target_schema: ${resources.schemas.ontology_schema.name}

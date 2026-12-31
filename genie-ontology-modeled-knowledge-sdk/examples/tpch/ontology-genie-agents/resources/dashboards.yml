@@ -1,0 +1,15 @@
+# Companion AI/BI dashboard of the tpch_supply_chain domain (B20, B21).
+# file_path is the rendered copy (gitignored): run
+#   gos-render-dashboards render dashboards --params ../docs/registration/resolved_target.json
+# from ontology-genie-agents/ before validate/deploy. A bundle deploy always publishes the dashboard
+# (D5); data access (viewer by default), run-as identity and grants are per-target variables.
+resources:
+  dashboards:
+    tpch_supply_chain:
+      display_name: TPC-H Supply Chain
+      file_path: ../.rendered/tpch_supply_chain.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}
+      embed_credentials: ${var.dashboard_data_access.embed_credentials}
+      permissions: ${var.dashboard_permissions}

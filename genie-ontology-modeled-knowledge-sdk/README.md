@@ -4,7 +4,7 @@ A developer toolkit that automates the end-to-end standup of modeled knowledge f
 
 Codifies the Rapid Ontology Standup methodology into a repeatable, metadata-driven pipeline orchestrated by [genie-build-waves](../genie-build-waves/README.md) Lakeflow Jobs and deployed as Declarative Automation Bundles.
 
-**Status: build 1 in its last wave** (wave 1-17, documentation; the build verdict is recorded in [docs/sessions/INDEX.md](docs/sessions/INDEX.md)). Build 1 added CI, a versioned wheel (now `0.1.1`, see [CHANGELOG.md](CHANGELOG.md)), skills published to Unity Catalog, a guided setup notebook, a fixed run kit, exhaustive metric-view-first tuning of the TPC-H agent (tuning split 83.8% -> 94.8%, holdout 83.3% -> 97.6%, no agent instruction changes), an independent report simulation (83.75%) and a customer-path child build on a second domain (`samples.bakehouse`, verdict passed). Gaps for build 2: [build-1 observations](docs/build-1-observations.md) and the proposed [build-2 requests](docs/plans/build-2/REQUESTS.md). Build-0 history: [build-0 observations](docs/build-0-observations.md), [build-1 requests](docs/plans/build-1/REQUESTS.md).
+**Status: build 2 in its last wave** (wave 2-19, documentation; the build verdict is recorded in [docs/sessions/INDEX.md](docs/sessions/INDEX.md)). The SDK is at `0.2.5` ([CHANGELOG.md](CHANGELOG.md); `0.2.0` is the build-2 release, [release record](docs/distribution/release_0.2.0.md)). Build 2 hardened the release and setup path (versioned `releases/<version>/` wheels, wheel and skill checks, deploy guard) and added the modeled knowledge feature set behind `off | suggest | apply` flags: UC metric view relationships, a companion AI/BI dashboard, UC wikis, the Pages publish flag, sub-agent routers, a BI import seed, a registration dry run, multi-turn benchmark chains, cross-view and routing questions, and KPI agreement between dashboard and Genie. TPC-H on benchmark v2 (251 questions): tuning 93.2%, holdout 91.3%, report simulation 40/40 = 100.0%. Two customer-path child builds on `samples.bakehouse` passed on 0.2.x ([run report](docs/customer-path/run_report_0.2.0.md)). Gaps for build 3: [build-2 observations](docs/build-2-observations.md) and the proposed [build-3 requests](docs/plans/build-3/REQUESTS.md). History: [build-0](docs/build-0-observations.md) and [build-1](docs/build-1-observations.md) observations, [build-1](docs/plans/build-1/REQUESTS.md) and [build-2](docs/plans/build-2/REQUESTS.md) requests.
 
 ## Quickstart
 
@@ -28,11 +28,11 @@ The SDK is a pure-Python wheel, `genie_ontology_modeled_knowledge_sdk-<version>-
 
 | Way | When | How |
 |---|---|---|
-| **Wheel (default)** | Every project | The SDK bundle at this folder's root builds the wheel on `bundle deploy` and uploads it to its `sdk_wheels` volume ([docs/distribution/README.md](docs/distribution/README.md)). Project bundles install it through a job environment (`sdk_volume_path`, `sdk_wheel_subpath`, `sdk_version`, `sdk_wheel` in `templates/ontology-metric-views`). Notebooks: `%pip install --upgrade databricks-sdk <wheel path>` then `dbutils.library.restartPython()` |
+| **Wheel (default)** | Every project | The SDK bundle at this folder's root builds the wheel on `bundle deploy` and uploads it to its `sdk_wheels` volume; the `sdk_release` job keeps each version under `releases/<version>/` ([docs/distribution/README.md](docs/distribution/README.md), [release checklist](docs/distribution/wheel_publish.md#release-checklist)). Project bundles install it through a job environment (`sdk_volume_path`, `sdk_wheel_subpath`, `sdk_version`, `sdk_wheel` in `templates/ontology-metric-views`). Notebooks: `%pip install --upgrade databricks-sdk <wheel path>` then `dbutils.library.restartPython()` |
 | **Vendored (opt-in)** | Workspaces without package egress or that cannot read the volume | `scaffold_project(..., vendor=True)` / `gos-scaffold --vendor` copies the import closure of the SDK modules the project notebooks use into `ontology-metric-views/src/genie_ontology_modeled_knowledge_sdk_vendored/` with a `VENDORED_VERSION` file |
 | **Editable (SDK development)** | Working on the SDK itself | `pip install -e ".[dev]"` from this folder |
 
-Console scripts installed with the wheel: `gos-check-config`, `gos-validate-mv`, `gos-build-manifest`, `gos-render-agents`, `gos-scaffold`, `gos-resolve-target`, `gos-benchmark`. `python -m genie_ontology_modeled_knowledge_sdk.<module>` keeps working.
+Console scripts installed with the wheel: `gos-check-config`, `gos-validate-mv`, `gos-mv-dry-run`, `gos-build-manifest`, `gos-render-agents`, `gos-render-dashboards`, `gos-scaffold`, `gos-resolve-target`, `gos-benchmark`. `python -m genie_ontology_modeled_knowledge_sdk.<module>` keeps working.
 
 ## Layout
 
@@ -40,10 +40,10 @@ Console scripts installed with the wheel: `gos-check-config`, `gos-validate-mv`,
 |---|---|
 | `src/genie_ontology_modeled_knowledge_sdk/` | Python library (see Library) and `schemas/sdk_config.schema.json` |
 | `tests/` | pytest suite with fixtures for every module, the templates and the run kit |
-| `skills/` | six Genie Code skills, one per pipeline stage |
+| `skills/` | seven Genie Code skills, one per pipeline stage plus the companion dashboard |
 | `templates/` | `ontology-metric-views` (DAB 1), `ontology-genie-agents` (DAB 2), `run` (run kit) |
-| `notebooks/` | `init_ontology_project` init and scaffold notebook |
-| `examples/tpch/` | build-0 dogfood project on `samples.tpch` |
+| `notebooks/` | `setup_sdk`, `init_ontology_project` (init and scaffold) and `publish_skills` notebooks |
+| `examples/tpch/` | dogfood project on `samples.tpch` (builds 0-2) |
 | `docs/` | design, research, plans, sessions, reviews, diagrams, pitch |
 | `Genie Code Start Session - DO NOT EDIT.ipynb` | Genie Code start-session notebook for this project (do not edit) |
 
@@ -56,13 +56,21 @@ Package layout and module contracts: [docs/design/sdk-layout.md](docs/design/sdk
 | [config.py](src/genie_ontology_modeled_knowledge_sdk/config.py) | `sdk_config.json` input contract: load, `validate_config`, `check_access` |
 | [mv_yaml.py](src/genie_ontology_modeled_knowledge_sdk/mv_yaml.py) | metric view YAML: load, token substitution, rules MV001-MV007, `render_ddl`, `validate` CLI |
 | [manifest.py](src/genie_ontology_modeled_knowledge_sdk/manifest.py) | `manifest.json` for the forEach registration job |
-| [geniespace.py](src/genie_ontology_modeled_knowledge_sdk/geniespace.py) | Genie Agent planning (split at `min(max_metric_views_per_agent, 30)`), `build_space`, `validate_space`, domain manifest, `render` CLI |
+| [geniespace.py](src/genie_ontology_modeled_knowledge_sdk/geniespace.py) | Genie Agent planning (split at `min(max_metric_views_per_agent, 50)`, the agent data-source limit), `build_space`, `validate_space`, domain manifest, `render` CLI |
 | [pages.py](src/genie_ontology_modeled_knowledge_sdk/pages.py) | glossary parsing, `write_terms`, domain-scoped UC Pages upsert (draft by default, dry run first) |
 | [benchmark.py](src/genie_ontology_modeled_knowledge_sdk/benchmark.py) | benchmark folders, coverage, holdout split, Genie evaluation runs, scoring, accuracy history and asymptote stop rule |
 | [targets.py](src/genie_ontology_modeled_knowledge_sdk/targets.py) | resolved deploy target (`catalog`, `schema`, `warehouse_id`) from `bundle summary` |
 | [setup_project.py](src/genie_ontology_modeled_knowledge_sdk/setup_project.py) | guided setup: prerequisite checks, overrides and vars files |
 | [skills_publish.py](src/genie_ontology_modeled_knowledge_sdk/skills_publish.py) | publish `skills/` to Unity Catalog |
 | [scaffold.py](src/genie_ontology_modeled_knowledge_sdk/scaffold.py) | `scaffold_project` and CLI: copies templates and the run kit into a project (vendored modules only with `vendor=True`) |
+| [release.py](src/genie_ontology_modeled_knowledge_sdk/release.py) | release checks: wheel content against `src/`, published skill hashes, version-bump and verdict rules (B1, B2, B14, B16) |
+| [previews.py](src/genie_ontology_modeled_knowledge_sdk/previews.py) | preview probes (`check_previews`, `capabilities.json`) and `preflight_subagents` (B17, B18, B32) |
+| [relationships.py](src/genie_ontology_modeled_knowledge_sdk/relationships.py) | relationship model from EDA, UC metric view relationships (Beta), dashboard relationships, query-time joins (B19, B23, B24) |
+| [dashboard.py](src/genie_ontology_modeled_knowledge_sdk/dashboard.py) | companion AI/BI dashboard build, validate, render and bundle resource (`gos-render-dashboards`, B20-B22) |
+| [wikis.py](src/genie_ontology_modeled_knowledge_sdk/wikis.py) | UC wikis (Beta) for metric views (B25) |
+| [subagents.py](src/genie_ontology_modeled_knowledge_sdk/subagents.py) | sub-agent router planning, platform limits and cross-domain id resolution (B32) |
+| [bi_seed.py](src/genie_ontology_modeled_knowledge_sdk/bi_seed.py) | native BI import as a synthesis seed (B31) |
+| [dry_run.py](src/genie_ontology_modeled_knowledge_sdk/dry_run.py) | registration dry run in a scratch schema (`gos-mv-dry-run`, B35) |
 
 ## Skills
 
@@ -73,24 +81,25 @@ Package layout and module contracts: [docs/design/sdk-layout.md](docs/design/sdk
 | [ontology-deep-eda](skills/ontology-deep-eda/SKILL.md) | table profiles, grains, verified join cardinalities |
 | [ontology-mv-synthesis](skills/ontology-mv-synthesis/SKILL.md) | parameterized metric view YAML and materialization blocks |
 | [ontology-agent-curation](skills/ontology-agent-curation/SKILL.md) | `.geniespace.json` agents, sample questions, example SQL |
-| [ontology-tuning](skills/ontology-tuning/SKILL.md) | benchmark, metric-view-first tuning plan |
+| [ontology-tuning](skills/ontology-tuning/SKILL.md) | benchmark (chains, cross-view, routing), metric-view-first tuning plan |
+| [ontology-dashboard](skills/ontology-dashboard/SKILL.md) | companion AI/BI dashboard over the metric views (run kit session 08b) |
 
-Build 1 publishes the skills to Unity Catalog (`notebooks/publish_skills`); sessions load them by Unity Catalog id or fall back to the workspace folder ([docs/skills/README.md](docs/skills/README.md)). A skill published while a job task runs is not visible to that task, and the customer-path child sessions all used the fallback ([build-1 observations](docs/build-1-observations.md) rows 22 and 37). Overlap with platform skills and precedence: [skills/README.md](skills/README.md).
+`notebooks/publish_skills` publishes the skills to Unity Catalog with a `VERSION` file; sessions load them by Unity Catalog id (B11) or fall back to the workspace folder ([docs/skills/README.md](docs/skills/README.md)). A skill published while a job task runs is not visible to that task ([build-1 observations](docs/build-1-observations.md) row 22). Overlap with platform skills and precedence: [skills/README.md](skills/README.md).
 
 ## Templates
 
 | Template | Contents |
 |---|---|
 | [ontology-metric-views](templates/ontology-metric-views/README.md) | DAB 1: schema resource, `register_metric_views` job (manifest, forEach registration, smoke and cardinality tests) |
-| [ontology-genie-agents](templates/ontology-genie-agents/README.md) | DAB 2: `genie_spaces` resources (`engine: direct`), tokenized agent files rendered into gitignored `.rendered/` |
+| [ontology-genie-agents](templates/ontology-genie-agents/README.md) | DAB 2: `genie_spaces` resources (`engine: direct`), tokenized agent files rendered into gitignored `.rendered/`, companion dashboard and sub-agent routers |
 
 ## Run kit
 
-[templates/run](templates/run/README.md) is a genie-build-waves manifest ([waves.json](templates/run/waves.json)) with 10 session plans in 7 waves (inputs check, discovery, synthesis, registration, pages + curation, agent deployment, tuning). The scaffold copies it into `docs/plans/` of each project. Wave map and contracts: [run kit INDEX](templates/run/INDEX.md).
+[templates/run](templates/run/README.md) is a genie-build-waves manifest ([waves.json](templates/run/waves.json)) with waves `0`..`4`, `4b`, `5`..`16`: inputs check, discovery, synthesis (with dry run and relationships), registration, Pages, wikis, agent and dashboard curation, router curation, deployment, benchmark authoring, baseline, up to six tuning iterations, report simulation, preview recommendations and an optional cross-domain router. The scaffold copies it into `docs/plans/` of each project. Sub-agent routers: [usage guide](docs/usage.md#sub-agent-routers). Wave map and contracts: [run kit INDEX](templates/run/INDEX.md).
 
 ## TPC-H example
 
-[examples/tpch](examples/tpch/README.md) was scaffolded by the SDK, filled by build-0 waves 0-4 to 0-9 and refreshed by build 1 (wheel-installed registration, draft UC Pages, exhaustive tuning, report simulation):
+[examples/tpch](examples/tpch/README.md) was scaffolded by the SDK, filled by build-0 waves 0-4 to 0-9 and refreshed by build 1 (wheel-installed registration, draft UC Pages, exhaustive tuning, report simulation) and build 2 (relationships, companion dashboard, benchmark v2, report simulation):
 
 | Output | Result |
 |---|---|
@@ -102,6 +111,10 @@ Build 1 publishes the skills to Unity Catalog (`notebooks/publish_skills`); sess
 | [Benchmark results](examples/tpch/docs/tuning/benchmark_results.md) | build 0: 15 questions, 93.3% baseline accuracy |
 | [Tuning summary](examples/tpch/docs/tuning/tuning_summary.md) | build 1: tuning split 83.8% -> 94.8%, holdout 83.3% -> 97.6%, converged after 5 iterations, MV-first |
 | [Report simulation](examples/tpch/docs/evaluation/report_simulation_results.md) | build 1: 4 personas, 40 turns, 83.75% |
+| [Dashboard probe](examples/tpch/docs/dashboards/dashboard_probe.md) | build 2: companion dashboard, 4 pages, 7 KPI tiles; [KPI agreement](examples/tpch/docs/tuning/kpi_agreement.md) 0 mismatches |
+| [Build-2 tuning iteration](examples/tpch/docs/tuning/iterations/07_build2.md) | benchmark v2, 251 questions: tuning 93.2%, holdout 91.3%, cross-view 90.5%, chains 3/4 |
+| [Build-2 report simulation](examples/tpch/docs/evaluation/build2/report_simulation_results.md) | 4 personas, 40 turns, 100.0% |
+| [Preview recommendations](examples/tpch/docs/previews/RECOMMENDATIONS.md) | preview probes and the suggest-mode outputs of build 2 |
 
 The older hand-written examples (`examples/dab1_metric_views/`, `examples/dab2_genie_agents/`, `examples/metric_views/`, `examples/agents/`) are kept as history; the templates replace them.
 
@@ -118,6 +131,13 @@ The older hand-written examples (`examples/dab1_metric_views/`, `examples/dab2_g
 | [L200-F — Metric View & Pages Registration](docs/design/L200-F-registration-pipeline.md) | Waves 5 + 5.5: forEach MV workflow, Genie Code Pages task, DAB 1 |
 | [L200-G — Genie Agent Curator](docs/design/L200-G-genie-agent-curator.md) | Waves 6–7: agent organization, `.geniespace.json` generation, DAB 2 |
 | [L200-H — Tuning Engine](docs/design/L200-H-tuning-engine.md) | Wave 8: benchmark generation, tuning plan, iterative improvement |
+| [L200-I — Companion Dashboard](docs/design/L200-I-companion-dashboard.md) | One AI/BI dashboard per domain over the metric views (B20-B22) |
+| [L200-J — Relationships & Query-Time Joins](docs/design/L200-J-relationships-and-query-time-joins.md) | Relationship file as the single source of truth (B19, B23, B24) |
+| [L200-K — UC Wikis](docs/design/L200-K-uc-wikis.md) | Metric view wikis (Beta, B25) |
+| [L200-L — Preview Gating & Recommendations](docs/design/L200-L-preview-gating-and-recommendations.md) | `off` / `suggest` / `apply` flags, preview probes, recommendations wave (B17, B18, B27) |
+| [L200-M — Genie Sub-Agent Router](docs/design/L200-M-genie-subagent-router.md) | Domain and cross-domain routers, 50-source agent limit (B32) |
+
+Feature tiers (diagram [06](docs/diagrams/mermaid/06_feature_tiers_and_flags.md)): the core pipeline (metric views, Pages, agents, tuning), the companion dashboard and the registration dry run are GA paths. UC metric view relationships, wikis, the Pages publish flag and sub-agent routers are Beta and run behind a mode from `sdk_config.json` `features`: `off` does nothing, `suggest` writes a `docs/previews/` file and an owner request, and `apply` changes the workspace only after an enabled preview probe. A failed probe drops `apply` to `suggest`; `regulated_domain: true` turns routers off.
 
 ## Research
 
@@ -148,6 +168,8 @@ The older hand-written examples (`examples/dab1_metric_views/`, `examples/dab2_g
 | [03 — Two-DAB Deployment Model](docs/diagrams/mermaid/03_two_dab_deployment.md) | DAB 1 + DAB 2 deployment architecture |
 | [04 — forEach Registration Flow](docs/diagrams/mermaid/04_foreach_registration_flow.md) | Metric view forEach task detail |
 | [05 — CI/CD Promotion Path](docs/diagrams/mermaid/05_cicd_promotion_path.md) | Dev → Tst → UAT → Prd promotion |
+| [06 — Feature Tiers and Flags](docs/diagrams/mermaid/06_feature_tiers_and_flags.md) | GA and Beta features, `off` / `suggest` / `apply` resolution |
+| [07 — Relationship Source of Truth](docs/diagrams/mermaid/07_relationship_source_of_truth.md) | One relationship file feeding UC relationships, dashboard and query-time joins |
 
 ## Plans
 
@@ -167,6 +189,8 @@ Build-0 built the SDK, then dogfooded it on `samples.tpch` (`examples/tpch/`). S
 | 0-9 | [16](docs/plans/build-0/16_tpch_tuning.md) | Benchmark + MV-first tuning |
 | 0-10 | [17](docs/plans/build-0/17_build0_docs.md) | Docs and build-0 observations |
 
+Builds 1 and 2 appended their waves to the same manifest: build 1 waves 1-0 to 1-17 ([build-1 plan index](docs/plans/build-1/INDEX.md)) and build 2 waves 2-0 to 2-19, sessions 46-83 ([build-2 plan index](docs/plans/build-2/INDEX.md)).
+
 Manifest: [docs/plans/waves.json](docs/plans/waves.json). The original pipeline-run plans (Waves 0-8 of the L100 design) are kept as reference in [docs/design/l300-pipeline/](docs/design/l300-pipeline/README.md); the run kit was built from them.
 
 | Next | Document |
@@ -178,7 +202,11 @@ Manifest: [docs/plans/waves.json](docs/plans/waves.json). The original pipeline-
 | Build-1 plan index (waves 1-0 to 1-17) | [docs/plans/build-1/INDEX.md](docs/plans/build-1/INDEX.md) |
 | Build-1 observations (skill gaps, template fixes, platform limits) | [docs/build-1-observations.md](docs/build-1-observations.md) |
 | Customer-path run report | [docs/customer-path/run_report.md](docs/customer-path/run_report.md) |
-| Build-2 requests (B1-B11, proposed) | [docs/plans/build-2/REQUESTS.md](docs/plans/build-2/REQUESTS.md) |
+| Build-2 requests (B1-B41, decisions D1-D16) | [docs/plans/build-2/REQUESTS.md](docs/plans/build-2/REQUESTS.md) |
+| Build-2 plan index (waves 2-0 to 2-19) | [docs/plans/build-2/INDEX.md](docs/plans/build-2/INDEX.md) |
+| Build-2 observations (skill gaps, template fixes, platform limits) | [docs/build-2-observations.md](docs/build-2-observations.md) |
+| Customer-path run report on 0.2.x | [docs/customer-path/run_report_0.2.0.md](docs/customer-path/run_report_0.2.0.md) |
+| Build-3 requests (C1-C18, proposed) | [docs/plans/build-3/REQUESTS.md](docs/plans/build-3/REQUESTS.md) |
 
 ## Project Memory
 

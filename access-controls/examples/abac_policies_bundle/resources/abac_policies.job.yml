@@ -1,0 +1,54 @@
+resources:
+  jobs:
+    abac_policies:
+      name: "[${bundle.target}] access-controls - ABAC policies"
+      parameters:
+        - {name: catalog, default: "${var.catalog}"}
+        - {name: governance_group, default: "${var.governance_group}"}
+        - {name: pipeline_principal, default: "${var.pipeline_principal}"}
+        - {name: include_beta, default: "${var.include_beta}"}
+      tasks:
+        - task_key: foundation
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/00_foundation.sql}
+        - task_key: tx_genomic
+          depends_on: [{task_key: foundation}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/01_tx_genomic.sql}
+        - task_key: itar
+          depends_on: [{task_key: tx_genomic}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/02_itar.sql}
+        - task_key: tx_sb1188
+          depends_on: [{task_key: itar}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/03_tx_sb1188.sql}
+        - task_key: dora
+          depends_on: [{task_key: tx_sb1188}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/04_dora.sql}
+        - task_key: gdpr
+          depends_on: [{task_key: dora}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/05_gdpr.sql}
+        - task_key: hipaa
+          depends_on: [{task_key: gdpr}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/06_hipaa.sql}
+        - task_key: intersections
+          depends_on: [{task_key: hipaa}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/07_intersections.sql}
+        - task_key: checks
+          depends_on: [{task_key: intersections}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/08_checks.sql}

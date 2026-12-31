@@ -1,0 +1,32 @@
+# access-controls: example ABAC policy bundle (mbp)
+# Deploys a job that creates a demo catalog layout, governed-tag assignments,
+# security reference tables, policy functions and ABAC policies for six regimes
+# (Texas Genomic Act, ITAR, Texas SB 1188, DORA, GDPR, HIPAA) plus composites.
+# Examples only - not legal advice. No hosts, users or real catalogs in this file:
+# put real values in .databricks/bundle/<target>/variable-overrides.json.
+bundle:
+  name: access_controls_abac
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Existing demo catalog the policies attach to (ON CATALOG). Use a sandbox catalog.
+    default: abac_demo
+  governance_group:
+    description: Account group (or user) exempt from DENY locks and allowed to manage access.
+    default: ${workspace.current_user.userName}
+  pipeline_principal:
+    description: Principal listed in policy EXCEPT clauses for pipelines (must itself meet every regime).
+    default: ${workspace.current_user.userName}
+  include_beta:
+    description: "true to create Beta objects (DENY policies, context-attribute policies). Requires the previews."
+    default: "true"
+
+targets:
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production

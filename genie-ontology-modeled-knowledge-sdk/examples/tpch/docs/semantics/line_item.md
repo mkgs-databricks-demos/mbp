@@ -16,3 +16,5 @@ The fact grain for almost every TPC-H KPI: revenue, discounts, on-time, returns 
 
 ## Data usage
 `samples.tpch.lineitem`. Key `(l_orderkey, l_linenumber)`. Join `orders` on `l_orderkey = o_orderkey`, `partsupp` on `(l_partkey, l_suppkey) = (ps_partkey, ps_suppkey)`, `part` on `l_partkey`, `supplier` on `l_suppkey`. Session 10b verifies key uniqueness and join cardinality.
+
+Source tables: `samples.tpch.lineitem`.

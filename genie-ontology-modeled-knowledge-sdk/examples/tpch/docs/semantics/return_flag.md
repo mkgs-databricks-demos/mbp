@@ -17,3 +17,5 @@ Q1 (pricing summary) groups by return flag and line status, and Q10 uses it to f
 
 ## Data usage
 Dimension `samples.tpch.lineitem.l_returnflag`. `'R'` = returned. The meanings of the other values were not confirmed by a source in this session; session 10b's EDA should list the distinct values.
+
+Source tables: `samples.tpch.lineitem`.

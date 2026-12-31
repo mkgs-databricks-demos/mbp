@@ -1,0 +1,19 @@
+# Fixture: native Power BI import output (metric view YAML), B31. Shape from docs, not verified.
+version: 1.1
+comment: "Imported from Power BI model Sales, table FactSales"
+source: sales_db.dbo.fact_sales
+joins:
+  - name: dim_date
+    source: sales_db.dbo.dim_date
+    on: source.date_key = dim_date.date_key
+dimensions:
+  - name: Order Date
+    expr: dim_date.full_date
+  - name: Customer Key
+    expr: customer_key
+measures:
+  - name: Total Sales
+    expr: SUM(sales_amount)
+    comment: "DAX: SUM(FactSales[SalesAmount])"
+  - name: Order Count
+    expr: COUNT(DISTINCT order_id)

@@ -1,0 +1,22 @@
+# Routing benchmark (B32 item 9): asked of the parent agent in Agent mode.
+- id: r001
+  question: What is total net revenue in 1995?
+  expected_subagents: [sales_agent]
+  expected_answer: 1000.5
+  tags: [type:simple, view:mv_orders]
+  split: tuning
+- id: r002
+  question: Compare revenue with supplier cost by region.
+  expected_subagents: [sales_agent, procurement_agent]
+  expected_answer: 42
+  tags: [type:cross_view, view:mv_orders, view:mv_supply]
+  split: tuning
+- id: r003
+  question: What is the weather tomorrow?
+  expected_subagents: []
+  split: tuning
+- id: r004
+  question: How many suppliers are there?
+  expected_subagents: [procurement_agent]
+  expected_answer: 7
+  split: holdout

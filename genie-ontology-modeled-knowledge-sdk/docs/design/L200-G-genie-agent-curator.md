@@ -1,7 +1,7 @@
 # L200-G — Genie Agent Curator
 
 Matthew Giglia | Databricks Field Engineering
-Version: 0.1-draft | Date: 2026-11-24
+Version: 0.2 | Date: 2026-12-24 (v0.1-draft 2026-11-24; build 2 changes below)
 
 **Parent:** [L100 — Genie Ontology Modeled Knowledge SDK](L100-genie-ontology-modeled-knowledge-sdk.md)
 **Wave:** Waves 6–7
@@ -56,6 +56,13 @@ domains:
 - Deploys DAB 2 with generated `.geniespace.json` files
 - Uses native `genie_spaces` resource with `file_path`
 - Validates each agent is accessible and responds to sample questions
+
+## Build 2 Changes (SDK 0.2.x)
+
+* **Split threshold (D14).** An agent holds at most 50 data sources (`geniespace.MAX_DATA_SOURCES = 50`; 51 is rejected, B17 C18). The split runs at `min(max_metric_views_per_agent, 50)` (`config.DEFAULT_MAX_METRIC_VIEWS_PER_AGENT = 50`, `AGENT_DATA_SOURCE_LIMIT`); build 1 capped at 30.
+* **Query-time join examples (B24).** `benchmark.query_time_join_examples` turns relationships into example SQL; it goes into the agent holding both views only when `query_time_joins` is `apply` ([L200-J](L200-J-relationships-and-query-time-joins.md)).
+* **Routers (B32).** When a domain splits, run kit session 08c plans a `<domain>_router_agent` over the subdomain agents; the project-level cross-domain router comes after the domains. See [L200-M](L200-M-genie-subagent-router.md).
+* **Companion dashboard in DAB 2 (D1).** The dashboard resource deploys with the agents in one `bundle deploy`; Wave 7 adds gate checks `dashboard_probe` and `subagent_grants` to `agent_probe`. See [L200-I](L200-I-companion-dashboard.md).
 
 ## Dependencies
 

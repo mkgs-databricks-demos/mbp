@@ -1,6 +1,6 @@
 # Build-2 Requests
 
-Status: **build-2 requests decided and ready for planning** (all decisions D1-D15 decided by the owner 2026-12-14; `waves.json` and per-session plans to be synthesized by Genie Code in the owner's development workspace on branch `mg-genie-ontology-build-2-plan`). B1-B16 proposed by session 44 (build-1 wave 1-16); B30 and B31 added by the owner 2026-12-15; B32 (Genie sub-agent routers, 50-source limit) and decisions D11-D15 added 2026-12-15 from the sub-agents design ([genie-sub-agents](../../research/genie-sub-agents.md)); B17-B29 and decisions D1-D10 added 2026-12-15 from the modeled knowledge feature-set design, see [below](#modeled-knowledge-feature-set-b17-b29). Open items before planning: [below](#open-items-before-planning). Source of B1-B11: the P1-6 customer-path child build on `samples.bakehouse` ([run report](../../customer-path/run_report.md), [intervention log](../../customer-path/run_plan.md#intervention-log)). Each request names the intervention-log rows (`row N`) or run-report observations (`O-N`) it closes. Same format as [build-1 requests](../build-1/REQUESTS.md): problem, evidence, change, files, acceptance criteria. Run, job and space ids for the evidence are in the child project's session notes, not here.
+Status: **build-2 requests decided and ready for planning** (decisions D1-D15 decided by the owner 2026-12-14, D16 on 2026-12-15; `waves.json` and per-session plans to be synthesized by Genie Code in the owner's development workspace on branch `mg-genie-ontology-build-2-plan`). B1-B16 proposed by session 44 (build-1 wave 1-16); B30 and B31 added by the owner 2026-12-15; B33-B41 added by the owner 2026-12-15 from a review of the open rows in [build-0 observations](../../build-0-observations.md) and [build-1 observations](../../build-1-observations.md) plus a consumer project's builds on SDK 0.1.2; B32 (Genie sub-agent routers, 50-source limit) and decisions D11-D15 added 2026-12-15 from the sub-agents design ([genie-sub-agents](../../research/genie-sub-agents.md)); B17-B29 and decisions D1-D10 added 2026-12-15 from the modeled knowledge feature-set design, see [below](#modeled-knowledge-feature-set-b17-b29). Open items before planning: [below](#open-items-before-planning). Source of B1-B11: the P1-6 customer-path child build on `samples.bakehouse` ([run report](../../customer-path/run_report.md), [intervention log](../../customer-path/run_plan.md#intervention-log)). Each request names the intervention-log rows (`row N`) or run-report observations (`O-N`) it closes. Same format as [build-1 requests](../build-1/REQUESTS.md): problem, evidence, change, files, acceptance criteria. Run, job and space ids for the evidence are in the child project's session notes, not here.
 
 Requests B9 and B10 change genie-build-waves, not this SDK; they are recorded here so the customer path has one list.
 
@@ -40,6 +40,15 @@ B12-B16 were added by the owner on 2026-11-30 from the independent read-only rev
 | B30 | [Remove `taskValues.set` from `register_single_mv` (supersedes PR #19)](#b30-remove-taskvaluesset-from-register_single_mv-supersedes-pr-19) | PR #19; loop failures on a customer workspace (2026-11-30) | S |
 | B31 | [Native BI import as a Wave 4 seed](#b31-native-bi-import-as-a-wave-4-seed) | D9; `dashboard_inputs` handled by SDK-only extraction | M |
 | B32 | [Genie sub-agent routers and the 50-source agent limit](#b32-genie-sub-agent-routers-and-the-50-source-agent-limit) | D11-D15; split agents without a single entry point; SDK limit 30 vs documented 50 | L |
+| B33 | [Repo hygiene: lint coverage, `sync.exclude`, stale plan index](#b33-repo-hygiene-lint-coverage-syncexclude-stale-plan-index) | build-1 obs 1, 24; owner item (plan index) | S |
+| B34 | [A fresh scaffold validates before curation](#b34-a-fresh-scaffold-validates-before-curation) | build-1 obs 8, 21; build-0 obs 27 | S |
+| B35 | [Registration dry run in a scratch schema](#b35-registration-dry-run-in-a-scratch-schema) | build-1 obs 16; build-0 obs 20; owner item (`scratch_*` cleanup) | M |
+| B36 | [Score evaluation runs on result rows](#b36-score-evaluation-runs-on-result-rows) | build-1 obs 28, 29; build-0 obs 31 | M |
+| B37 | [Report-driven dimension coverage and measure naming](#b37-report-driven-dimension-coverage-and-measure-naming) | build-1 obs 30-32, 34, 35 | M |
+| B38 | [Multi-turn benchmark questions](#b38-multi-turn-benchmark-questions) | build-1 obs 33 | M |
+| B39 | [Benchmark defect review and re-baseline](#b39-benchmark-defect-review-and-re-baseline) | build-1 owner items (TPC-H benchmark defects); consumer project build | M |
+| B40 | [Scaffold and Pages gaps from a consumer project build](#b40-scaffold-and-pages-gaps-from-a-consumer-project-build) | consumer project builds 1-2 (2026-12) | S-M |
+| B41 | [`values_from_eda` on glossary terms](#b41-values_from_eda-on-glossary-terms) | build-1 obs 15; build-0 obs 4 | S |
 | F1-F3 | [Fixed during build 1: keep the regression tests](#fixed-during-build-1) | rows 11, 14, 15 | - |
 
 ---
@@ -306,10 +315,10 @@ Sources: [aibi-dashboards.md](../../research/aibi-dashboards.md), [metric-view-j
 }
 ```
 
-* `subagents_mode` (B32, D11-D15): `off | suggest | apply`, default `suggest` (D4); `suggest` writes router definitions, per-subagent guidance and a manual attach checklist to `docs/previews/subagents.md`; `apply` is blocked until B17 finds an API or bundle path to attach subagents and falls back to `suggest`; `regulated_domain: true` forces `off`; preflight checks the admin preview "Subagents in Genie Agents". The cross-domain router reads `subagents.cross_domain_agents` (proposed key).
+* `subagents_mode` (B32, D11-D15): `off | suggest | apply`, default `suggest` (D4); `suggest` writes router definitions, per-subagent guidance and a manual attach checklist to `docs/previews/subagents.md`; `apply` is blocked until B17 finds an API or bundle path to attach subagents and falls back to `suggest`; `regulated_domain: true` forces `off`; preflight checks the admin preview "Subagents in Genie Agents". The cross-domain router reads the top-level `sdk_config.json` array `cross_domain_agents` (confirmed by the owner 2026-12-15): inputs stay top-level and flat, modes stay in `features.previews`, as with `pages_domain_id` and `pages_publish`.
 * `companion_dashboard.publish` defaults to `false` and is only the project default; publishing, data access mode and run-as identity are per-target bundle variables set at promotion (D5). The SDK never configures the published dashboard's companion Genie (D6).
 * `pages_publish: apply` stands in for `pages_status` (kept as a back-compat alias).
-* `local_mv_mode` (D7 decided 2026-12-14) replaces `local_metric_views`: `off | suggest | apply_extend`, default `suggest`. `apply_extend` may only create local metric views that extend an SDK-generated UC metric view with dashboard-only fields or measures (no new sources, joins or filters); local measure names carry a prefix (for example `dash_`) and must not collide with any UC measure in the domain; every one is logged to the promotion backlog `docs/recommendations/local_mv_backlog.md` (B27); it is `off` in regulated domains unless explicitly enabled; and it is not available on parameterized UC metric views (they cannot be extended locally). Why: Genie Agents cannot use local metric views and Genie One may learn from them only at lower authority than governed assets. Local metric views are GA (2026-08-20), so `apply_extend` is not gated by the preview probe, but it is opt-in. A regulated domain is marked by a new optional `sdk_config.json` key `regulated_domain: true` (name proposed); there the default resolves to `off` and only an explicit `local_mv_mode` value enables it.
+* `local_mv_mode` (D7 decided 2026-12-14) replaces `local_metric_views`: `off | suggest | apply_extend`, default `suggest`. `apply_extend` may only create local metric views that extend an SDK-generated UC metric view with dashboard-only fields or measures (no new sources, joins or filters); local measure names carry a prefix (for example `dash_`) and must not collide with any UC measure in the domain; every one is logged to the promotion backlog `docs/recommendations/local_mv_backlog.md` (B27); it is `off` in regulated domains unless explicitly enabled; and it is not available on parameterized UC metric views (they cannot be extended locally). Why: Genie Agents cannot use local metric views and Genie One may learn from them only at lower authority than governed assets. Local metric views are GA (2026-08-20), so `apply_extend` is not gated by the preview probe, but it is opt-in. A regulated domain is marked by a new optional `sdk_config.json` key `regulated_domain: true` (name confirmed by the owner 2026-12-15); there the default resolves to `off` and only an explicit `local_mv_mode` value enables it.
 * Probe (`setup_project.check_previews(ws, cfg)`, at setup and in wave 0): warehouse version (`SELECT current_version()`, DBR 19+ / DBSQL 2026.47+); relationships (add and drop one on a `scratch_*` view in the SDK schema); wikis (GET on a scratch view, telling feature-disabled from not-found); Pages (list or publish rights on `pages_domain_id`); `MANAGE` on the target schema (wikis). Results go to `docs/previews/capabilities.json` and `docs/inputs_report.md`.
 
 ### Artifacts on the project build branch
@@ -342,7 +351,7 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 | **5.6 Wikis (new)** | Draft bodies for source tables and metric views; `apply` upserts through the wikis API | Beta | 4 / **07b** | - |
 | 6 Agent curation | Query-time-join example SQL (`apply` only); agents split at `min(max_metric_views_per_agent, 50)` (B32, D14) | GA / Beta | 4 / 08 | - |
 | **6 Domain router (new step)** | `<domain>_router_agent` over split subdomain agents, guidance from subdomain metadata and Pages terms; `suggest` writes `docs/previews/subagents.md` (B32) | Beta | 4 / **08c** | `router_plan` |
-| **Project-level cross-domain router (new step)** | Parent over domain-level agents from `subagents.cross_domain_agents`; nesting (max 5) and count (max 50) checks (B32) | Beta | **16 / 20** | `router_plan` |
+| **Project-level cross-domain router (new step)** | Parent over domain-level agents from `cross_domain_agents`; nesting (max 5) and count (max 50) checks (B32) | Beta | **16 / 20** | `router_plan` |
 | **7.5 Companion dashboard (new)** | `.lvdash.json` with SQL datasets over the metric views (`MEASURE()`, parameters) plus dashboard relationships | GA | 4 / **08b** | `dashboard_file` |
 | 7 Deploy | Agents and dashboard in one DAB 2 deploy; every dataset executes; CAN VIEW on every subagent for the parent's principals (B32) | GA | 5 / 09 | `dashboard_probe`, `subagent_grants` |
 | 8 Tuning | Cross-metric-view benchmark category; dashboard/Genie KPI agreement; routing benchmark category on the parent in Agent mode (B32) | GA | 6 (10c), 14 (18) | `kpi_agreement`, `routing_benchmark` |
@@ -447,7 +456,7 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 - [ ] `bundle validate --strict` passes for the template and TPC-H with a dashboard.
 - [ ] In dev, every tile's dataset executes and `dashboard_probe` passes.
 - [ ] One DAB 2 deploy in wave 5 creates both the Genie Agents and the dashboards; the run kit has no other dashboard deploy step and no third bundle (run kit test).
-- [ ] In the dev target the dashboard deploys as a draft run as the developer; `dashboard_publish` defaults to `false` in every target and a per-target override is the only way to publish (template test).
+- [ ] In the dev target the dashboard deploys published with viewer credentials (`embed_credentials: false`), owned by the developer, with no grants beyond the deployer and `admins`; `dashboard_data_access` defaults to `viewer` in every target and a per-target override is the only way to embed credentials; there is no `dashboard_publish` variable (D5, template test).
 
 ## B22. Dashboard relationships (GA)
 
@@ -601,7 +610,7 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 **Evidence.** [aibi-dashboards](../../research/aibi-dashboards.md) "BI migration" and implication 4 (Genie Code "Import from Power BI / Tableau" builds a dashboard over metric views that mirror the source logic and creates dashboard relationships; `/importBI` turns `.twb`, `.twbx`, `.tds`, `.tdsx`, `.pbit`, `.tmdl` into a metric view only); D9 (decided 2026-12-14).
 
 **Change.** Per D9, the SDK uses the native import as a seed and does not build its own BI extraction.
-1. The native import is Genie Code UI-driven, so the SDK's role is to ingest what it produced, not to run it: the owner (or a session, if B17 finds a programmatic path) runs the import; the context stage (L100 wave 2, run kit session 03) reads the exported / imported artifacts (generated metric view definitions, dashboard `.lvdash.json`, relationships) from a configured location (proposed `sdk_config.json` key `bi_import_dirs`, Volume or workspace paths) and writes `docs/context/bi_import/<source>.md` plus `docs/context/bi_import/seed.yml` (candidate metric views, dimensions, measures and relationships, each with its source BI object).
+1. The native import is Genie Code UI-driven, so the SDK's role is to ingest what it produced, not to run it: the owner (or a session, if B17 finds a programmatic path) runs the import; the context stage (L100 wave 2, run kit session 03) reads the exported / imported artifacts (generated metric view definitions, dashboard `.lvdash.json`, relationships) from a configured location (`sdk_config.json` key `bi_import_dirs`, confirmed by the owner 2026-12-15, Volume or workspace paths, like `supplemental_volume_dirs`) and writes `docs/context/bi_import/<source>.md` plus `docs/context/bi_import/seed.yml` (candidate metric views, dimensions, measures and relationships, each with its source BI object).
 2. Wave 4 synthesis (session 05) treats the seed as recommendations: every candidate goes through the SDK's own rules (single grain, MV001-MV007 lint, `rely` guard, parameterized tokens, no literal catalogs) and is merged into SDK metric view YAML or rejected with a reason in `docs/context/bi_import/seed_review.md`. Candidate relationships are written only into the shared `relationships/<domain>.yml` (D3) after validation; seed metric views are never registered as-is.
 3. The companion dashboard (B20, session 08b) uses the seed's tile layout, datasets and relationships to inform its layout, but every dataset is regenerated over SDK metric views.
 4. When `dashboard_inputs` are configured but no import output is found, the run writes `docs/previews/bi_import.md` (which files to import, the Genie Code steps, where to save the output) and raises a normal-priority owner request; the build does not fail.
@@ -627,14 +636,14 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 1. **Agent limit 30 -> 50 (D14).** Keep one named constant, `geniespace.MAX_DATA_SOURCES = 50`, with a comment naming the source (current Genie Agent docs) and the B17 verification; `config.AGENT_DATA_SOURCE_LIMIT` follows it (single source, no second literal); the split stays `min(max_metric_views_per_agent, MAX_DATA_SOURCES)`; `config_warnings` warns above 50; `validate_space` allows 1-50 data sources; `max_metric_views_per_agent` default stays 50 (this supersedes B4 item 2, which moved the default to 30); `docs/customer-path/sdk_config.example.json` uses 50; L200-G wording via B29. If B17 finds the API or bundle limit is still 30, the constant goes back to 30 with no other change.
 2. **`subagents_mode: off | suggest | apply`, default `suggest` (D4).** `regulated_domain: true` forces `off` (sub-agents are Beta and not on the HIPAA / compliance pages); a sensitive-data guard keeps PII and regulated values out of generated routing guidance and descriptions. `related_agents` pointer instructions stay as the fallback whenever sub-agents are off or not attached (D12).
 3. **Domain router (Wave 6, D11).** When `plan_agents` returns more than one agent for a domain, also generate `<domain>_router_agent`: no tables, the domain description, and one guidance entry per subdomain agent built from subdomain metadata, metric view names, measures, synonyms and UC Pages terms, with "don't ask it about ..." lines from the sibling agents and a preference rule where they overlap.
-4. **Cross-domain router (project level, D11).** A project-level step builds one parent over domain-level agents listed in a new config list (proposed key `subagents.cross_domain_agents`, agents in the same workspace). It counts nesting levels (parent = level 1, at most 5) and subagents per parent (at most 50) and refuses a plan that exceeds either; agents auto-created with dashboards are never listed.
+4. **Cross-domain router (project level, D11).** A project-level step builds one parent over domain-level agents listed in a new top-level config array `cross_domain_agents` (confirmed 2026-12-15; agents in the same workspace). It counts nesting levels (parent = level 1, at most 5) and subagents per parent (at most 50) and refuses a plan that exceeds either; agents auto-created with dashboards are never listed. Entries are logical references resolved to target ids per D16.
 5. **Relationships first (D13).** The router only routes and combines answers; cross-subdomain and cross-domain data questions are answered by metric view relationships (B19, B23) and the dashboard semantic model (B22). Router guidance sends join-style questions to the agent whose metric views carry the relationship.
 6. **`suggest` (default).** Write the router definitions (`ontology-genie-agents/agents/<domain>_router_agent.geniespace.json` and the cross-domain parent), the per-subagent guidance, a manual attach checklist (UI steps, CAN EDIT on the parent, CAN VIEW on each subagent) and an owner request to `docs/previews/subagents.md`. Routers are written but not attached.
 7. **`apply`.** Blocked until B17 finds a supported API, `serialized_space` / `genie_agents` field or bundle path to attach subagents; until then it falls back to `suggest` with a warning and an owner request (D4). Preflight in `setup_project.check_previews`: the admin preview "Subagents in Genie Agents" is on; the deploying identity has CAN EDIT on the parent and CAN VIEW on each child.
 8. **Wave 7 grants.** The agent bundle grants CAN VIEW on every subagent to the same principals as its parent (otherwise users silently get partial answers), through the existing `agent_permissions` variables.
 9. **Wave 8 routing benchmarks.** A routing category run on the parent in **Agent mode** (Chat mode ignores subagents): questions for exactly one subagent, questions that need two, and negative questions; routing failures are tracked separately from SQL failures; tuning order stays metric views first, then subagent titles, descriptions and guidance, and only then parent instructions.
 
-**Files.** `src/genie_ontology_modeled_knowledge_sdk/geniespace.py` (`MAX_DATA_SOURCES`, router plans, `validate_space`), `config.py` (`AGENT_DATA_SOURCE_LIMIT`, warning), new `src/genie_ontology_modeled_knowledge_sdk/subagents.py` (router plans, guidance, nesting and count checks), `schemas/sdk_config.schema.json` (`subagents_mode`, `subagents.cross_domain_agents`), `setup_project.py` (preview and permission preflight), `previews.py`, `skills/ontology-agent-curation/SKILL.md`, `skills/ontology-tuning/SKILL.md`, `benchmark.py` (routing category, Agent mode), `templates/ontology-genie-agents/` (router agent file, grants), new `templates/run/plans/08c_router_curation.md`, new `templates/run/plans/20_cross_domain_router.md`, `templates/run/waves.json`, `docs/customer-path/sdk_config.example.json`, new `docs/design/L200-M-genie-subagent-router.md`, `tests/test_geniespace.py`, `tests/test_config.py`, new `tests/test_subagents.py`, `tests/test_run_kit.py`.
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/geniespace.py` (`MAX_DATA_SOURCES`, router plans, `validate_space`), `config.py` (`AGENT_DATA_SOURCE_LIMIT`, warning), new `src/genie_ontology_modeled_knowledge_sdk/subagents.py` (router plans, guidance, nesting and count checks), `schemas/sdk_config.schema.json` (`features.previews.subagents_mode`, top-level `cross_domain_agents`), `setup_project.py` (preview and permission preflight), `previews.py`, `skills/ontology-agent-curation/SKILL.md`, `skills/ontology-tuning/SKILL.md`, `benchmark.py` (routing category, Agent mode), `templates/ontology-genie-agents/` (router agent file, grants), new `templates/run/plans/08c_router_curation.md`, new `templates/run/plans/20_cross_domain_router.md`, `templates/run/waves.json`, `docs/customer-path/sdk_config.example.json`, new `docs/design/L200-M-genie-subagent-router.md`, `tests/test_geniespace.py`, `tests/test_config.py`, new `tests/test_subagents.py`, `tests/test_run_kit.py`.
 
 **Acceptance criteria.**
 - [ ] `MAX_DATA_SOURCES` is 50 in exactly one place, `config.AGENT_DATA_SOURCE_LIMIT` reads it, a 50-view domain plans one agent, a 51-view domain splits, `validate_space` accepts 50 and rejects 51, and `config_warnings` warns only above 50 (tests).
@@ -648,9 +657,181 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 
 **Sequencing.** After the B17 spike (limit and attach-path answers), B18 (flags, preflight) and B23 (relationships first); before B29.
 
-## Decisions (D1-D15)
+## B33. Repo hygiene: lint coverage, `sync.exclude`, stale plan index
 
-**All decisions D1-D15 are Decided (user, 2026-12-14).** D1-D10 cover the modeled knowledge feature set (B17-B31); D11-D15 cover Genie sub-agents (B32).
+**Problem.** Ruff does not lint `notebooks/`, `templates/`, `examples/` or `skills/` (they are in `extend-exclude`), so most of the code customers copy is never linted. The SDK bundle's `sync.exclude` lists `init_ontology_project.ipynb` but not `setup_sdk.ipynb`. `docs/plans/INDEX.md` still shows the build-0 `upsert_pages` signature.
+
+**Evidence.** Build-1 observations rows 1 (session 18) and 24 (session 29); owner item "`docs/plans/INDEX.md` still shows the build-0 `upsert_pages` signature" (session 20).
+
+**Change.**
+1. Add `builtins = ["spark", "dbutils", "display", "displayHTML"]` (and the notebook `# MAGIC` / `# COMMAND` conventions ruff needs) to `pyproject.toml`, drop the four folders from `extend-exclude`, and fix or `noqa` (with a reason) what the lint then reports.
+2. Add `setup_sdk.ipynb` to `sync.exclude` in the SDK `databricks.yml`.
+3. Update the `upsert_pages` signature in `docs/plans/INDEX.md` to the current one (`domain_id`, `only_ids`).
+
+**Files.** `pyproject.toml`, `databricks.yml`, `notebooks/*.ipynb`, `templates/**`, `examples/**`, `skills/**` (lint fixes only), `docs/plans/INDEX.md`, `tests/test_sdk_bundle.py`.
+
+**Acceptance criteria.**
+- [ ] `ruff check` covers the four folders (no entry for them in `extend-exclude`) and passes.
+- [ ] A test asserts `sync.exclude` lists both SDK notebooks.
+- [ ] `docs/plans/INDEX.md` matches the current `upsert_pages` signature.
+
+**Sequencing.** Step 1, first: later sessions then work under the wider lint.
+
+## B34. A fresh scaffold validates before curation
+
+**Problem.** A freshly scaffolded agents bundle (DAB 2) does not validate until wave 4 curation replaces the template's `ontology_agent` entry in `resources/genie_agents.yml`, and the template placeholder `agents/ontology_agent.geniespace.json` stays behind in projects (including `examples/tpch/`) once real agents exist.
+
+**Evidence.** Build-1 observations rows 8 (session 21, documented in `docs/usage.md`) and 21 (session 25); build-0 observation 27.
+
+**Change.** Scaffold the agents bundle so it validates on day one without a placeholder agent (an empty `resources.genie_spaces` map, or one generated from `geniespace.plan_agents` output once it exists); curation (session 08) writes the real entries; the scaffold never copies `agents/ontology_agent.geniespace.json` into a project; delete it from `examples/tpch/`.
+
+**Files.** `templates/ontology-genie-agents/resources/genie_agents.yml`, `templates/ontology-genie-agents/agents/`, `src/genie_ontology_modeled_knowledge_sdk/scaffold.py`, `skills/ontology-agent-curation/SKILL.md`, `templates/run/plans/08_agent_curation.md`, `examples/tpch/ontology-genie-agents/`, `tests/test_scaffold.py`, `tests/test_template_agent_bundle.py`, `docs/usage.md`.
+
+**Acceptance criteria.**
+- [ ] `bundle validate --strict` passes on a freshly scaffolded agents bundle (dev target, real overrides) before any curation.
+- [ ] A fresh scaffold contains no `ontology_agent.geniespace.json`, and `examples/tpch/` has none.
+- [ ] After curation, `resources/genie_agents.yml` has exactly one entry per agent file.
+
+**Sequencing.** Step 2c, in the same session as B40 (both change `scaffold.py`); merge with B4.
+
+## B35. Registration dry run in a scratch schema
+
+**Problem.** Synthesis checks are static, and `EXPLAIN` of metric view DDL is not a dry run: it returned a plan for five definitions that registration then rejected. Errors in nested joins, `FILTER` measures, window measures and materializations surface only in wave 3 registration, one wave and a full session later.
+
+**Evidence.** Build-1 observation 16 (session 25; [platform-pattern-checks](../../research/platform-pattern-checks.md) C7, C8); build-0 observation 20; owner item "drop the `scratch_*` metric views that session 25 created".
+
+**Change.** A `mv_yaml` dry-run helper (and console script) that registers each rendered metric view into a scratch name in the SDK schema (`scratch_<project>_<view>_<short hash>`), records pass / error, and always drops what it created (`try` / `finally`, plus a sweep of `scratch_<project>_*` older than a day). `ontology-mv-synthesis` runs it before handing over to registration and fixes errors in the same session; the wave 2 gate checks the dry-run report. The B18 preview probes use the same naming and sweep. Drop the leftover `scratch_*` views from build 1.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/mv_yaml.py` (or new `dry_run.py`), `pyproject.toml` (console script), `skills/ontology-mv-synthesis/SKILL.md`, `templates/run/plans/05_metric_view_synthesis.md`, `templates/run/waves.json` (wave 2 check), `tests/test_mv_yaml.py`, `tests/test_run_kit.py`.
+
+**Acceptance criteria.**
+- [ ] On TPC-H, the dry run reports each of the five build-1 `EXPLAIN`-passing but registration-failing fixtures as an error.
+- [ ] After the dry run (including one forced to fail midway), no `scratch_<project>_*` object remains.
+- [ ] The wave 2 gate fails when the dry-run report has an unresolved error.
+- [ ] No `scratch_*` view from build 1 remains in the SDK schema.
+
+**Sequencing.** Step 2c, after B19 and B31 (all change `ontology-mv-synthesis` and plan 05).
+
+## B36. Score evaluation runs on result rows
+
+**Problem.** Genie evaluation-run result details came back without result rows, so `unit_mismatch` was 0 everywhere and triage compared SQL text only; a 0-1 ratio returned as a percentage could not be told from a wrong answer. Separately, the full-benchmark evaluation poll needed more than 40 minutes.
+
+**Evidence.** Build-1 observations rows 28 (sessions 35, 36) and 29 (session 38); build-0 observation 31 (`unit_mismatch` was added in build 1 but needs rows). `benchmark.run_eval` already defaults to `timeout_s=7200` (since `b16746e`), so the 40-minute limit came from the caller.
+
+**Change.**
+1. When an evaluation result has no `sql_execution_result` rows, run the generated SQL and the expected SQL on the warehouse (`_run_expected_sql` exists for the fallback path), bounded by a row cap, and compute `matches_expected` / `unit_mismatch` from the rows; record which basis was used (`rows: eval | rerun | none`).
+2. Size the evaluation timeout from the question count (for example 60 s per question, at least 30 minutes) in `run_eval` and in every plan or skill that calls it; no plan passes a smaller literal.
+3. The tuning report shows unit mismatches as their own failure class.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/benchmark.py`, `skills/ontology-tuning/SKILL.md`, `templates/run/plans/11_benchmark_baseline.md`, `templates/run/plans/12_tuning_iteration.md`, `tests/test_benchmark.py`.
+
+**Acceptance criteria.**
+- [ ] A fixture evaluation result without rows and a x100 ratio answer is scored `unit_mismatch` after the rerun, with `rows: rerun`.
+- [ ] The default timeout for 233 questions is at least 233 x 60 s, and no plan or skill passes a smaller literal (test).
+- [ ] The tuning report lists unit mismatches separately.
+
+**Sequencing.** Step 3 (`benchmark.py`, disjoint from B20, B23, B25, B26); before B38 and B39, which build on the scoring.
+
+## B37. Report-driven dimension coverage and measure naming
+
+**Problem.** The build-1 report simulation (83.75%) failed mostly on dimensions the metric views lack: no order date or year on fulfillment, no supplier region on profit, no customer-level dimension on revenue. A return-rate basis drifted from quantity to line count in a follow-up, and a quarter was shown as a timestamp. The benchmark did not catch any of these because its questions were written from the metric views themselves.
+
+**Evidence.** Build-1 observations rows 30-32, 34, 35 (session 42 report themes 1-3, 5, 6); [report simulation results](../../../examples/tpch/docs/evaluation/report_simulation_results.md).
+
+**Change.**
+1. `ontology-mv-synthesis`: a dimension coverage check against the report and question themes in the domain research (`02_kpi_definitions`, persona questions): each KPI's metric view has a time dimension at the grain the KPIs use, the geography and party dimensions its personas slice by, or a recorded reason why not.
+2. Measures with more than one possible basis name it (`Return Rate (Quantity)`, `Return Rate (Lines)`) and say it in the comment.
+3. Quarter (and month) dimensions emit labels (`yyyy-Qn`, `yyyy-MM`) next to any date-truncated value.
+4. `ontology-tuning`: report-simulation failures are triaged into metric view fixes first (same MV-first order).
+
+**Files.** `skills/ontology-mv-synthesis/SKILL.md` (and `references/yaml-patterns.md`), `skills/ontology-tuning/SKILL.md`, `skills/ontology-domain-research/SKILL.md` (persona slice list), `src/genie_ontology_modeled_knowledge_sdk/mv_yaml.py` (lint for an unlabeled quarter dimension, as a warning), `templates/run/plans/05_metric_view_synthesis.md`, `templates/run/plans/13_report_simulation.md`, `tests/test_mv_yaml.py`, `examples/tpch/ontology-metric-views/`.
+
+**Acceptance criteria.**
+- [ ] Re-synthesized TPC-H metric views have an order year on fulfillment, a supplier region on profit and a customer dimension on revenue, or a recorded reason.
+- [ ] The lint warns on a quarter dimension without a label and on a basis-ambiguous measure name in a fixture.
+- [ ] The TPC-H report simulation rerun scores at least the build-1 83.75%, with themes 1-3, 5 and 6 not recurring.
+
+**Sequencing.** Step 3, in parallel (skill files disjoint from B20, B23, B25, B26; `ontology-mv-synthesis` after B19 and B35).
+
+## B38. Multi-turn benchmark questions
+
+**Problem.** Every benchmark question runs in its own conversation, so filter carry-over between turns is never measured: a nation filter was carried into a region-scoped follow-up in the report simulation.
+
+**Evidence.** Build-1 observation 33 (session 42 report theme 4).
+
+**Change.** Add a `type:followup` question form: a short chain (2-4 turns) asked in one conversation with `start_conversation` then `create_message`, each turn with its own expectation, scored per turn and as a chain, in its own category and outside the tuning gate at first. The tuning protocol fixes metric views first and adds an agent instruction only if MV fixes do not help (MV-first). Benchmark authoring adds at least one chain per persona theme.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/benchmark.py` (`QUESTION_TYPES`, chain runner, scoring), `skills/ontology-tuning/SKILL.md`, `templates/run/plans/10_benchmark_authoring.md`, `tests/test_benchmark.py`, `tests/fixtures/benchmark/`.
+
+**Acceptance criteria.**
+- [ ] A fixture chain runs in one conversation and is scored per turn and as a chain.
+- [ ] The tuning report shows the follow-up category separately and it does not change the existing gate accuracy.
+- [ ] TPC-H has a chain reproducing report theme 4.
+
+**Sequencing.** Step 5 with B24 and B28 (all change `benchmark.py`: one session, or sequential); after B36.
+
+## B39. Benchmark defect review and re-baseline
+
+**Problem.** The benchmark is frozen for the whole tuning loop, so defective questions cap measured accuracy and the asymptote rule stops on a ceiling that is not the agent's. In build 1, 10 TPC-H defects capped tuning; the owner corrected 11 questions after tuning and rescored offline (99.0% / 97.6%), and two reworded questions (x032, x062) still need a new evaluation. A consumer project's build hit the same cap (15-21 `benchmark_defect` questions, about 14-16 pp).
+
+**Evidence.** Build-1 observations, owner and process items ([benchmark review](../../../examples/tpch/docs/tuning/benchmark_review.md)); a consumer project build on SDK 0.1.2 (2026-12).
+
+**Change.**
+1. Tuning sessions tag suspected defects (`benchmark_defect` with a reason) instead of tuning against them; they are never edited by a tuning session.
+2. A benchmark version (`benchmark_version` in `accuracy_history.json`): at a defined point (after the baseline, or when defects exceed a threshold such as 5% of the tuning split) the owner, or a session with an explicit owner request, accepts corrections into a new version; history keeps both versions and the asymptote rule restarts its window on a version change.
+3. The final evaluation runs on the latest version (no offline-only rescore), and the report names both the original and corrected scores.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/benchmark.py` (`benchmark_version`, history, asymptote), `skills/ontology-tuning/SKILL.md`, `templates/run/plans/11_benchmark_baseline.md`, `templates/run/plans/12_tuning_iteration.md`, `templates/run/waves.json` (owner request point), `tests/test_benchmark.py`, `examples/tpch/docs/tuning/` (re-evaluate x032, x062).
+
+**Acceptance criteria.**
+- [ ] A history with a version change restarts the asymptote window (test).
+- [ ] A tuning session that edits a frozen question fails the gate (run kit test).
+- [ ] TPC-H has a new evaluation on the corrected benchmark, including x032 and x062.
+
+**Sequencing.** Step 5, after B36; with B38 in the same session or sequential (`benchmark.py`).
+
+## B40. Scaffold and Pages gaps from a consumer project build
+
+**Problem.** Three gaps found while building a consumer project on SDK 0.1.2:
+1. Re-running `init_ontology_project` with `force` rewrites `sdk_config.json` from the widgets and drops keys the widgets do not carry (`pages_domain_id`, the `skills` block), so the owner re-adds them by hand.
+2. The scaffold must be committed and pushed on the build branch before the first build, but nothing checks it: the build's wave 0 gate failed on 31 untracked scaffold files, and wave 0 does not commit them.
+3. UC Pages "Data usage" sections did not name the registered metric views, although plan 07 lists `registration_results.md` as the input to link from.
+
+**Evidence.** A consumer project's builds 1 and 2 on SDK 0.1.2 (2026-12; ids in that project's notes). `scaffold.py` writes `sdk_config.json` from the passed config; `docs/usage.md` and `templates/run/README.md` say "commit the scaffolded files" with no check; `templates/run/plans/07_uc_pages.md` names the input but no gate checks the links.
+
+**Change.**
+1. With `force`, merge into an existing `sdk_config.json`: inputs given now win, keys not given are kept, and the scaffold report lists both; never drop a key silently. (B4 item 1 writes `pages_domain_id` and `skills` from widgets; this covers keys without a widget.)
+2. `check_prereqs` (and the guided notebook's last cell) reports `action` when scaffold files are untracked or the branch is not pushed, with the exact commands; the run kit README says the scaffold commit is the owner's and must precede the first build.
+3. Pages: every term whose `Source tables:` map to a registered metric view gets that view's full name in "Data usage"; the wave 4 gate checks it.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/scaffold.py`, `setup_project.py`, `notebooks/init_ontology_project.ipynb`, `src/genie_ontology_modeled_knowledge_sdk/pages.py`, `templates/run/plans/07_uc_pages.md`, `templates/run/waves.json` (wave 4 check), `templates/run/README.md`, `docs/usage.md`, `tests/test_scaffold.py`, `tests/test_setup_project.py`, `tests/test_pages.py`, `tests/test_run_kit.py`.
+
+**Acceptance criteria.**
+- [ ] A forced re-scaffold over a config with `pages_domain_id`, `skills` and an extra key keeps all three (test), and the report lists kept keys.
+- [ ] `check_prereqs` returns `action` for an untracked scaffold file and `ok` after commit and push (mocked Git).
+- [ ] On TPC-H, every page whose term maps to a registered metric view names it, and the wave 4 check fails on a fixture page that does not.
+
+**Sequencing.** Step 2c, after B18 and merged with B4 (same notebook and `setup_project.py`), in the same session as B34 (`scaffold.py`); item 3 (`pages.py`) may run with B26 in step 3 instead.
+
+## B41. `values_from_eda` on glossary terms
+
+**Problem.** Coded column values (status flags, type codes) cannot be confirmed by web research, so domain research defers them to EDA, but the hand-over has no field: a term's EDA values live in a section of its term file, not in `pages.Term`, so `parse_glossary` drops the flag and the UC Page cannot say its values come from profiling.
+
+**Evidence.** Build-1 observation 15 (session 24, "owner choice"); build-0 observation 4 (build-1 plan 24 introduced a `values_from_eda: true` front matter convention in `ontology-domain-research`).
+
+**Change.** Add an optional `values_from_eda: bool` (default `false`) to `pages.Term`, parsed from term front matter by `parse_glossary` and written by `write_terms`. When `true`, the page body renders the term's EDA values section (`## Values (from EDA)`) under "Data usage" with the profiling source, and the sensitive-column rule (values withheld by default) still applies. `ontology-domain-research` sets the flag when it defers coded values; `ontology-deep-eda` fills the section from its profile. Existing term files without the key are unchanged.
+
+**Files.** `src/genie_ontology_modeled_knowledge_sdk/pages.py`, `skills/ontology-domain-research/SKILL.md`, `skills/ontology-deep-eda/SKILL.md`, `tests/test_pages.py`, `tests/fixtures/glossary/`.
+
+**Acceptance criteria.**
+- [ ] A fixture term with `values_from_eda: true` round-trips through `write_terms` -> `parse_glossary` and its page body has the EDA values section; a term without the key renders as before (byte-identical to the current output).
+- [ ] A term marked sensitive keeps its values withheld even with `values_from_eda: true`.
+
+**Sequencing.** With B6 and B40 item 3 in one `pages.py` session (step 2c); the skill text with B19 (`ontology-deep-eda`) and B37 (`ontology-domain-research`).
+
+## Decisions (D1-D16)
+
+**All decisions D1-D15 are Decided (user, 2026-12-14); D16 Decided (user, 2026-12-15).** D1-D10 cover the modeled knowledge feature set (B17-B31); D11-D16 cover Genie sub-agents (B32).
 
 | # | Question | Options | Recommended | Status |
 |---|---|---|---|---|
@@ -658,7 +839,7 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 | D2 | Dashboard grain | (a) one per domain; (b) one per Genie Agent / subdomain | **Chosen: (a).** One AI/BI dashboard per domain; cross-subdomain relationships are modeled into that dashboard's single semantic model, so the domain relationship file covers relationships across subdomains and the one-semantic-model-per-dashboard limit is met by design | Decided (user, 2026-12-14) |
 | D3 | Relationship source of truth | (a) one `relationships/<domain>.yml` rendering to the dashboard (GA) and UC (Beta); (b) dashboard-only relationships | **Chosen: (a).** One shared relationship file per domain is the single source of truth; it feeds both the dashboard relationships (GA, applied) and the UC `ALTER VIEW` metric view relationships (Beta, suggested or applied), so the two cannot drift apart | Decided (user, 2026-12-14) |
 | D4 | Preview default mode, and `apply` when the probe fails | default `suggest` or `off`; on probe failure fall back to `suggest` with a warning, or fail the build | **Chosen.** Preview (Beta / Public Preview) features default to `suggest` (not `off`); when a feature is set to `apply` but the preview detection check fails, the build drops that feature to `suggest`, warns, and raises an owner request instead of failing | Decided (user, 2026-12-14) |
-| D5 | Dashboard publish state | (a) draft by default; (b) published (viewer data access mode and run-as identity to choose) | **Chosen: (a), with per-target overrides.** Dashboards are built on a feature branch and deployed through bundle development mode into a dev catalog and dev schema, so the developer is the run-as user and dashboards deploy as drafts. Publishing, data access mode and run-as identity are per-target bundle variables applied at promotion through the normal SDLC / CI-CD (for example a service principal on promoted targets). The SDK has no default beyond draft: the publish setting defaults to `false` and can be overridden per target | Decided (user, 2026-12-14) |
+| D5 | Dashboard publish state | (a) draft by default; (b) published (viewer data access mode and run-as identity to choose) | **Chosen: (b), revised 2026-12-15 after B17 check C16.** A bundle deploy always publishes the dashboard (C16: published at deploy with `embed_credentials: false`; only the deployer and `admins` had access), so draft-only is not available through a bundle. Dashboards are built on a feature branch and deployed through bundle development mode into a dev catalog and dev schema, owned by the developer. Access is governed by per-target bundle variables in DAB 2: `dashboard_data_access` (`viewer`, the default in every target: `embed_credentials: false`, each viewer queries with their own permissions; `owner`: `embed_credentials: true`, viewers query with the owner's credentials) and `dashboard_permissions` (default: no grants beyond the deployer and `admins`). `dashboard_run_as` is the identity a promoted target deploys as (for example a service principal, applied through the normal SDLC / CI-CD); in dev it is the developer. There is no `dashboard_publish` variable. Original choice (a), 2026-12-14: draft by default with a publish setting defaulting to `false` | Decided (user, 2026-12-14); revised (user, 2026-12-15) |
 | D6 | Companion Genie on published dashboards | keep, or turn off (it duplicates the SDK's Genie Agent) | **Chosen: ignore it.** The SDK does not rely on or configure the auto-created companion Genie Agent of a published dashboard; the SDK's own Genie Agent is the one that matters (benchmarks, tuning, KPI agreement) | Decided (user, 2026-12-14) |
 | D7 | Local metric views | (a) suggest-only permanently; (b) allow `apply`; (c) `local_mv_mode`: `off \| suggest \| apply_extend` | **Chosen: (c)**, replacing the earlier suggest-only recommendation. Default `suggest`. `apply_extend` may only create local metric views that extend an SDK-generated UC metric view with dashboard-only fields or measures (no new sources, joins or filters); local measure names carry a prefix (for example `dash_`) and must not collide with any UC measure in the domain; every one is logged to the promotion backlog `docs/recommendations/local_mv_backlog.md` (B27); it is `off` in regulated domains unless explicitly enabled; and it is not available on parameterized UC metric views (they cannot be extended locally). Rationale: Genie Agents cannot use local metric views, Genie One may learn from them at lower authority than governed assets, and local metric views went GA on 2026-08-20 | Decided (user, 2026-12-14) |
 | D8 | Pages default status | (a) keep DRAFT, publish through `pages_publish`; (b) publish by default | **Chosen: (a).** SDK-created UC Pages default to DRAFT; publishing happens only through the explicit `pages_publish` flag (`off \| suggest \| apply`, default `suggest` per D4). Consistent with D5: the dev build produces drafts, and publishing happens at promotion and needs `MANAGE PAGES` on the target domain | Decided (user, 2026-12-14) |
@@ -669,13 +850,14 @@ L100 wave ids are design waves. Run kit wave ids stay stable (append-only): new 
 | D13 | Sub-agents vs. relationships | (a) relationships first, sub-agents add routing; (b) sub-agents replace relationships | **Chosen: (a).** Complementary, relationships first: the parent cannot join across subagents, so cross-subdomain and cross-domain data questions are answered by metric view relationships (B19, B23) and the dashboard semantic model (B22); sub-agents add routing. B32 | Decided (user, 2026-12-14) |
 | D14 | Per-agent data-source limit | (a) keep 30; (b) raise to 50 per the current Genie Agent docs | **Chosen: (b).** `MAX_DATA_SOURCES` 30 -> 50 as one named constant, verified by B17 for API- and bundle-created agents (revert to 30 if the spike finds the lower limit). B32 | Decided (user, 2026-12-14) |
 | D15 | Where the sub-agent work is documented | (a) inside B21 / B23; (b) new request plus a new L200 | **Chosen: (b).** New request B32 and new design doc L200-M (`docs/design/L200-M-genie-subagent-router.md`). B32, B29 | Decided (user, 2026-12-14) |
+| D16 | How routers find Genie Agents that differ per bundle target (space id, `[dev <user>]` title, folder, possibly workspace) | (a) commit ids or titles per target; (b) commit logical references and resolve ids per target | **Chosen: (b).** Each `cross_domain_agents` entry is a logical reference (domain, its agents bundle, agent key such as `<domain>_agent` or `<domain>_router_agent`), never an id or title. Per-domain routers use `${resources.genie_spaces.<key>.id}` in the same bundle. Cross-domain routers resolve ids at render time from each domain bundle's `bundle summary -t <target>` into gitignored `.rendered/cross_domain_agents.<target>.json`; a per-target complex variable `cross_domain_agent_ids` (in `variable-overrides.json`) overrides the lookup when another domain's deploy state is not readable (for example prd deployed by a CI service principal). A router in target T points only at target-T agents: preflight checks each id exists in the same workspace, the deploying identity has CAN VIEW, and no promoted-target router points at a `[dev ...]` agent; a domain not deployed in the target is skipped with a warning and an owner request (D4), never a build failure. Domain agents deploy (wave 5) before the cross-domain router (wave 16), and promote first. Pointer instructions and router guidance use the base title without the dev prefix. B32 | Decided (user, 2026-12-15) |
 
 ### Open items before planning
 
 Only items that are still unresolved:
 
 1. **B17 spike questions** (answered by the spike, step 1): relationships and wikis across `CREATE OR REPLACE VIEW`; dashboard relationships through `.lvdash.json` export/import and bundle deploy; `dataset_catalog` / `dataset_schema` substitution in dashboard SQL; API responses when Pages or wikis are disabled; `DESCRIBE TABLE EXTENDED ... AS JSON` relationship output; naming, permissions, publish state and required grants of a dashboard deployed in bundle development mode; whether the native Power BI / Tableau import output is accessible programmatically and where it lands; whether API / export shows subagents, whether a bundle redeploy removes UI-attached subagents, the real per-agent limit (50) for API- and bundle-created agents, and routing behavior with the 20-run cap (B32).
-2. **Proposed names not yet confirmed by the owner:** the `sdk_config.json` key `regulated_domain` (D7); the per-target bundle variables `dashboard_publish`, `dashboard_run_as`, `dashboard_data_access` (D5); the `sdk_config.json` key `bi_import_dirs` (B31); the router agent name `<domain>_router_agent` and the config key `subagents.cross_domain_agents` (B32).
+2. **Names.** Confirmed by the owner 2026-12-15: the `sdk_config.json` key `regulated_domain` (D7, top-level boolean); the per-target bundle variables `dashboard_run_as`, `dashboard_data_access` (D5, in DAB 2 next to `agent_permissions`; `dashboard_publish` dropped 2026-12-15 because a bundle deploy always publishes); the `sdk_config.json` key `bi_import_dirs` (B31, top-level array like `supplemental_volume_dirs`); the router agent name `<domain>_router_agent` (B32, file `<domain>_router_agent.geniespace.json` beside the existing `<domain>_agent.geniespace.json`). The cross-domain router's agent list is the top-level array `cross_domain_agents` (B32; not a `subagents` block, so inputs stay top-level and the mode stays in `features.previews.subagents_mode`). What each entry identifies across bundle targets is decided in D16.
 3. **Stale research doc status:** `docs/research/aibi-dashboards.md` lists local metric views as Public Preview (2026-04-09); per D7 they are GA since 2026-08-20. Update the status table before planning.
 
 ## Sequencing
@@ -684,13 +866,14 @@ Build order for build 2 (D10 decided 2026-12-14): one build branch `mg-genie-ont
 
 | Step | Requests | Why here |
 |---|---|---|
-| 1 | B1, B14, B16, B17 (spike), B30 | Release and versioning hygiene, plus the platform answers every later request depends on. B30 has no dependencies and must land before any build-2 run that loops over metric views on a customer workspace, so the next release includes it |
+| 1 | B1, B14, B16, B17 (spike), B30, B33 | Release and versioning hygiene, plus the platform answers every later request depends on. B30 has no dependencies and must land before any build-2 run that loops over metric views on a customer workspace, so the next release includes it. B33 goes first so every later session works under the wider lint |
 | 2 | B18, B19 | Config, flags and probes (`config.py`, `setup_project.py`, `previews.py`; merged with B4, B5) in parallel with the relationship model (`relationships.py`, EDA and synthesis skills) |
 | 2b | B31 | Native BI import as a Wave 4 seed (D9): after B19 (seed relationships go into the relationship file) and before B20 (the dashboard uses the seed layout) |
-| 3 | B20, B23, B25, B26 | In parallel, disjoint files: dashboard generation, UC relationships task, wikis, Pages publish flag |
+| 2c | B34, B40, B35, B41 | B34 and B40 in one session (`scaffold.py`), after B18 and merged with B4 (`setup_project.py`, guided notebook); B35 after B19 and B31 (all change `ontology-mv-synthesis` and plan 05), parallel with the B34 / B40 session |
+| 3 | B20, B23, B25, B26, B36, B37 | In parallel, disjoint files: dashboard generation, UC relationships task, wikis, Pages publish flag, evaluation scoring (`benchmark.py`), dimension coverage (synthesis and tuning skills). B36 and B37 both change `skills/ontology-tuning/SKILL.md`: one session, or B36 first |
 | 3b | B32 | Genie sub-agent routers and the 30 -> 50 limit: after the B17 spike (limit and attach path), B18 (flags, preflight) and B23 (relationships first, D13); touches `geniespace.py`, `subagents.py`, the curation skill and router plans, disjoint from step 3 |
 | 4 | B21, B22 | Together: one DAB 2 deploy wave for the dashboard and its relationships |
-| 5 | B24, B28 | Query-time joins and the KPI agreement check need deployed agents and dashboards |
+| 5 | B24, B28, B38, B39 | Query-time joins and the KPI agreement check need deployed agents and dashboards; multi-turn chains and benchmark versioning build on B36 scoring. All four change `benchmark.py`: one session or sequential |
 | 6 | B27, then the customer-path run | The recommendations wave; then a TPC-H plus second-domain customer-path run with previews off, then on in a preview-enabled workspace |
 | 7 | B29 | Design docs reflect what was built and the confirmed decisions |
 

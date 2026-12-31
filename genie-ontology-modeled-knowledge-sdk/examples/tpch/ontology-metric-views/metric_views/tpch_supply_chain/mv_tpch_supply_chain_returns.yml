@@ -2,7 +2,7 @@
 # Line-item-grain return metrics (TPC-H Q10, SCOR AM.3.8 proxy).
 # KPIs: Return Rate, Returned Item Revenue Lost.
 version: 1.1
-comment: "Return metrics at order-line grain: returned revenue lost, returned quantity and return rates by quantity and by line, by customer, customer nation, ship mode and order month. A line is returned when its return flag is 'R'; TPC-H has no weight column, so return rate uses quantity or line count."
+comment: "Return metrics at order-line grain: returned revenue lost, returned quantity and return rates by quantity (Return Rate) and by line count (Return Line Rate), by customer, customer nation and region, ship mode, order priority and order month, quarter and year. A line is returned when its return flag is 'R'; TPC-H has no weight column, so return rate uses quantity or line count."
 
 source: ${source_catalog}.${source_schema}.lineitem
 
@@ -30,14 +30,31 @@ joins:
             cardinality: many_to_one
             rely:
               at_most_one_match: true
+            joins:
+              # verified: nation -> region on n_regionkey = r_regionkey, orphan_rate 0.0
+              - name: customer_region
+                source: ${source_catalog}.${source_schema}.region
+                on: customer_nation.n_regionkey = customer_region.r_regionkey
+                cardinality: many_to_one
+                rely:
+                  at_most_one_match: true
 
 dimensions:
   - name: Order Month
     expr: DATE_TRUNC('MONTH', orders.o_orderdate)
-    comment: "Calendar month the order was placed (Q10 filters one order quarter)"
+    comment: "First day of the calendar month the order was placed (a date; Q10 filters one order quarter); to show the month use Order Month Label"
+  - name: Order Month Label
+    expr: DATE_FORMAT(orders.o_orderdate, 'yyyy-MM')
+    comment: "Calendar month the order was placed as a 'yyyy-MM' label (for example 1995-03); sorts in time order"
   - name: Order Quarter
     expr: DATE_TRUNC('QUARTER', orders.o_orderdate)
-    comment: "Calendar quarter the order was placed"
+    comment: "First day of the calendar quarter the order was placed (a date); to show the quarter use Order Quarter Label"
+  # B37: quarters are shown as yyyy-Qn labels (build-1 report theme 6; mv_yaml MV008).
+  - name: Order Quarter Label
+    expr: CONCAT(CAST(YEAR(orders.o_orderdate) AS STRING), '-Q', CAST(QUARTER(orders.o_orderdate) AS STRING))
+    comment: "Calendar quarter the order was placed as a 'yyyy-Qn' label (for example 1995-Q3); show quarters with this label, not as a date or timestamp"
+    synonyms:
+      - order quarter name
   - name: Order Year
     expr: YEAR(orders.o_orderdate)
     comment: "Calendar year the order was placed, an integer (same name and meaning as Order Year in the revenue, profit, orders and market share views). Use it to group or join by year; do not derive a year with DATE_TRUNC('YEAR', Order Month)"
@@ -51,6 +68,12 @@ dimensions:
     comment: "Exact ship mode code, one of AIR, FOB, MAIL, RAIL, REG AIR, SHIP, TRUCK. AIR and REG AIR are different modes: filter with = or IN on the exact codes, never with LIKE or ILIKE. A question about several modes is answered with one row per mode (group by Ship Mode)"
     synonyms:
       - shipping mode
+  # B37 coverage: fulfillment quality reports return rate by order priority (build-1 report theme 5).
+  - name: Order Priority
+    expr: orders.o_orderpriority
+    comment: "Order priority code (1-URGENT, 2-HIGH, 3-MEDIUM, 4-NOT SPECIFIED, 5-LOW); return rates by priority come from this view, not from the revenue view"
+    synonyms:
+      - priority
   - name: Customer Key
     expr: orders.o_custkey
     comment: "Customer identifier (Q10 ranks customers by returned revenue)"
@@ -64,6 +87,10 @@ dimensions:
   - name: Customer Nation
     expr: orders.customer.customer_nation.n_name
     comment: "Nation of the ordering customer"
+  # B37 coverage: regional reports ask for the return rate of a whole region (build-1 report theme 4).
+  - name: Customer Region
+    expr: orders.customer.customer_nation.customer_region.r_name
+    comment: "Region of the ordering customer; 'European customers' means Customer Region = 'EUROPE', which replaces any earlier nation filter"
 
 measures:
   - name: Returned Revenue
@@ -82,12 +109,16 @@ measures:
   - name: Shipped Quantity
     expr: SUM(source.l_quantity)
     comment: "Units on all lines in scope"
+  # B37 basis naming: the name is kept for the frozen benchmark; display_name and comment carry the basis.
   - name: Return Rate
     expr: MEASURE(`Returned Quantity`) / MEASURE(`Shipped Quantity`)
-    comment: "Returned units over all units, a fraction 0-1 (0.25 = 25%; the percentage format is display only). Return the value as is when a share or fraction is asked; do not multiply by 100. Quantity proxy for SCOR return rate, which is weight based"
+    display_name: Return Rate (Quantity)
+    comment: "Quantity basis: returned units over all units, a fraction 0-1 (0.25 = 25%; the percentage format is display only). Return the value as is when a share or fraction is asked; do not multiply by 100. Quantity proxy for SCOR return rate, which is weight based. This is the default return rate (glossary): keep the quantity basis in follow-up questions unless lines are asked; the line-count basis is Return Line Rate"
     synonyms:
       - product return rate
       - returns percentage
+      - return rate (quantity)
+      - share of quantity returned
     format:
       type: percentage
   - name: Returned Line Count
@@ -98,10 +129,12 @@ measures:
     comment: "Number of order lines"
   - name: Return Line Rate
     expr: MEASURE(`Returned Line Count`) / MEASURE(`Line Item Count`)
-    comment: "Returned lines over all lines (line-count basis), a fraction 0-1 (0.25 = 25%; the percentage format is display only). Return the value as is when a share or fraction of lines is asked; do not multiply by 100. The average across nations (or any other grouping) is the overall rate: this measure with no grouping, not the mean of the per-group rates"
+    display_name: Return Rate (Lines)
+    comment: "Line-count basis: returned lines over all lines, a fraction 0-1 (0.25 = 25%; the percentage format is display only). Return the value as is when a share or fraction of lines is asked; do not multiply by 100. The average across nations (or any other grouping) is the overall rate: this measure with no grouping, not the mean of the per-group rates"
     synonyms:
       - refund rate on lines
       - share of lines returned
+      - return rate (lines)
     format:
       type: percentage
 

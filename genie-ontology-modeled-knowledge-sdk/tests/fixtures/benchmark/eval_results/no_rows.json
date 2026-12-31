@@ -1,0 +1,27 @@
+{
+  "comment": "B36 fixture (tests/test_benchmark.py): evaluation result details without sql_execution_result rows, as build 1 saw them. 'details' replaces FakeApi result details by result id; 'warehouse_rows' are the rows the fake warehouse returns per SQL text. r2 (s002, BAD) returns the 0-1 return rate as a percentage; r3 (x001, NEEDS_REVIEW) is right; its actual response SUCCEEDED but carries no result block.",
+  "details": {
+    "r2": {
+      "assessment": "BAD",
+      "actual_response": [{"response": "SELECT region, return_rate_pct FROM gen", "response_type": "SQL"}],
+      "expected_response": [{"response": "SELECT region, return_rate FROM expected", "response_type": "SQL"}]
+    },
+    "r3": {
+      "assessment": "NEEDS_REVIEW",
+      "actual_response": [
+        {
+          "response": "SELECT nation, orders, suppliers FROM gen",
+          "response_type": "SQL",
+          "sql_execution_result": {"status": {"state": "SUCCEEDED"}}
+        }
+      ],
+      "expected_response": [{"response": "SELECT nation, orders, suppliers FROM expected", "response_type": "SQL"}]
+    }
+  },
+  "warehouse_rows": {
+    "SELECT region, return_rate_pct FROM gen": [["EUROPE", "25.0"], ["ASIA", "12.5"]],
+    "SELECT region, return_rate FROM expected": [["ASIA", "0.125"], ["EUROPE", "0.25"]],
+    "SELECT nation, orders, suppliers FROM gen": [["FRANCE", "10", "3"]],
+    "SELECT nation, orders, suppliers FROM expected": [["FRANCE", "10", "3"]]
+  }
+}

@@ -17,3 +17,5 @@ TPC-H Q12 compares late receipts across two ship modes, split by order priority 
 
 ## Data usage
 Dimension `samples.tpch.lineitem.l_shipmode`. The full value list was not confirmed by a source; session 10b's EDA should list the distinct values.
+
+Source tables: `samples.tpch.lineitem`.

@@ -1,0 +1,114 @@
+{
+  "companion_dashboard": {
+    "enabled": true,
+    "publish": false,
+    "relationships": true
+  },
+  "features": {
+    "domain_creation": {
+      "detail": "no probe: B17 did not check domain creation",
+      "mode": "suggest",
+      "probe": "unknown",
+      "requested": "suggest",
+      "source": "default",
+      "warning": ""
+    },
+    "local_mv_mode": {
+      "detail": "GA, opt-in; not probe-gated (D7)",
+      "mode": "suggest",
+      "probe": "not_required",
+      "requested": "suggest",
+      "source": "default",
+      "warning": ""
+    },
+    "mv_relationships": {
+      "detail": "DDL probe not run (allow_ddl=False): re-run check_previews(allow_ddl=True) in wave 0",
+      "mode": "suggest",
+      "probe": "unknown",
+      "requested": "suggest",
+      "source": "default",
+      "warning": ""
+    },
+    "pages_publish": {
+      "detail": "no pages_domain_id: publishing deferred",
+      "mode": "suggest",
+      "probe": "unknown",
+      "requested": "suggest",
+      "source": "default",
+      "warning": ""
+    },
+    "query_time_joins": {
+      "detail": "warehouse version: DBSQL 2026.48 (meets 2026.47)",
+      "mode": "suggest",
+      "probe": "enabled",
+      "requested": "suggest",
+      "source": "default",
+      "warning": ""
+    },
+    "subagents_mode": {
+      "detail": "no API or bundle path attaches sub-agents yet (B17 C21 not checked: preview unavailable)",
+      "mode": "suggest",
+      "probe": "disabled",
+      "requested": "suggest",
+      "source": "default",
+      "warning": ""
+    },
+    "wikis": {
+      "detail": "wikis API answers (no wiki on the probe table yet)",
+      "mode": "suggest",
+      "probe": "enabled",
+      "requested": "suggest",
+      "source": "default",
+      "warning": ""
+    }
+  },
+  "generated_at": "2026-12-18T08:16:31+00:00",
+  "modes": {
+    "domain_creation": "suggest",
+    "local_mv_mode": "suggest",
+    "mv_relationships": "suggest",
+    "pages_publish": "suggest",
+    "query_time_joins": "suggest",
+    "subagents_mode": "suggest",
+    "wikis": "suggest"
+  },
+  "probes": {
+    "domain_creation": {
+      "detail": "no probe: B17 did not check domain creation",
+      "evidence": "",
+      "status": "unknown"
+    },
+    "mv_relationships": {
+      "detail": "DDL probe not run (allow_ddl=False): re-run check_previews(allow_ddl=True) in wave 0",
+      "evidence": "",
+      "status": "unknown"
+    },
+    "pages_publish": {
+      "detail": "no pages_domain_id: publishing deferred",
+      "evidence": "",
+      "status": "unknown"
+    },
+    "query_time_joins": {
+      "detail": "warehouse version: DBSQL 2026.48 (meets 2026.47)",
+      "evidence": "current_version()",
+      "status": "enabled"
+    },
+    "subagents_mode": {
+      "detail": "no API or bundle path attaches sub-agents yet (B17 C21 not checked: preview unavailable)",
+      "evidence": "C21",
+      "status": "disabled"
+    },
+    "warehouse_version": {
+      "detail": "DBSQL 2026.48 (meets 2026.47)",
+      "evidence": "dbsql_version=2026.48, dbr_version=None",
+      "status": "enabled"
+    },
+    "wikis": {
+      "detail": "wikis API answers (no wiki on the probe table yet)",
+      "evidence": "404 NOT_FOUND",
+      "status": "enabled"
+    }
+  },
+  "requests": [],
+  "warnings": []
+}

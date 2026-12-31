@@ -1,7 +1,7 @@
 # L200-M — Genie Sub-agent Router
 
 Matthew Giglia | Field Engineering
-Version: 0.1-draft | Date: 2026-12-14 | Status: Design (decisions D11-D15 decided; implementation is build-2 request B32)
+Version: 0.2 | Date: 2026-12-24 | Status: Shipped in build 2 (SDK 0.2.x) in `suggest` only; B17 verdict blocks `apply` (v0.1-draft 2026-12-14)
 
 **Parent:** [L100 — Genie Ontology Modeled Knowledge SDK](L100-genie-ontology-modeled-knowledge-sdk.md)
 **Wave:** Wave 6 (domain router; project-level cross-domain router), Wave 7 (subagent grants), Wave 8 (routing benchmarks)
@@ -21,6 +21,7 @@ This component gives users one entry point over the Genie Agents the SDK creates
 | D13 | Complementary to relationships, relationships first: the parent cannot join across subagents, so cross-subdomain and cross-domain data questions are answered by metric view relationships (L200-J) and the dashboard semantic model (L200-I); sub-agents add routing |
 | D14 | Per-agent data-source limit 30 -> 50 per the current Genie Agent docs, as one named constant, verified by the platform-checks spike for API- and bundle-created agents |
 | D15 | Documented as request B32 and this L200 |
+| D16 (2026-12-15) | Routers reference agents logically (domain, agents bundle, agent key), never by id or title. Same-bundle routers use `${resources.genie_spaces.<key>.id}`; cross-domain routers resolve ids per target from each domain bundle's `bundle summary -t <target>` into gitignored `.rendered/cross_domain_agents.<target>.json`, with a per-target `cross_domain_agent_ids` override. Target-T routers point only at target-T agents; a domain missing in the target is skipped with a warning and an owner request |
 
 ### Agent limit (D14)
 
@@ -44,14 +45,14 @@ This component gives users one entry point over the Genie Agents the SDK creates
 ### Wave 6: domain router
 
 - Trigger: `plan_agents` returns more than one agent for the domain.
-- Output: `ontology-genie-agents/agents/<domain>_router_agent.geniespace.json` (name proposed), with no tables, the domain description, and parent instructions limited to routing rules.
+- Output: `ontology-genie-agents/agents/<domain>_router_agent.geniespace.json` (name confirmed by the owner 2026-12-15), with the domain description and parent instructions limited to routing rules. Shipped: the router carries exactly one anchor metric view (normally the first metric view of its first subagent, described as routing context only), because the platform refuses an agent with no data sources (B17 C19); `geniespace.build_router_space(name, anchor=..., routing_instructions=...)`.
 - Guidance per subdomain agent, generated from subdomain metadata (domain manifest), metric view names, measures and synonyms, and UC Pages terms in that subdomain; "don't ask it about ..." lines built from sibling agents; an explicit preference rule where subdomains overlap.
 - Join-style questions are routed to the agent whose metric views carry the relationship (D13); the router never promises cross-agent joins.
 - Run kit session 08c (wave 4, parallel with 07, 07b, 08, 08b; owns the router agent files and `docs/previews/subagents.md`), gate check `router_plan`.
 
 ### Project-level cross-domain router
 
-- Input: `subagents.cross_domain_agents` (proposed key), a list of domain-level agents (or domain routers) in the same workspace.
+- Input: top-level `sdk_config.json` array `cross_domain_agents` (confirmed by the owner 2026-12-15), a list of domain-level agents (or domain routers) in the same workspace.
 - Output: one parent over those agents, with guidance from each domain's description and Pages terms.
 - Checks: nesting depth at most 5 (counting the parent), at most 50 subagents per parent, no agent twice in a chain, no agents auto-created with dashboards, same workspace. A plan that breaks a rule is refused with a clear error.
 - Run kit wave 16, session 20 (project level, after the per-domain waves), gate check `router_plan`. This is the natural entry point for the later estate-level phase.
@@ -75,7 +76,14 @@ This component gives users one entry point over the Genie Agents the SDK creates
 
 ## Open Questions
 
-Answered by the B17 platform-checks spike:
+B17 verdict ([platform-pattern-checks.md](../research/platform-pattern-checks.md)), shipped behavior in bold:
+
+* Q1 (C21, attach path): not checked, the sub-agent preview was unavailable (`subagent_probe: unavailable`). **`subagents.ATTACH_PATH_VERIFIED = False`, so `apply` always resolves to `suggest`; `docs/previews/subagents.md` carries the manual attach checklist.**
+* Q2 (C22, redeploy): not checked. **A changed router file may drop UI-attached subagents, so the checklist is re-run after every router redeploy.**
+* Q3 (C18, limit): go. 50 data sources accepted, 51 rejected ("A space can have at most 50 tables."). **`MAX_DATA_SOURCES = 50`.** C19: an agent with no data sources is rejected. **Router has one anchor metric view.**
+* Q4-Q5 (C23, routing and scoring): not checked. **Routing benchmarks score the final answer and the observed subagents; `not_observed` is counted but is not a miss.**
+
+Original questions:
 
 1. Does `GET /api/2.0/genie/spaces/{id}?include_serialized_space=true` or `/api/2.0/genie/agents/{id}` return UI-attached subagents, under which key, and can the SDK write the same structure back (PATCH, POST or bundle)? This decides whether `apply` can be unblocked.
 2. Does a bundle redeploy of a parent agent (`genie_spaces` `file_path`) remove subagents attached in the UI?
@@ -86,7 +94,7 @@ Answered by the B17 platform-checks spike:
 ## Testing Strategy
 
 - Unit: `MAX_DATA_SOURCES` single source; 50-view domain plans one agent, 51 splits; `validate_space` accepts 50, rejects 51; warning only above 50.
-- Unit: router plan for a split domain (no tables, one guidance entry per subdomain agent, sibling "don't ask" lines); `related_agents` kept on subdomain agents.
+- Unit: router plan for a split domain (one anchor metric view, one guidance entry per subdomain agent, sibling "don't ask" lines); `related_agents` kept on subdomain agents.
 - Unit: cross-domain plan refused above 5 levels or 50 subagents, for a repeated agent, or for a dashboard-created agent.
 - Unit: mode resolution (`regulated_domain: true` -> `off`; `apply` -> `suggest` while no attach path is verified); sensitive-data guard on guidance text.
 - Template: CAN VIEW grants on every subagent for the parent's principals.
@@ -94,4 +102,4 @@ Answered by the B17 platform-checks spike:
 
 ## Deployment
 
-Deployed as part of the Genie Build Waves pipeline through the agent bundle (DAB 2, `ontology-genie-agents`) in run kit wave 5 (single deployer). In dev the bundle runs in development mode on the feature branch (D5). Router agents are deployed like other agents; subagents are attached manually from `docs/previews/subagents.md` until `apply` is unblocked. See L100 for the overall orchestration model.
+Deployed as part of the Genie Build Waves pipeline through the agent bundle (DAB 2, `ontology-genie-agents`) in run kit wave 5 (single deployer). Router curation is run kit wave 4b / session 08c (gate `router_plan`); the cross-domain router is wave 16 / session 20 (gates `router_plan`, `subagent_grants`). In dev the bundle runs in development mode on the feature branch (D5). Router agents are deployed like other agents; subagents are attached manually from `docs/previews/subagents.md` until `apply` is unblocked. See L100 for the overall orchestration model.

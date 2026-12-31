@@ -7,7 +7,10 @@
 # file. Use a CLI profile for the workspace and put real values in the
 # gitignored .databricks/bundle/<target>/variable-overrides.json (see README.md).
 bundle:
-  name: ontology-metric-views
+  # Project-specific name (B13): the bundle name sets workspace.root_path and the
+  # deployment state, so it must not collide with another project's bundle.
+  # Renamed from ontology-metric-views; see docs/runbooks/b13_tpch_bundle_rename.md.
+  name: tpch-ontology-metric-views
 
 include:
   - resources/*.yml

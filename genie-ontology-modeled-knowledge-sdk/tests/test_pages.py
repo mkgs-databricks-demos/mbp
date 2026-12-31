@@ -3,25 +3,40 @@
 from __future__ import annotations
 
 import copy
+import json
 import uuid
 from pathlib import Path
 
 import pytest
 
+from genie_ontology_modeled_knowledge_sdk.config import resolve_modes
 from genie_ontology_modeled_knowledge_sdk.pages import (
+    PUBLISH_PREVIEW_FILE,
+    PageResult,
     PagesClient,
     RestPagesClient,
     Term,
+    apply_publish,
     created_ids,
     format_registration_table,
+    link_metric_views,
     parse_glossary,
     parse_term_file,
+    publish,
+    publish_mode,
+    publish_plan,
+    render_term_file,
+    source_tables,
+    title_collisions,
     to_page_payload,
     upsert_pages,
+    write_publish_preview,
     write_terms,
 )
 
 GLOSSARY = Path(__file__).parent / "fixtures" / "glossary"
+EDA_GLOSSARY = GLOSSARY / "eda"
+GOLDEN = GLOSSARY / "golden" / "pre_0_2_0.json"
 DOMAIN = "11111111-2222-3333-4444-555555555555"
 OTHER_DOMAIN = "99999999-8888-7777-6666-555555555555"
 
@@ -496,3 +511,367 @@ def test_write_terms_rejects_bad_input_before_writing(tmp_path):
     with pytest.raises(ValueError, match="heading"):
         write_terms([Term(term="A", definition="x\n\n## Sneaky\n\ny")], tmp_path)
     assert list(tmp_path.glob("*.md")) == []
+
+
+# ---------------------------------------------------------------------------
+# B41: values_from_eda and sensitive terms
+# ---------------------------------------------------------------------------
+
+
+def _headings(body: str) -> list[str]:
+    return [line for line in body.splitlines() if line.startswith("## ")]
+
+
+def _section(body: str, heading: str) -> str:
+    start = body.index(f"## {heading}\n")
+    nxt = body.find("\n## ", start + 1)
+    return body[start : nxt if nxt != -1 else len(body)]
+
+
+@pytest.fixture
+def eda_terms() -> dict[str, Term]:
+    return {t.term: t for t in parse_glossary(EDA_GLOSSARY)}
+
+
+def test_terms_without_new_keys_render_byte_identical_to_pre_0_2_0(terms):
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    assert sorted(golden) == [t.term for t in terms]
+    for t in terms:
+        assert not t.values_from_eda and not t.sensitive and t.metric_views == []
+        assert to_page_payload(t)["body"] == golden[t.term]["body"]
+        assert render_term_file(t) == golden[t.term]["term_file"]
+
+
+def test_values_from_eda_round_trips_and_renders_under_data_usage(eda_terms, tmp_path):
+    rf = eda_terms["Return Flag"]
+    assert rf.values_from_eda is True and rf.sensitive is False
+    assert "Values from EDA" in rf.extra_sections
+
+    paths = write_terms([rf], tmp_path)
+    text = Path(paths[0]).read_text(encoding="utf-8")
+    assert "\nvalues_from_eda: true\n---\n" in text and "sensitive" not in text
+    (back,) = parse_glossary(tmp_path)
+    assert {**back.__dict__, "path": None} == {**rf.__dict__, "path": None}
+
+    body = to_page_payload(back)["body"]
+    assert _headings(body) == [
+        "## Definition",
+        "## Data usage",
+        "## Values (from EDA)",
+        "## Related terms",
+        "## Source",
+    ]
+    values = _section(body, "Values (from EDA)")
+    assert "`A`, `N`, `R`" in values and "Profiling source: deep EDA" in values
+    assert "values_from_eda" not in body  # the hand-over marker line is not page content
+
+
+def test_values_from_eda_via_write_terms_mapping_and_without_section(tmp_path):
+    write_terms([{"term": "Line Status", "definition": "Code.", "values_from_eda": "true"}], tmp_path)
+    (t,) = parse_glossary(tmp_path)
+    assert t.values_from_eda is True
+    values = _section(to_page_payload(t)["body"], "Values (from EDA)")
+    assert "Not yet profiled" in values
+
+
+def test_sensitive_term_keeps_values_withheld(eda_terms, tmp_path):
+    phone = eda_terms["Customer Phone"]
+    assert phone.values_from_eda and phone.sensitive
+    body = to_page_payload(phone)["body"]
+    assert "## Values (from EDA)" in body and "Values withheld" in body
+    assert "11-111" not in body and "22-222" not in body
+    assert "## Values from EDA" not in body
+
+    # sensitive without the flag: the values section is still never shown
+    plain = copy.deepcopy(phone)
+    plain.values_from_eda = False
+    body = to_page_payload(plain)["body"]
+    assert "11-111" not in body and "Values" not in "".join(_headings(body))
+
+    # both flags survive a round trip
+    write_terms([phone], tmp_path)
+    (back,) = parse_glossary(tmp_path)
+    assert back.sensitive and back.values_from_eda
+
+
+def test_values_section_without_flag_renders_as_before():
+    t = Term(term="Status", definition="A code.", extra_sections={"Values from EDA": "A, B"})
+    assert _headings(to_page_payload(t)["body"]) == ["## Definition", "## Values from EDA"]
+
+
+def test_bad_flag_value_raises(tmp_path):
+    (tmp_path / "x.md").write_text("---\nterm: X\nvalues_from_eda: maybe\n---\n## Definition\n\nx\n")
+    with pytest.raises(ValueError, match="values_from_eda"):
+        parse_glossary(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# B6: title collisions
+# ---------------------------------------------------------------------------
+
+
+def test_title_collisions_reports_same_title_pages_in_the_domain(terms):
+    client = FakePagesClient([_page("theirs", "discount", DOMAIN), _page("far", "Net Revenue", OTHER_DOMAIN)])
+    assert title_collisions(client, DOMAIN, terms) == ["Discount"]
+    assert client.calls == [("list_pages", f"domains/{DOMAIN}")]  # domain only, read-only
+    assert title_collisions(client, DOMAIN, terms, only_ids=["pages/theirs"]) == []  # the project's own page
+    assert title_collisions(client, DOMAIN, ["Discount", "DISCOUNT", "Other"]) == ["Discount"]
+    assert title_collisions(FakePagesClient(), DOMAIN, terms) == []
+    assert client.writes == []
+    with pytest.raises(ValueError, match="domain_id"):
+        title_collisions(client, " ", terms)
+
+
+def test_title_collisions_ignore_pages_from_other_domains(terms):
+    class LeakyClient(FakePagesClient):
+        def list_pages(self, domain=None):
+            return super().list_pages(None)
+
+    client = LeakyClient([_page("far", "Discount", OTHER_DOMAIN)])
+    assert title_collisions(client, DOMAIN, terms) == []
+
+
+def test_dry_run_lists_in_domain_collisions(terms):
+    client = FakePagesClient([_page("theirs", "Discount", DOMAIN)])
+    dry = {r.term: r for r in upsert_pages(terms, client, domain_id=DOMAIN)}
+    assert "exists_in_domain" in dry["Discount"].reason and dry["Discount"].page_id == "theirs"
+    assert dry["Net Revenue"].reason == "" and dry["Order Priority"].reason == ""
+    with_ids = {r.term: r for r in upsert_pages(terms, client, domain_id=DOMAIN, only_ids=[])}
+    assert with_ids["Discount"].action == "skipped" and with_ids["Discount"].reason == "exists_not_owned"
+    assert client.writes == []
+
+    empty = upsert_pages(terms, FakePagesClient(), domain_id=DOMAIN)
+    assert all("exists_in_domain" not in r.reason for r in empty)
+
+
+# ---------------------------------------------------------------------------
+# B40 item 3: metric views in Data usage
+# ---------------------------------------------------------------------------
+
+REGISTERED = {
+    "SAMPLES.TPCH.LINEITEM": ["main.ontology.mv_returns", "main.ontology.mv_revenue"],
+    "`samples`.`tpch`.`customer`": "main.ontology.mv_orders",
+    "samples.tpch.part": ["main.ontology.mv_supply_cost"],
+}
+
+
+def test_source_tables_parsing():
+    t = Term(
+        term="T",
+        data_usage="Source tables: `samples.tpch.lineitem`, samples.tpch.orders (orders), not yet mapped.\n\n"
+        "Formula.\nsource table: samples.tpch.LINEITEM, samples.tpch.part.",
+    )
+    assert source_tables(t) == ["samples.tpch.lineitem", "samples.tpch.orders", "samples.tpch.part"]
+    assert source_tables(Term(term="U", data_usage="Source tables: not yet mapped")) == []
+
+
+def test_link_metric_views_renders_full_names_in_data_usage(eda_terms, terms, tmp_path):
+    inputs = [eda_terms["Return Flag"], eda_terms["Customer Phone"], *terms]
+    before = copy.deepcopy(inputs)
+    linked = {t.term: t for t in link_metric_views(inputs, REGISTERED)}
+    assert inputs == before  # inputs untouched
+
+    assert linked["Return Flag"].metric_views == ["main.ontology.mv_returns", "main.ontology.mv_revenue"]
+    assert linked["Customer Phone"].metric_views == ["main.ontology.mv_orders"]
+    body = to_page_payload(linked["Return Flag"])["body"]
+    usage = _section(body, "Data usage")
+    assert "Metric views: `main.ontology.mv_returns`, `main.ontology.mv_revenue`" in usage
+    assert body.index("Metric views:") < body.index("## Values (from EDA)")
+
+    # terms without a mapped source table render exactly as before
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    for t in terms:
+        assert linked[t.term].metric_views == []
+        assert to_page_payload(linked[t.term])["body"] == golden[t.term]["body"]
+
+    # idempotent, and the derived names are never written to term files
+    again = link_metric_views(list(linked.values()), REGISTERED)
+    assert [t.metric_views for t in again] == [t.metric_views for t in linked.values()]
+    assert "metric_views" not in render_term_file(linked["Return Flag"])
+    with pytest.raises(ValueError, match="unknown term keys"):
+        write_terms([{"term": "A", "metric_views": ["x"]}], tmp_path)
+
+
+def test_link_metric_views_without_data_usage_text():
+    t = Term(term="Bare", definition="x.", metric_views=["main.ontology.mv_a"])
+    assert _section(to_page_payload(t)["body"], "Data usage") == "## Data usage\n\nMetric views: `main.ontology.mv_a`\n"
+
+
+def test_upsert_writes_linked_metric_views_then_is_idempotent(eda_terms):
+    linked = link_metric_views([eda_terms["Return Flag"]], REGISTERED)
+    client = FakePagesClient()
+    (first,) = upsert_pages(linked, client, dry_run=False, domain_id=DOMAIN)
+    assert first.action == "created"
+    page = client.pages[first.page_id]
+    assert "`main.ontology.mv_returns`" in page["body"]
+    (second,) = upsert_pages(linked, client, dry_run=False, domain_id=DOMAIN)
+    assert second.action == "unchanged"
+
+
+# --- pages_publish flag (B26) -----------------------------------------------------------
+
+
+class RefusingPagesClient(FakePagesClient):
+    """FakePagesClient whose publish (``state`` update) is refused, like a caller without MANAGE PAGES."""
+
+    def __init__(self, *a, error="PERMISSION_DENIED: MANAGE PAGES is required to publish", **kw):
+        super().__init__(*a, **kw)
+        self.error = error
+
+    def update_page(self, page_id, fields, update_mask):
+        if "state" in update_mask:
+            self.calls.append(("update_page", page_id, copy.deepcopy(fields), list(update_mask)))
+            raise RuntimeError(self.error)
+        return super().update_page(page_id, fields, update_mask)
+
+
+def _drafts(terms, client):
+    """Live upsert as the run kit does it: always DRAFT, never a status argument."""
+    results = upsert_pages(terms, client, dry_run=False, domain_id=DOMAIN)
+    assert all(r.action == "created" and r.status == "DRAFT" for r in results)
+    return results
+
+
+def _publish_flow(results, client, cfg, probe, tmp_path):
+    """Plan 07 task 5: resolve the mode, plan, apply when allowed, write the preview."""
+    feature = resolve_modes(cfg, {"pages_publish": probe})["features"]["pages_publish"]
+    plan = apply_publish(client, publish_plan(results, feature, probe=probe))
+    return plan, write_publish_preview(plan, tmp_path)
+
+
+CFG = {
+    "target_catalog": "main",
+    "target_schema": "ontology_tpch",
+    "domain_name": "tpch_supply_chain",
+    "domain_context": "TPC-H",
+    "source_tables": ["samples.tpch.orders"],
+    "pages_domain_id": DOMAIN,
+}
+
+
+def _with_publish(mode):
+    return {**CFG, "features": {"previews": {"pages_publish": mode}}}
+
+
+def test_default_suggest_keeps_drafts_and_writes_preview(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, CFG, "enabled", tmp_path)
+    assert (plan.mode, plan.requested, plan.source) == ("suggest", "suggest", "default")
+    assert all(p["state"] == "DRAFT" for p in client.pages.values())
+    assert not any(c[0] == "update_page" for c in client.calls)  # nothing published
+    preview = tmp_path / PUBLISH_PREVIEW_FILE
+    assert paths == [str(preview)] and preview.is_file()
+    text = preview.read_text()
+    for r in results:
+        assert r.page_id in text and r.term in text
+    assert "MANAGE PAGES" in text and "## Grants needed" in text
+    assert DOMAIN not in text  # safe to commit
+    assert len(plan.requests) == 1 and plan.requests[0]["to"] == "owner"
+    assert plan.requests[0]["priority"] == "normal" and plan.warnings == []
+
+
+def test_apply_with_manage_pages_publishes_only_state(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, _with_publish("apply"), "enabled", tmp_path)
+    assert plan.mode == "apply" and plan.pages == [] and plan.warnings == [] and plan.requests == []
+    assert sorted(r.page_id for r in plan.published) == sorted(r.page_id for r in results)
+    assert all(p["state"] == "PUBLISHED" for p in client.pages.values())
+    publishes = [c for c in client.writes if c[0] == "update_page"]
+    assert len(publishes) == len(results)
+    assert all(c[2] == {"state": "PUBLISHED"} and c[3] == ["state"] for c in publishes)
+    assert "## Published by this run" in (tmp_path / PUBLISH_PREVIEW_FILE).read_text()
+    assert paths
+
+
+def test_apply_failed_probe_drops_to_suggest_and_still_passes(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    probe = {"status": "disabled", "detail": "MANAGE PAGES not confirmed (403)"}
+    plan, paths = _publish_flow(results, client, _with_publish("apply"), probe, tmp_path)
+    assert (plan.mode, plan.requested) == ("suggest", "apply")
+    assert any("apply requested" in w and "using suggest" in w for w in plan.warnings)
+    assert any(r["feature"] == "pages_publish" and r["priority"] == "normal" for r in plan.requests)
+    assert not any(c[0] == "update_page" for c in client.calls)  # nothing published
+    assert all(p["state"] == "DRAFT" for p in client.pages.values())
+    assert paths and "using suggest" in (tmp_path / PUBLISH_PREVIEW_FILE).read_text()
+
+
+def test_apply_refused_publish_drops_to_suggest_with_request(terms, tmp_path):
+    client = RefusingPagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, _with_publish("apply"), "enabled", tmp_path)
+    assert plan.mode == "suggest" and plan.published == []
+    assert len(plan.pages) == len(results)  # every draft stays listed
+    assert any("apply refused" in w for w in plan.warnings)
+    assert any("MANAGE PAGES" in r["change"] and r["priority"] == "normal" for r in plan.requests)
+    # the first refusal stops further attempts
+    assert len([c for c in client.calls if c[0] == "update_page"]) == 1
+    assert paths
+
+
+def test_off_creates_drafts_only_and_writes_nothing(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, paths = _publish_flow(results, client, _with_publish("off"), "enabled", tmp_path)
+    assert plan.mode == "off" and paths == [] and plan.requests == [] and plan.warnings == []
+    assert not (tmp_path / PUBLISH_PREVIEW_FILE).exists()
+    assert not any(c[0] == "update_page" for c in client.calls)
+
+
+def test_pages_status_alias():
+    assert publish_mode(pages_status="PUBLISHED", probe="enabled")["mode"] == "apply"
+    assert publish_mode(pages_status="PUBLISHED", probe="unknown")["mode"] == "suggest"
+    m = publish_mode(pages_status="DRAFT")
+    assert (m["mode"], m["source"]) == ("suggest", "pages_status")
+    assert publish_mode("off", pages_status="PUBLISHED")["mode"] == "off"  # pages_publish wins
+    assert publish_mode("PUBLISHED", probe="enabled")["requested"] == "apply"
+    feature = resolve_modes({**CFG, "pages_status": "PUBLISHED"}, {"pages_publish": "enabled"})
+    assert publish_mode(feature["features"]["pages_publish"])["mode"] == "apply"
+    with pytest.raises(ValueError):
+        publish_mode("live")
+
+
+def test_resolved_apply_without_probe_evidence_is_suggest():
+    feature = resolve_modes(_with_publish("apply"), None)["features"]["pages_publish"]
+    assert feature["mode"] == "suggest"  # resolve_modes already dropped it
+    m = publish_mode({"mode": "apply", "requested": "apply", "probe": "unknown"})
+    assert m["mode"] == "suggest" and "MANAGE PAGES probe is unknown" in m["warning"]
+
+
+def test_publish_plan_skips_foreign_published_and_errors():
+    results = [
+        PageResult(term="A", action="created", page_id="a", status="DRAFT", dry_run=False),
+        PageResult(term="B", action="unchanged", page_id="b", status="PUBLISHED", dry_run=False),
+        PageResult(term="C", action="skipped", page_id="c", status="DRAFT", reason="exists_not_owned"),
+        PageResult(term="D", action="error", reason="boom", dry_run=False),
+        PageResult(term="E", action="updated", page_id="e", status="DRAFT", dry_run=False),
+    ]
+    plan = publish_plan(results, "apply", probe="enabled")
+    assert [r.term for r in plan.pages] == ["A", "E"] and plan.already_published == ["b"]
+    assert plan.publishable_ids() == ["a", "e"]
+
+
+def test_publish_continues_after_non_permission_error():
+    client = FakePagesClient(
+        [
+            {"name": "pages/p1", "display_name": "One", "domain": f"domains/{DOMAIN}", "state": "DRAFT"},
+            {"name": "pages/p2", "display_name": "Two", "domain": f"domains/{DOMAIN}", "state": "DRAFT"},
+        ]
+    )
+    out = publish(client, ["pages/missing", "p1", "", "p2"])
+    assert [(r.page_id, r.action) for r in out] == [("missing", "error"), ("p1", "published"), ("p2", "published")]
+    assert client.pages["p1"]["state"] == "PUBLISHED"
+
+
+def test_sdk_never_certifies_a_page(terms, tmp_path):
+    client = FakePagesClient()
+    results = _drafts(terms, client)
+    plan, _ = _publish_flow(results, client, _with_publish("apply"), "enabled", tmp_path)
+    written = [json.dumps(c[1:], default=str).lower() for c in client.writes]
+    assert written and not any("certif" in w for w in written)
+    assert all("certif" not in json.dumps(p).lower() for p in client.pages.values())
+    text = (tmp_path / PUBLISH_PREVIEW_FILE).read_text()
+    assert "## Certification" in text and "never applied by the SDK" in text
+    assert plan.mode == "apply"

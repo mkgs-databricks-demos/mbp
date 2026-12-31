@@ -1,0 +1,89 @@
+# One bad entry per rule for tests/test_relationships.py; each name says which rule it breaks.
+version: 1
+domain: shop
+relationships:
+  - name: dup_name
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_lines.`Order Key` = mv_orders.`Order Key`
+  - name: dup_name
+    from: mv_lines
+    to: mv_stock
+    from_subdomain: sales
+    to_subdomain: inventory
+    cardinality: many_to_many
+    using: [Order Year]
+  - name: measure_in_on
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_lines.`Revenue` = mv_orders.`Order Key`
+  - name: aggregate_in_on
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: SUM(mv_lines.`Order Key`) = mv_orders.`Order Key`
+  - name: window_in_on
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: lag(mv_lines.`Order Key`) OVER (ORDER BY mv_lines.`Order Year`) = mv_orders.`Order Key`
+  - name: bad_cardinality
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: several_to_one
+    on: mv_lines.`Order Key` = mv_orders.`Order Key`
+  - name: one_to_many_source
+    from: mv_blend
+    to: mv_orders
+    from_subdomain: inventory
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_blend.`Order Key` = mv_orders.`Order Key`
+  - name: view_not_in_domain
+    from: mv_lines
+    to: mv_elsewhere
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_lines.`Order Key` = mv_elsewhere.`Order Key`
+  - name: wrong_subdomain
+    from: mv_lines
+    to: mv_stock
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_many
+    using: [Order Year]
+  - name: both_on_and_using
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_lines.`Order Key` = mv_orders.`Order Key`
+    using: [Order Key]
+  - name: using_unknown_field
+    from: mv_lines
+    to: mv_stock
+    from_subdomain: sales
+    to_subdomain: inventory
+    cardinality: many_to_many
+    using: [Part Key]
+  - name: other_view_in_on
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_lines.`Order Key` = mv_stock.`Order Year`

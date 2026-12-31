@@ -1,0 +1,36 @@
+# B17 platform spike (build-2 session 48): scratch dashboard and Genie agents.
+# Scratch only: owner cleanup is `databricks bundle destroy -t dev` here (README.md).
+# No workspace hosts or resolved names in this file: pass them as --var flags
+# (catalog, schema, warehouse_id) or in the gitignored .databricks/bundle/dev/variable-overrides.json.
+bundle:
+  name: gos-b17-spike
+  engine: direct  # genie_spaces needs the direct deployment engine
+
+include:
+  - resources/*.yml
+
+sync:
+  # The dashboard source is read through file_path at deploy time; do not also sync it
+  # as a workspace file (avoids a duplicate dashboard object in the bundle folder).
+  exclude:
+    - "**/*.lvdash.json"
+    - .rendered/**
+    - README.md
+    - render_agents.py
+
+variables:
+  warehouse_id:
+    description: SQL warehouse id for the dashboard and the Genie agents.
+  catalog:
+    description: Catalog that holds the SDK schema (scratch_b17_* metric views).
+  schema:
+    description: Full SDK schema name, including any dev prefix (from `bundle summary -t dev` at build_root).
+  genie_parent_path:
+    description: Workspace folder the scratch Genie agents are created in.
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      genie_parent_path: ${workspace.root_path}/genie

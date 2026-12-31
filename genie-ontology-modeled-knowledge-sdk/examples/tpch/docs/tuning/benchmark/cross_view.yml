@@ -1,6 +1,8 @@
 # Cross-view benchmark questions (session 34, build-1 wave 1-6). Ids prefixed "x".
 # Every question needs two or more TPC-H metric views. expected_sql is tokenized with
 # ${target_catalog}.${target_schema} and joins per-view MEASURE() CTEs on a shared dimension.
+# Benchmark version 2 (build-2 session 69, B39): x032 and x062 carry benchmark_version 2 and
+# their version_reason (owner acceptance 2026-12-15); every other question is version 1.
 questions:
   - id: x001
     question: "For each order year, how many orders were placed and how much net revenue was booked?"
@@ -227,6 +229,8 @@ questions:
       WITH o AS (SELECT `Customer Nation` AS nation, MEASURE(`Ordering Customer Count`) AS ordering_customers FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),
       c AS (SELECT `Supplier Nation` AS nation, MEASURE(`Supplier Count`) AS suppliers FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_supply_cost GROUP BY ALL)
       SELECT o.nation, c.suppliers, o.ordering_customers FROM o JOIN c USING (nation) ORDER BY o.nation
+    benchmark_version: 2
+    version_reason: "Version 1 could not be graded (empty expected answer, then needs_review on an extra column and sort in build-1 iterations 02-05); reworded to ask only for the two counts per nation (owner acceptance 2026-12-15)."
     tags: ["type:cross_view", "type:edge", "view:mv_tpch_supply_chain_orders", "view:mv_tpch_supply_chain_supply_cost", "measure:mv_tpch_supply_chain_orders.Ordering Customer Count", "measure:mv_tpch_supply_chain_supply_cost.Supplier Count", "dimension:mv_tpch_supply_chain_orders.Customer Nation", "dimension:mv_tpch_supply_chain_supply_cost.Supplier Nation"]
   - id: x033
     question: "By ship mode, show net revenue and the quantity return rate."
@@ -292,6 +296,7 @@ questions:
       SELECT r.ship_month, r.revenue, ROUND(f.avg_transit_days, 2) AS avg_transit_days FROM r JOIN f USING (ship_month) ORDER BY r.ship_month
     tags: ["type:cross_view", "type:time", "type:filter", "view:mv_tpch_supply_chain_revenue", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_revenue.Revenue", "measure:mv_tpch_supply_chain_fulfillment.Average Transit Days", "dimension:mv_tpch_supply_chain_revenue.Ship Month", "dimension:mv_tpch_supply_chain_fulfillment.Ship Month"]
   - id: x042
+    benchmark_defect: "expected SQL adds line_items and on_time_lines columns the question does not ask for (build-1 iterations 01-05); not corrected in version 2"
     question: "By line status, what share of line items shipped on time?"
     expected_sql: |-
       WITH r AS (SELECT `Line Status` AS line_status, MEASURE(`Line Item Count`) AS line_items FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue GROUP BY ALL),
@@ -313,6 +318,7 @@ questions:
       SELECT r.ship_mode, r.revenue, f.q12_late_lines FROM r JOIN f USING (ship_mode) ORDER BY r.ship_mode
     tags: ["type:cross_view", "type:filter", "view:mv_tpch_supply_chain_revenue", "view:mv_tpch_supply_chain_fulfillment", "measure:mv_tpch_supply_chain_revenue.Revenue", "measure:mv_tpch_supply_chain_fulfillment.Q12 Late Receipt Count", "dimension:mv_tpch_supply_chain_revenue.Ship Mode", "dimension:mv_tpch_supply_chain_revenue.Ship Date", "dimension:mv_tpch_supply_chain_fulfillment.Ship Mode", "dimension:mv_tpch_supply_chain_fulfillment.Ship Date"]
   - id: x045
+    benchmark_defect: "expected SQL adds columns the question does not ask for (build-1 iterations 00-05); not corrected in version 2"
     question: "On ship date 1996-06-03, how much net revenue shipped and how many of those lines shipped on time?"
     expected_sql: |-
       WITH r AS (SELECT MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Ship Date` = DATE'1996-06-03'),
@@ -438,6 +444,8 @@ questions:
       m AS (SELECT `Customer Nation` AS nation, MEASURE(`Market Volume`) AS market_volume FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share GROUP BY ALL),
       overall AS (SELECT MEASURE(`Return Line Rate`) AS overall_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns)
       SELECT t.nation, t.return_line_rate, m.market_volume FROM t JOIN m USING (nation) CROSS JOIN overall WHERE t.return_line_rate > overall.overall_rate ORDER BY t.return_line_rate DESC
+    benchmark_version: 2
+    version_reason: "Version 1 asked for 'higher-than-average' (mean of nation rates or overall rate was ambiguous) and rounded the rate with ROUND(..., 5) (needs_review in build-1 iterations 02-05); now compares with the overall rate across all nations and keeps the unrounded rate (owner acceptance 2026-12-15)."
     tags: ["type:cross_view", "type:synonym", "type:edge", "view:mv_tpch_supply_chain_returns", "view:mv_tpch_supply_chain_market_share", "measure:mv_tpch_supply_chain_returns.Return Line Rate", "measure:mv_tpch_supply_chain_market_share.Market Volume", "dimension:mv_tpch_supply_chain_returns.Customer Nation", "dimension:mv_tpch_supply_chain_market_share.Customer Nation"]
   - id: x063
     question: "By order year, show returned revenue and profit."
@@ -489,6 +497,7 @@ questions:
       SELECT m.part_type, m.market_volume, ROUND(p.profit_margin, 4) AS profit_margin FROM m JOIN p USING (part_type) ORDER BY m.part_type
     tags: ["type:cross_view", "type:filter", "view:mv_tpch_supply_chain_market_share", "view:mv_tpch_supply_chain_profit", "measure:mv_tpch_supply_chain_market_share.Market Volume", "measure:mv_tpch_supply_chain_profit.Profit Margin", "dimension:mv_tpch_supply_chain_market_share.Part Type", "dimension:mv_tpch_supply_chain_profit.Part Type"]
   - id: x070
+    benchmark_defect: "grading strictness: expected SQL rounds the share with ROUND(..., 4), which the question does not ask for; needs_review (build-1 iterations 02-05); not corrected in version 2"
     question: "Which supplier nation earns the most profit, and what share of total market volume do its suppliers have?"
     expected_sql: |-
       WITH m AS (SELECT `Supplier Nation` AS nation, MEASURE(`Market Volume`) AS market_volume FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share GROUP BY ALL),
@@ -546,6 +555,7 @@ questions:
       SELECT p.brand, ROUND(p.profit_margin, 4) AS profit_margin, ROUND(c.avg_supply_cost, 2) AS avg_supply_cost FROM p JOIN c USING (brand) ORDER BY p.profit_margin DESC LIMIT 10
     tags: ["type:cross_view", "type:breakdown", "view:mv_tpch_supply_chain_profit", "view:mv_tpch_supply_chain_supply_cost", "measure:mv_tpch_supply_chain_profit.Profit Margin", "measure:mv_tpch_supply_chain_supply_cost.Average Supply Cost", "dimension:mv_tpch_supply_chain_profit.Part Brand", "dimension:mv_tpch_supply_chain_supply_cost.Part Brand"]
   - id: x078
+    benchmark_defect: "expected SQL adds columns the question does not ask for (build-1 iterations 00-05); not corrected in version 2"
     question: "By supplier nation, show profit and the number of suppliers."
     expected_sql: |-
       WITH p AS (SELECT `Supplier Nation` AS nation, MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit GROUP BY ALL),
@@ -723,6 +733,7 @@ questions:
       SELECT r.order_year, r.revenue_view_revenue, p.profit_view_revenue, ROUND(p.profit_margin, 4) AS profit_margin FROM r JOIN p USING (order_year) ORDER BY r.order_year
     tags: ["type:cross_view", "type:edge", "view:mv_tpch_supply_chain_revenue", "view:mv_tpch_supply_chain_profit", "measure:mv_tpch_supply_chain_revenue.Revenue", "measure:mv_tpch_supply_chain_profit.Revenue", "measure:mv_tpch_supply_chain_profit.Profit Margin", "dimension:mv_tpch_supply_chain_revenue.Order Year", "dimension:mv_tpch_supply_chain_profit.Order Year"]
   - id: x101
+    benchmark_defect: "expected SQL adds columns the question does not ask for (build-1 iterations 00-05); not corrected in version 2"
     question: "By order year, show the number of ordering customers and the quantity sold in the profit view."
     expected_sql: |-
       WITH o AS (SELECT `Order Year` AS order_year, MEASURE(`Ordering Customer Count`) AS customers FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders GROUP BY ALL),

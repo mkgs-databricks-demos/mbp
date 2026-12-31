@@ -1,0 +1,68 @@
+{
+  "displayName": "Sales Overview",
+  "datasets": [
+    {
+      "name": "ds_orders",
+      "displayName": "Orders",
+      "queryLines": [
+        "SELECT `Order Date` AS order_date, `Customer Key` AS customer_key, MEASURE(`Total Sales`) AS total_sales\n",
+        "FROM sales_db.semantic.sales_orders\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "ds_customers",
+      "displayName": "Customers",
+      "asset_name": "sales_db.semantic.customers"
+    }
+  ],
+  "relationshipGraphs": [
+    {
+      "sources": [
+        {"name": "orders", "datasetName": "ds_orders"},
+        {"name": "customers", "datasetName": "ds_customers"}
+      ],
+      "relationships": [
+        {
+          "name": "Orders by Customer",
+          "from": "orders",
+          "to": "customers",
+          "on": "`orders`.`customer_key` = `customers`.`Customer Key`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        }
+      ],
+      "measureExpressions": [
+        {"name": "Sales per Customer", "expression": "SUM(`orders`.`total_sales`) / SUM(`customers`.`Customer Count`)"}
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "p1",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "sales_by_date",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ds_orders",
+                  "fields": [
+                    {"name": "order_date", "expression": "`order_date`"},
+                    {"name": "sum(total_sales)", "expression": "SUM(`total_sales`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {"version": 3, "widgetType": "line", "frame": {"title": "Sales by Order Date", "showTitle": true}}
+          },
+          "position": {"x": 0, "y": 0, "width": 6, "height": 6}
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ]
+}

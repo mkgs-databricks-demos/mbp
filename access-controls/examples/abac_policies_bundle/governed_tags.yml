@@ -1,0 +1,15 @@
+# Create these governed tags (account console > Governed tags, or the API) BEFORE deploying.
+# Restrict ASSIGN per regime to that regime's owner (separation of duties on tagging).
+scope_keys:            # catalog / schema / table, inherited
+  reg_tx_genomic: [in_scope, open]
+  reg_itar: [controlled]
+  reg_tx_sb1188: [in_scope, open]
+  reg_dora: [critical_or_important]
+  reg_gdpr: [eu, uk, ch]
+  reg_hipaa: [phi, limited_data_set, deidentified]
+column_keys:           # column only (no inheritance)
+  itar_col: [controlled]
+  gdpr_col: [direct_identifier, special]
+  hipaa_phi: [identifier, demographic, clinical, billing, age, free_text, psychotherapy_note, sud_counseling_note]
+entity_keys:
+  entity_key: [patient_id, patient_state, business_unit]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -15,6 +16,8 @@ import yaml
 import genie_ontology_modeled_knowledge_sdk.benchmark as bm
 from genie_ontology_modeled_knowledge_sdk.benchmark import (
     ACCURACY_GATE,
+    DEFAULT_EXECUTION_MODE,
+    EXECUTION_MODES,
     Question,
     Result,
     append_history,
@@ -72,6 +75,15 @@ class FakeGenie:
         with self._lock:
             self.calls.append(("start", space_id, content, timeout))
             n = next(self._ids)
+        return self._message(content, n, f"c{n}")
+
+    def create_message_and_wait(self, space_id, conversation_id, content, *, timeout=None, **_):
+        with self._lock:
+            self.calls.append(("message", space_id, conversation_id, content, timeout))
+            n = next(self._ids)
+        return self._message(content, n, conversation_id)
+
+    def _message(self, content, n, conversation_id):
         a = self.answers[content]
         if "raise" in a:
             raise a["raise"]
@@ -82,7 +94,7 @@ class FakeGenie:
             atts.append(NS(attachment_id=f"a{n}", text=None, query=NS(query=a["sql"])))
             self._results[f"a{n}"] = _stmt(a.get("rows", []), state=a.get("state", "SUCCEEDED"), error=a.get("error"))
         return NS(
-            conversation_id=f"c{n}",
+            conversation_id=conversation_id,
             message_id=f"m{n}",
             id=f"m{n}",
             status=NS(value="COMPLETED"),
@@ -304,7 +316,7 @@ def test_load_question_set_rejects_cross_file_duplicates_and_bad_input(tmp_path)
 
 ORDERS_MEASURES = ["Order Count", "Net Revenue", "Return Rate"]
 ORDERS_DIMS = ["Order Year", "Region"]
-SINGLE_TYPES = [t for t in bm.QUESTION_TYPES if t != "cross_view"]
+SINGLE_TYPES = [t for t in bm.SINGLE_TURN_TYPES if t != "cross_view"]
 
 
 def _q(qid, qtype, views, measures=(), dims=(), sql="SELECT 1"):
@@ -345,7 +357,7 @@ def test_coverage_ok_for_a_complete_set():
     assert rep.total == 100 and rep.cross_view == 25 and rep.cross_view_share == pytest.approx(0.25)
     assert rep.per_view == {"mv_orders": 80, "mv_parts": 20, "mv_suppliers": 25}
     assert rep.per_measure["mv_orders.Net Revenue"] >= 25 and rep.per_dimension["mv_suppliers.Nation"] == 25
-    assert set(rep.type_mix) == set(bm.QUESTION_TYPES)
+    assert set(rep.type_mix) == set(bm.SINGLE_TURN_TYPES)
     assert rep.to_dict()["ok"] is True and "coverage: ok" in rep.to_text()
 
 
@@ -666,7 +678,10 @@ def test_run_eval_polls_pages_and_maps_results(no_sleep):
     run = run_eval(SPACE, NS(api_client=api), question_ids=["s001", "s002"], poll_s=10, questions=qs)
     post = api.calls[0]
     assert post[:2] == ("POST", f"/api/2.0/genie/spaces/{SPACE}/eval-runs")
-    assert post[2] == {"benchmark_question_ids": [benchmark_id("s001"), benchmark_id("s002")]}
+    assert post[2] == {
+        "benchmark_question_ids": [benchmark_id("s001"), benchmark_id("s002")],
+        "execution_mode": "GENIE_EVAL_EXECUTION_MODE_CHAT",
+    }
     assert run.eval_run_id == "run1" and run.status == "DONE" and run.num_correct == 2
     pages = [c for c in api.calls if c[1].endswith("/results")]
     assert [c[3] for c in pages] == [{"page_size": 100}, {"page_size": 100, "page_token": "p2"}]
@@ -703,11 +718,125 @@ def test_run_eval_without_question_ids_runs_all_and_fails_loud():
     qs = load_question_set(QUESTION_SET)
     api = FakeApi(qs, throttle_first_get=False)
     run_eval(SPACE, NS(api_client=api), questions=qs)
-    assert api.calls[0][2] == {}
+    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_CHAT"}  # no ids: all questions
     with pytest.raises(RuntimeError, match="ended EVALUATION_FAILED"):
         run_eval(SPACE, NS(api_client=FakeApi(qs, final_status="EVALUATION_FAILED")), questions=qs)
     with pytest.raises(TimeoutError, match="still"):
         run_eval(SPACE, NS(api_client=FakeApi(qs, polls_running=10**6)), timeout_s=-1)
+
+
+# ---------------------------------------------------------------------------
+# B36: row rescoring, basis, evaluation timeout
+# ---------------------------------------------------------------------------
+
+NO_ROWS = json.loads((FIXTURES / "eval_results" / "no_rows.json").read_text())
+
+
+class SqlWarehouse:
+    """Fake ``ws.statement_execution``: rows keyed by SQL text; unknown SQL fails."""
+
+    def __init__(self, rows_by_sql):
+        self.rows_by_sql = rows_by_sql
+        self.calls = []
+
+    def execute_statement(self, statement, warehouse_id, **kw):
+        self.calls.append((statement, warehouse_id, kw))
+        if statement not in self.rows_by_sql:
+            return _stmt([], state="FAILED", error="TABLE_OR_VIEW_NOT_FOUND")
+        return _stmt(self.rows_by_sql[statement])
+
+
+def _no_rows_run(warehouse_rows=None, warehouse_id="wh-1", **kw):
+    qs = load_question_set(QUESTION_SET)
+    api = FakeApi(qs, throttle_first_get=False)
+    api.details.update(json.loads(json.dumps(NO_ROWS["details"])))
+    wh = SqlWarehouse(NO_ROWS["warehouse_rows"] if warehouse_rows is None else warehouse_rows)
+    run = run_eval(SPACE, NS(api_client=api, statement_execution=wh), questions=qs, warehouse_id=warehouse_id, **kw)
+    return {r.question_id: r for r in run.results}, run, wh
+
+
+def test_eval_result_without_rows_is_scored_by_rerun():
+    by_id, run, wh = _no_rows_run()
+    s2, x1 = by_id["s002"], by_id["x001"]
+    # x100 ratio answer: still a BAD verdict, now a unit mismatch from the rerun rows
+    assert s2.basis == "rerun" and s2.unit_mismatch is True and s2.matches_expected is False
+    assert s2.sql_succeeded and s2.rows == [["EUROPE", "25.0"], ["ASIA", "12.5"]]
+    assert bm.failure_class(s2) == "unit_mismatch"
+    # Genie could not grade x001; its rows match, so the rows decide
+    assert x1.basis == "rerun" and x1.matches_expected is True and x1.needs_review is False
+    assert run.needs_review == []
+    # s001 had eval rows but no expected response, and its expected_sql is tokenized: nothing to compare
+    assert by_id["s001"].basis == "none" and by_id["f" * 32].basis == "none"
+    assert {c[0] for c in wh.calls} == set(NO_ROWS["warehouse_rows"])
+    assert all(c[1] == "wh-1" and c[2]["row_limit"] == bm.RERUN_ROW_CAP for c in wh.calls)
+    s = score(run.results)
+    assert s.rows_basis == {"eval": 0, "rerun": 2, "none": 2} and s.unit_mismatch == 1
+
+
+def test_eval_rows_are_basis_eval_and_no_warehouse_means_no_rerun():
+    qs = load_question_set(QUESTION_SET)
+    run = run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), questions=qs)
+    assert {r.question_id: r.basis for r in run.results}["s002"] == "eval"  # both sides carried rows
+    by_id, _, wh = _no_rows_run(warehouse_id=None)
+    assert wh.calls == [] and by_id["s002"].basis == "none" and by_id["s002"].unit_mismatch is False
+    assert by_id["x001"].needs_review is True
+
+
+def test_rerun_failure_and_row_cap_leave_basis_none():
+    rows = dict(NO_ROWS["warehouse_rows"])
+    del rows["SELECT region, return_rate FROM expected"]  # expected SQL fails on the warehouse
+    by_id, _, _ = _no_rows_run(rows)
+    s2 = by_id["s002"]
+    assert s2.basis == "none" and s2.unit_mismatch is False and "rerun failed" in s2.error
+    assert s2.matches_expected is False  # the BAD verdict stands
+    by_id, _, wh = _no_rows_run(row_cap=2)
+    assert by_id["s002"].basis == "none" and "row cap" in by_id["s002"].error
+    assert by_id["x001"].basis == "rerun"  # one row each, under the cap
+    assert all(c[2]["row_limit"] == 2 for c in wh.calls)
+
+
+def test_score_from_rows():
+    assert bm.score_from_rows([["a", "1.0"]], [["A", 1]]) == (True, False)
+    assert bm.score_from_rows([["25"]], [["0.25"]]) == (False, True)
+    assert bm.score_from_rows([[25]], [0.25]) == (False, True)  # scalar items are one-column rows
+    assert bm.score_from_rows([["3"]], [["4"]]) == (False, False)
+
+
+@pytest.mark.parametrize(("n", "expected"), [(0, 1800), (10, 1800), (30, 1800), (233, 13980), (498, 29880)])
+def test_eval_timeout_s(n, expected):
+    assert bm.eval_timeout_s(n) == expected
+    assert bm.eval_timeout_s(n) >= max(30 * 60, 60 * n)
+
+
+def test_run_eval_default_timeout_is_sized_from_the_question_count(monkeypatch):
+    seen = []
+
+    def spy(n):
+        seen.append(n)
+        return 1800
+
+    monkeypatch.setattr(bm, "eval_timeout_s", spy)
+    qs = load_question_set(QUESTION_SET)
+    run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), question_ids=["s001", "s002"], questions=qs)
+    run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), questions=qs)
+    run_eval(SPACE, NS(api_client=FakeApi(qs, throttle_first_get=False)), timeout_s=60)
+    assert seen == [2, len(qs)]
+
+
+REPO = Path(__file__).resolve().parents[1]
+_TIMEOUT_LITERAL = re.compile(r"timeout_s\s*=\s*([0-9][0-9_]*)")
+
+
+def test_no_plan_or_skill_passes_a_small_eval_timeout_literal():
+    small = []
+    for root in (REPO / "templates" / "run", REPO / "skills"):
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix not in (".md", ".py", ".ipynb", ".json", ".yml", ".yaml"):
+                continue
+            for m in _TIMEOUT_LITERAL.finditer(path.read_text(encoding="utf-8", errors="replace")):
+                if int(m.group(1).replace("_", "")) < bm.EVAL_TIMEOUT_MIN_S:
+                    small.append(f"{path.relative_to(REPO)}: {m.group(0)}")
+    assert small == []
 
 
 # ---------------------------------------------------------------------------
@@ -808,3 +937,671 @@ def test_write_results_md_has_split_and_unit_columns(tmp_path):
     header = next(line for line in text.splitlines() if line.startswith("| ID |"))
     row = next(line for line in text.splitlines() if line.startswith("| a |"))
     assert "Split" in header and "Unit mismatch" in header and header.count("|") == row.count("|")
+    assert "Basis" in header and "| Row basis | eval 0, rerun 0, none 1 |" in text
+
+
+def test_write_iteration_md_lists_unit_mismatches_as_their_own_class(tmp_path):
+    hist = _hist([60.0])
+    results = [
+        Result(
+            "u1",
+            "ratio as pct",
+            sql_generated=True,
+            sql_succeeded=True,
+            matches_expected=False,
+            split="tuning",
+            unit_mismatch=True,
+            basis="rerun",
+        ),
+        Result("w1", "wrong", sql_generated=True, sql_succeeded=True, matches_expected=False, split="tuning"),
+        Result("n1", "no sql", matches_expected=False, split="tuning"),
+        Result("r1", "ungraded", matches_expected=False, split="tuning", needs_review=True),
+        Result("f1", "failed sql", sql_generated=True, matches_expected=False, split="tuning"),
+    ]
+    assert [bm.failure_class(r) for r in results] == [
+        "unit_mismatch",
+        "wrong_answer",
+        "no_sql",
+        "needs_review",
+        "sql_failed",
+    ]
+    assert bm.failure_class(Result("ok", "ok", matches_expected=True)) is None
+    text = write_iteration_md(tmp_path / "1.md", hist[-1], results=results).read_text()
+    for cls in bm.FAILURE_CLASSES:
+        assert f"| {cls} | 1 |" in text
+    assert "| u1 | ratio as pct | unit_mismatch | rerun |" in text
+    section = text.split("## Unit mismatches", 1)[1]
+    assert "* u1: ratio as pct (basis rerun)" in section and "w1" not in section
+
+
+# ---------------------------------------------------------------------------
+# Follow-up chains (B38)
+# ---------------------------------------------------------------------------
+
+FOLLOWUPS = FIXTURES / "followups.yml"
+CHAIN_ANSWERS = {
+    "What was net revenue for France?": {"sql": "SELECT 10", "rows": [["10"]]},
+    "Now the same for all European customers.": {"sql": "SELECT 50", "rows": [["50"]]},
+    "Split that by order year.": {"sql": "SELECT y, r", "rows": [["1995", "20"], ["1996", "30"]]},
+    "How many orders are there?": {"sql": "SELECT 7", "rows": [["7"]]},
+    "Only the urgent ones?": {"sql": "SELECT 3", "rows": [["3"]]},
+}
+
+
+def test_load_followup_chains():
+    c01, c02 = load_questions(FOLLOWUPS)
+    assert c01.is_chain and c01.type == bm.FOLLOWUP_TYPE and len(c01.turns) == 3
+    assert c01.expected_sql is None and c01.has_expectation and c01.turns[2].expected_answer == [[1995, 20], [1996, 30]]
+    tq = bm.turn_questions(c01)
+    assert [t.id for t in tq] == ["c01.t1", "c01.t2", "c01.t3"] and all(t.split == "tuning" for t in tq)
+    assert c02.turns[1].expected_sql == "SELECT 3" and not load_questions(QUESTIONS)[0].is_chain
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: a}]\n", "1 turns; expected 2-4"),
+        (
+            "- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: a}, {question: b}, {question: c},"
+            " {question: d}, {question: e}]\n",
+            "5 turns",
+        ),
+        (
+            "- id: c\n  question: x\n  expected_sql: SELECT 1\n  tags: [type:followup]\n"
+            "  turns: [{question: a}, {question: b}]\n",
+            "put expectations on its turns",
+        ),
+        ("- id: c\n  question: x\n  tags: [type:simple]\n  turns: [{question: a}, {question: b}]\n", "has turns"),
+        (
+            "- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: a, sql: b}, {question: b}]\n",
+            "turn 1",
+        ),
+        ("- id: c\n  question: x\n  tags: [type:followup]\n  turns: [{question: ''}, {question: b}]\n", "empty"),
+        ("- id: q\n  question: x\n  benchmark_version: 2\n", "no version_reason"),
+        ("- id: q\n  question: x\n  version_reason: fixed\n", "no benchmark_version"),
+        ("- id: q\n  question: x\n  benchmark_version: 0\n", "integer >= 1"),
+        ("- id: q\n  question: x\n  benchmark_version: two\n", "integer >= 1"),
+    ],
+)
+def test_load_questions_rejects_bad_chains_and_versions(tmp_path, text, message):
+    p = tmp_path / "q.yml"
+    p.write_text(text)
+    with pytest.raises(ValueError, match=re.escape(message)):
+        load_questions(p)
+
+
+def test_run_chain_asks_every_turn_in_one_conversation():
+    c01 = load_questions(FOLLOWUPS)[0]
+    ws = _ws(CHAIN_ANSWERS)
+    c = bm.run_chain(SPACE, c01, ws, timeout_s=30)
+    sends = [call for call in ws.genie.calls if call[0] in ("start", "message")]
+    assert [s[0] for s in sends] == ["start", "message", "message"]
+    assert all(s[2] == "c1" for s in sends[1:]) and c.conversation_id == "c1"
+    assert [r.question_id for r in c.turns] == ["c01.t1", "c01.t2", "c01.t3"]
+    assert [r.matches_expected for r in c.turns] == [True, True, True] and c.matches_expected is True
+    assert all(r.conversation_id == "c1" for r in c.turns) and c.turns_correct == 3
+
+
+def test_run_chain_scores_per_turn_and_per_chain():
+    c01 = load_questions(FOLLOWUPS)[0]
+    answers = dict(CHAIN_ANSWERS)
+    # Theme 4: the France filter carried into the European turn.
+    answers["Now the same for all European customers."] = {"sql": "SELECT 10", "rows": [["10"]]}
+    c = bm.run_chain(SPACE, c01, _ws(answers))
+    assert [r.matches_expected for r in c.turns] == [True, False, True] and c.matches_expected is False
+    fu = bm.score_chains([c])
+    assert fu["chains"] == {"n": 1, "correct": 0, "accuracy": 0.0}
+    assert fu["turns"]["n"] == 3 and fu["turns"]["correct"] == 2
+
+
+def test_run_chain_stops_when_a_turn_cannot_be_sent():
+    c01 = load_questions(FOLLOWUPS)[0]
+    answers = dict(CHAIN_ANSWERS)
+    answers["Now the same for all European customers."] = {"raise": RuntimeError("boom")}
+    ws = _ws(answers)
+    c = bm.run_chain(SPACE, c01, ws)
+    assert [r.matches_expected for r in c.turns] == [True, False, False]
+    assert "boom" in c.turns[1].error and c.turns[2].error.startswith("not asked:") and "c01.t2" in c.error
+    assert not any(call[0] in ("start", "message") and "order year" in str(call) for call in ws.genie.calls)
+    with pytest.raises(ValueError, match="no turns"):
+        bm.run_chain(SPACE, Question("q", "x"), ws)
+
+
+def test_run_chains_with_expected_sql_and_skips_single_questions(questions):
+    chains = load_questions(FOLLOWUPS)
+    ws = NS(genie=FakeGenie({**CHAIN_ANSWERS, **GOOD_ANSWERS}), statement_execution=FakeStatements([["7"]]))
+    out = bm.run_chains(SPACE, questions + chains, ws, warehouse_id="wh", max_workers=2)
+    assert [c.question_id for c in out] == ["c01", "c02"]
+    c02 = out[1]
+    assert [r.matches_expected for r in c02.turns] == [True, False] and c02.split == "holdout"
+    assert len(ws.statement_execution.calls) == 2
+    assert bm.score_chains(out)["chains"] == {"n": 2, "correct": 1, "accuracy": 0.5}
+
+
+TOKEN_CHAIN = """\
+- id: c09
+  question: Net revenue for France, then Europe
+  tags: [type:followup]
+  turns:
+    - question: What was net revenue for France?
+      expected_sql: SELECT MEASURE(`Net Revenue`) FROM ${target_catalog}.${target_schema}.mv_rev WHERE c = 'FR'
+    - question: Now the same for all European customers.
+      expected_sql: SELECT MEASURE(`Net Revenue`) FROM ${target_catalog}.${target_schema}.mv_rev WHERE r = 'EUROPE'
+"""
+TOKEN_SINGLE = """\
+- id: q09
+  question: What is total net revenue?
+  tags: [type:simple]
+  expected_sql: SELECT MEASURE(`Net Revenue`) FROM ${target_catalog}.${target_schema}.mv_rev
+"""
+
+
+def _token_questions(tmp_path, text):
+    p = tmp_path / "q.yml"
+    p.write_text(text)
+    return load_questions(p)
+
+
+def test_render_questions_resolves_chain_turns_from_a_params_file(tmp_path):
+    (chain,) = _token_questions(tmp_path, TOKEN_CHAIN)
+    params = tmp_path / "resolved_target.json"
+    params.write_text(json.dumps({"target_catalog": "cat", "target_schema": "sch", "warehouse_id": "wh"}))
+    (out,) = bm.render_questions([chain], params)
+    assert [t.expected_sql.split(" FROM ")[1].split()[0] for t in out.turns] == ["cat.sch.mv_rev"] * 2
+    assert "${target_catalog}" in chain.turns[0].expected_sql  # the input stays tokenized
+
+
+def test_render_questions_accepts_bundle_variable_names_and_untokenized_sql(tmp_path, questions):
+    (single,) = _token_questions(tmp_path, TOKEN_SINGLE)
+    (out,) = bm.render_questions([single], {"catalog": "c", "schema": "s"})
+    assert out.expected_sql.endswith("FROM c.s.mv_rev")
+    assert bm.render_questions(questions, None) == questions  # nothing to resolve: no params needed
+
+
+def test_render_questions_without_params_or_with_unsafe_values_names_the_question(tmp_path):
+    qs = _token_questions(tmp_path, TOKEN_CHAIN)
+    with pytest.raises(ValueError, match=r"1 question\(s\) have tokenized expected_sql \(c09\); pass params"):
+        bm.render_questions(qs, None)
+    with pytest.raises(ValueError, match=r"'c09': unsafe parameter value"):
+        bm.render_questions(qs, {"target_catalog": "cat; DROP TABLE x", "target_schema": "sch"})
+    with pytest.raises(ValueError, match=r"'c09': unresolved parameter\(s\): \$\{target_schema\}"):
+        bm.render_questions(qs, {"target_catalog": "cat"})
+
+
+def test_run_chains_never_sends_tokenized_sql_to_the_warehouse(tmp_path):
+    chains = _token_questions(tmp_path, TOKEN_CHAIN)
+    ws = NS(genie=FakeGenie(CHAIN_ANSWERS), statement_execution=FakeStatements([["10"]]))
+    (c,) = bm.run_chains(SPACE, chains, ws, warehouse_id="wh", params={"target_catalog": "cat", "target_schema": "sch"})
+    sent = [stmt for stmt, _, _ in ws.statement_execution.calls]
+    assert len(sent) == 2 and all("${" not in s and "cat.sch.mv_rev" in s for s in sent)
+    assert [r.matches_expected for r in c.turns] == [True, False] and [r.error for r in c.turns] == [None, None]
+
+
+def test_run_chains_and_run_benchmark_with_tokens_and_no_params_fail_before_asking(tmp_path):
+    ws = NS(genie=FakeGenie({**CHAIN_ANSWERS, **GOOD_ANSWERS}), statement_execution=FakeStatements([["10"]]))
+    with pytest.raises(ValueError, match="pass params"):
+        bm.run_chains(SPACE, _token_questions(tmp_path, TOKEN_CHAIN), ws, warehouse_id="wh")
+    with pytest.raises(ValueError, match="pass params"):
+        bm.run_benchmark(SPACE, _token_questions(tmp_path, TOKEN_SINGLE), ws, warehouse_id="wh")
+    with pytest.raises(ValueError, match="pass params"):
+        bm.run_chain(SPACE, _token_questions(tmp_path, TOKEN_CHAIN)[0], ws, warehouse_id="wh")
+    assert ws.genie.calls == [] and ws.statement_execution.calls == []
+    # without a warehouse nothing is executed, so tokens are fine
+    assert len(bm.run_chains(SPACE, _token_questions(tmp_path, TOKEN_CHAIN), ws)) == 1
+
+
+def test_run_benchmark_resolves_tokens_with_params(tmp_path):
+    ws = NS(genie=FakeGenie(GOOD_ANSWERS), statement_execution=FakeStatements([["1000.50"]]))
+    (r,) = bm.run_benchmark(
+        SPACE, _token_questions(tmp_path, TOKEN_SINGLE), ws, warehouse_id="wh", params={"catalog": "c", "schema": "s"}
+    )
+    assert r.matches_expected is True and ws.statement_execution.calls[0][0].endswith("FROM c.s.mv_rev")
+
+
+def test_chains_stay_outside_the_gate(questions):
+    chains = load_questions(FOLLOWUPS)
+    ws = _ws({**GOOD_ANSWERS, **CHAIN_ANSWERS})
+    alone = score(run_benchmark(SPACE, questions, _ws(GOOD_ANSWERS), max_workers=1))
+    results = run_benchmark(SPACE, questions + chains, ws, max_workers=1)
+    assert [r.question_id for r in results] == [q.id for q in questions]
+    assert score(results).accuracy == alone.accuracy
+    assert not any(call[0] == "message" for call in ws.genie.calls)
+    assert to_space_benchmarks([questions[2], *chains]) == to_space_benchmarks([questions[2]])
+
+
+def test_coverage_counts_chains_apart():
+    base = coverage(_set(), MV_DIR)
+    chains = load_questions(FOLLOWUPS)
+    rep = coverage(_set() + chains, MV_DIR)
+    assert rep.ok, rep.problems
+    assert rep.total == base.total and rep.per_view == base.per_view and rep.type_mix == base.type_mix
+    assert rep.followup_chains == 2 and rep.followup_turns == 5 and "follow-up chains: 2 (5 turns" in rep.to_text()
+    bad = Question(
+        "c9",
+        "x",
+        tags=["type:followup", "view:mv_nope"],
+        turns=[bm.Turn("a", expected_sql="SELECT 1"), bm.Turn("b")],
+    )
+    problems = coverage(_set() + [bad], MV_DIR).problems
+    assert any("follow-up turn(s) without expected_sql: c9.t2" in p for p in problems)
+    assert any("unknown views: c9:mv_nope" in p for p in problems)
+
+
+def test_write_iteration_md_reports_followups_and_defects_apart(tmp_path):
+    hist = _hist([60.0])
+    qs = [Question("t1", "a", split="tuning"), Question("t2", "b", split="tuning", benchmark_defect="empty answer")]
+    results = [
+        Result("t1", "real miss", matches_expected=False, split="tuning"),
+        Result("t2", "suspect miss", matches_expected=False, split="tuning"),
+    ]
+    c01 = load_questions(FOLLOWUPS)[0]
+    answers = dict(CHAIN_ANSWERS)
+    answers["Split that by order year."] = {"sql": "SELECT 1", "rows": [["1"]]}
+    chains = [bm.run_chain(SPACE, c01, _ws(answers))]
+    text = write_iteration_md(tmp_path / "1.md", hist[-1], results=results, questions=qs, chains=chains).read_text()
+    failures = text.split("## Tuning failures", 1)[1].split("## Unit mismatches", 1)[0]
+    assert "| t1 | real miss |" in failures and "t2" not in failures and "| no_sql | 1 |" in failures
+    defects = text.split("## Suspected benchmark defects", 1)[1]
+    assert "* t2: suspect miss (reason: empty answer)" in defects
+    fu = text.split("## Follow-up chains", 1)[1].split("## Tuning failures", 1)[0]
+    assert "outside the tuning gate" in fu and "| Chains correct | 0.0% (0/1) |" in fu
+    assert "| Turns correct | 66.7% (2/3) |" in fu and "| c01 | c01.t3 |" in fu
+    assert "| Tuning accuracy | 60.0% (600/1000) |" in text
+
+
+# ---------------------------------------------------------------------------
+# Benchmark versions and suspected defects (B39)
+# ---------------------------------------------------------------------------
+
+
+def _vhist(versions, tuning):
+    hist = _hist(tuning)
+    for h, v in zip(hist, versions, strict=True):
+        h["benchmark_version"] = v
+    return hist
+
+
+def test_asymptote_restarts_its_window_on_a_new_benchmark_version():
+    v1 = asymptote(_vhist([1, 1, 1, 1], [60.0, 69.2, 70.0, 70.4]))
+    assert v1["reached"] and v1["benchmark_version"] == 1 and not v1["window_restarted"]
+    state = asymptote(_vhist([1, 1, 1, 1, 2], [60.0, 69.2, 70.0, 70.4, 66.0]))
+    assert not state["reached"] and state["window_restarted"] and state["benchmark_version"] == 2
+    assert "benchmark version 2 restarted the window" in state["reason"] and state["fix_iterations"] == 4
+    assert state["last_deltas_pp"] == [] and state["holdout_gap_pp"] == 0.0
+    state = asymptote(_vhist([1, 1, 1, 1, 2, 2, 2], [60.0, 69.2, 70.0, 70.4, 66.0, 66.5, 66.9]))
+    assert state["reached"] and state["last_deltas_pp"] == [0.5, 0.4]
+    # Missing benchmark_version is version 1: old histories behave as before.
+    assert asymptote(_hist([60.0, 69.2, 70.0, 70.4]))["window_restarted"] is False
+
+
+def test_history_entry_records_version_and_followup_apart():
+    s = score([Result("a", "a", matches_expected=True, split="tuning")])
+    fu = {"chains": {"n": 2, "correct": 1, "accuracy": 0.5}, "turns": {"n": 5, "correct": 4, "accuracy": 0.8}}
+    entry = history_entry(3, "v2 baseline", s, benchmark_version=2, followup=fu)
+    assert entry["benchmark_version"] == 2 and entry["followup"] == fu and entry["tuning"]["accuracy"] == 1.0
+    assert history_entry(0, "b", s)["benchmark_version"] == 1 and "followup" not in history_entry(0, "b", s)
+
+
+def test_benchmark_version_and_frozen_changes(tmp_path):
+    v1 = tmp_path / "v1.yml"
+    v1.write_text("- id: a\n  question: one\n  expected_sql: SELECT 1\n- id: b\n  question: two\n")
+    before = load_questions(v1)
+    assert bm.benchmark_version(before) == 1 and bm.benchmark_version([]) == 1
+    assert bm.frozen_changes(before, load_questions(v1)) == []
+    edited = tmp_path / "edited.yml"
+    edited.write_text("- id: a\n  question: one, reworded\n  expected_sql: SELECT 1\n- id: b\n  question: two\n")
+    assert bm.frozen_changes(before, load_questions(edited)) == ["a"]
+    versioned = tmp_path / "versioned.yml"
+    versioned.write_text(
+        "- id: a\n  question: one, reworded\n  expected_sql: SELECT 1\n  benchmark_version: 2\n"
+        "  version_reason: ambiguous wording\n"
+        "- id: b\n  question: two\n  benchmark_defect: suspect\n  tags: [extra]\n"
+        "- id: c\n  question: new\n  benchmark_version: 2\n  version_reason: coverage\n"
+    )
+    after = load_questions(versioned)
+    assert bm.benchmark_version(after) == 2 and bm.frozen_changes(before, after) == []
+    assert after[0].version_reason == "ambiguous wording"
+    added = tmp_path / "added.yml"
+    added.write_text("- id: a\n  question: one\n  expected_sql: SELECT 1\n- id: z\n  question: new\n")
+    assert bm.frozen_changes(before, load_questions(added)) == ["b", "z"]  # b removed, z added at version 1
+
+
+def test_benchmark_defects_and_review_point():
+    qs = [Question(f"q{i:02d}", "x", split="tuning") for i in range(40)] + [Question("h", "x", split="holdout")]
+    assert bm.benchmark_defects(qs) == {} and not bm.defect_review_due(qs)
+    qs[0].benchmark_defect = "empty expected answer"
+    qs[1].benchmark_defect = "ambiguous"
+    assert bm.benchmark_defects(qs) == {"q00": "empty expected answer", "q01": "ambiguous"}
+    assert not bm.defect_review_due(qs)  # 2/40 = 5%, not above
+    qs[2].benchmark_defect = "wrong join"
+    assert bm.defect_review_due(qs) and not bm.defect_review_due(qs, share=0.1)
+    assert not bm.defect_review_due([Question("h", "x", split="holdout", benchmark_defect="x")])
+
+
+# --------------------------------------------------------------------------- cross_view category (B24)
+
+from genie_ontology_modeled_knowledge_sdk import relationships as rel_mod  # noqa: E402
+
+ROUTING = FIXTURES / "routing.yml"
+KPI_DASHBOARD = FIXTURES / "kpi_dashboard.json"
+BACKLOG = FIXTURES / "local_mv_backlog.md"
+RELATIONSHIPS = FIXTURES / "relationships.yml"
+
+
+def test_is_cross_view_by_type_or_two_views():
+    assert bm.is_cross_view(["type:cross_view", "view:a"])
+    assert bm.is_cross_view(["type:simple", "view:a", "view:B"])
+    assert not bm.is_cross_view(["type:simple", "view:a", "view:A"])
+    assert not bm.is_cross_view([])
+
+
+def test_cross_view_is_scored_separately_in_the_tuning_report(tmp_path):
+    results = [
+        Result("s1", "s", matches_expected=True, split="tuning", tags=["type:simple", "view:a"]),
+        Result("x1", "x", matches_expected=True, split="tuning", tags=["type:cross_view", "view:a", "view:b"]),
+        Result("x2", "x", matches_expected=False, split="tuning", tags=["type:breakdown", "view:a", "view:b"]),
+        Result("x3", "x", matches_expected=True, split="holdout", tags=["type:cross_view"]),
+    ]
+    s = score(results)
+    assert s.tuning == {"n": 3, "correct": 2, "accuracy": 2 / 3}  # still inside the gated accuracy
+    assert s.cross_view["all"] == {"n": 3, "correct": 2, "accuracy": 2 / 3}
+    assert s.cross_view["tuning"] == {"n": 2, "correct": 1, "accuracy": 0.5}
+    assert s.cross_view["holdout"]["n"] == 1
+    entry = history_entry(1, "plan 1", s)
+    assert entry["cross_view"]["tuning"]["correct"] == 1
+    assert "cross_view" not in history_entry(0, "b", score([results[0]]))
+    md = write_iteration_md(tmp_path / "1.md", entry, results=results).read_text()
+    assert "| Cross-view accuracy, tuning (scored separately) | 50.0% (1/2) |" in md
+    assert "Cross-view accuracy" in write_results_md(s, results, tmp_path / "r.md").read_text()
+
+
+# --------------------------------------------------------------------------- query-time joins (B24)
+
+
+def _infos():
+    mk = rel_mod.MetricViewInfo
+    return {
+        "mv_orders": mk("mv_orders", fields=frozenset({"Region", "Order Key"}), measures=frozenset({"Net Revenue"})),
+        "mv_supply": mk("mv_supply", fields=frozenset({"Region"}), measures=frozenset({"Supply Cost"})),
+        "mv_lines": mk("mv_lines", fields=frozenset({"Order Key"}), measures=frozenset({"Qty"}), has_one_to_many=True),
+    }
+
+
+def test_query_time_join_examples_skip_one_to_many_and_disabled():
+    exs = {e.relationship: e for e in bm.query_time_join_examples(rel_mod.load(RELATIONSHIPS), _infos())}
+    ok = exs["orders_to_supply_by_region"]
+    assert ok.sql and ok.skipped is None and ok.keys == [("Region", "Region")]
+    assert "MEASURE(`Net Revenue`)" in ok.sql and "MEASURE(`Supply Cost`)" in ok.sql
+    assert "${target_catalog}.${target_schema}.`mv_orders`" in ok.sql and "f.`Region` = t.`Region`" in ok.sql
+    assert ok.question == "What are Net Revenue and Supply Cost by Region?"
+    otm = exs["orders_to_lines_by_order"]
+    assert otm.sql is None and "one_to_many" in otm.skipped and "mv_lines" in otm.skipped
+    assert exs["supply_to_orders_no_qtj"].sql is None and "query_time_join" in exs["supply_to_orders_no_qtj"].skipped
+    # No example SQL reads a one_to_many view.
+    assert all("mv_lines" not in (e.sql or "") for e in exs.values())
+    assert bm.check_query_time_join_sql(exs.values(), _infos()) == []
+
+
+def test_query_time_join_guard_refuses_one_to_many_input():
+    bad = bm.JoinExample("r", "mv_orders", "mv_lines", question="q?", sql="SELECT MEASURE(`Qty`) FROM x.`mv_lines`")
+    nomeasure = bm.JoinExample("n", "mv_orders", "mv_supply", question="q2?", sql="SELECT 1")
+    problems = bm.check_query_time_join_sql([bad, nomeasure], _infos())
+    assert any("r: reads one_to_many" in p for p in problems) and any("MEASURE()" in p for p in problems)
+    with pytest.raises(ValueError, match="one_to_many"):
+        bm.to_space_example_sqls([bad], _infos())
+
+
+def test_to_space_example_sqls_feed_the_geniespace():
+    exs = bm.query_time_join_examples(rel_mod.load(RELATIONSHIPS), _infos())
+    entries = bm.to_space_example_sqls(exs, _infos())
+    assert len(entries) == 1 and entries[0]["question"].startswith("What are Net Revenue")
+    assert isinstance(entries[0]["sql"], list) and entries[0]["sql"][0].startswith("SELECT f.`Region`")
+
+
+def test_query_time_joins_preview_is_always_written(tmp_path):
+    p = bm.write_query_time_joins_md(tmp_path, [], "shop")
+    assert p == tmp_path / bm.QUERY_TIME_JOINS_PREVIEW
+    text = p.read_text()
+    assert "_No relationships._" in text and "Beta (DBR 19+)" in text and "MEASURE()" in text
+    exs = bm.query_time_join_examples(rel_mod.load(RELATIONSHIPS), _infos())
+    text = bm.write_query_time_joins_md(tmp_path, exs, "shop").read_text()
+    assert "## orders_to_supply_by_region" in text and "```sql" in text and "`type:cross_view`" in text
+    assert "skipped: mv_lines has one_to_many" in text and "## orders_to_lines_by_order" not in text
+
+
+# --------------------------------------------------------------------------- KPI agreement (B28)
+
+
+class KpiStatements:
+    """Rows by SQL substring (first match wins)."""
+
+    def __init__(self, by_substring, fail=None):
+        self.by_substring, self.fail, self.calls = by_substring, fail, []
+
+    def execute_statement(self, statement, warehouse_id, **kw):
+        self.calls.append((statement, warehouse_id, kw))
+        if self.fail and self.fail in statement:
+            return _stmt([], state="FAILED", error="boom")
+        rows = next(r for s, r in self.by_substring.items() if s in statement)
+        return _stmt(rows, columns=("value",))
+
+
+KPI_QUESTIONS = [
+    Question("k1", "What is total net revenue?", tags=["type:simple", "tile:kpi_net_revenue"]),
+    Question("k2", "What is the return share in Asia?", tags=["type:ratio", "tile:kpi_return_share"]),
+]
+
+
+def _kpi_ws(return_share_answer="0.25", fail=None):
+    answers = {
+        "What is total net revenue?": {"sql": "SELECT 1", "rows": [["1000.50"]]},
+        "What is the return share in Asia?": {"sql": "SELECT 2", "rows": [[return_share_answer]]},
+    }
+    stmts = KpiStatements({"dash_return_share": [["0.25"]], "net_revenue": [["1000.5"]]}, fail=fail)
+    return NS(genie=FakeGenie(answers), statement_execution=stmts)
+
+
+def test_kpi_tiles_reads_counters_via_dataset_queries():
+    tiles = bm.kpi_tiles(KPI_DASHBOARD, {"target_catalog": "cat", "target_schema": "sch"})
+    assert [t.name for t in tiles] == ["kpi_net_revenue", "kpi_return_share"]  # the bar chart is not a KPI
+    assert tiles[0].sql.startswith("SELECT SUM(`net_revenue`) AS `value` FROM (")
+    assert "cat.sch.mv_orders" in tiles[0].sql
+    assert tiles[0].local_measures == [] and tiles[1].local_measures == ["dash_return_share"]
+    assert "= 'ASIA'" in tiles[1].sql  # parameter default filled by dashboard.dataset_queries
+
+
+def test_kpi_agreement_rate_without_tiles_is_not_tested():
+    assert bm.kpi_agreement_rate(0, []) is None  # not 1.0: no counter tiles means nothing was compared
+
+
+def test_kpi_agreement_all_tiles_match():
+    ws = _kpi_ws()
+    mismatches = bm.kpi_agreement(KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS)
+    assert mismatches == []
+    assert bm.kpi_agreement_rate(2, mismatches) == 1.0 >= bm.KPI_AGREEMENT_TARGET
+    assert {c[1] for c in ws.genie.calls if c[0] == "start"} == {SPACE}  # only the SDK's own agent is asked
+    assert all(c[1] == "wh-1" for c in ws.statement_execution.calls)
+
+
+def test_kpi_agreement_lists_mismatch_with_both_values_and_backlog_row():
+    ws = _kpi_ws(return_share_answer="25")
+    mismatches = bm.kpi_agreement(
+        KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS, backlog_path=BACKLOG
+    )
+    assert len(mismatches) == 1
+    m = mismatches[0]
+    assert (m.tile, m.question_id, m.dashboard_value, m.agent_value) == ("kpi_return_share", "k2", "0.25", "25")
+    assert m.local_measures == ["dash_return_share"] and m.backlog_row == "docs/recommendations/local_mv_backlog.md:5"
+    assert bm.kpi_agreement_rate(2, mismatches) == 0.5 < bm.KPI_AGREEMENT_TARGET
+
+
+def test_kpi_agreement_records_missing_question_and_failed_tile_query():
+    ws = _kpi_ws(fail="SUM(`net_revenue`)")
+    mismatches = bm.kpi_agreement(KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS[1:])
+    by_tile = {m.tile: m for m in mismatches}
+    assert by_tile["kpi_net_revenue"].error == "no benchmark question tagged tile:kpi_net_revenue"
+    assert "kpi_return_share" not in by_tile  # matched
+    ws = _kpi_ws(fail="SUM(`net_revenue`)")
+    failed = bm.kpi_agreement(KPI_DASHBOARD, SPACE, ws, warehouse_id="wh-1", questions=KPI_QUESTIONS)
+    assert [m.tile for m in failed] == ["kpi_net_revenue"] and failed[0].error.startswith("tile query failed")
+
+
+def test_kpi_agreement_never_asks_the_dashboard_genie():
+    d = json.loads(KPI_DASHBOARD.read_text())
+    ws = _kpi_ws()
+    with pytest.raises(ValueError, match="D6"):
+        bm.kpi_agreement(
+            d, "dash-genie", ws, warehouse_id="wh", questions=KPI_QUESTIONS, dashboard_genie_space_id="dash-genie"
+        )
+    d["uiSettings"] = {"genieSpace": {"isEnabled": True, "spaceId": "linked-genie"}}
+    with pytest.raises(ValueError, match="D6"):
+        bm.kpi_agreement(d, "linked-genie", ws, warehouse_id="wh", questions=KPI_QUESTIONS)
+    assert ws.genie.calls == []
+
+
+# --------------------------------------------------------------------------- routing category (B32)
+
+SUBAGENTS = {"sales_agent": "space-sales", "procurement_agent": "space-proc"}
+
+
+class RoutingGenie(FakeGenie):
+    """FakeGenie whose answers may carry ``subagents`` (space ids) on the message."""
+
+    def _message(self, content, n, conversation_id):
+        msg = super()._message(content, n, conversation_id)
+        a = self.answers[content]
+        if "subagents" in a:
+            msg.subagents = [NS(space_id=s) for s in a["subagents"]]
+        return msg
+
+
+def test_load_routing_questions_and_kinds():
+    qs = load_questions(ROUTING)
+    assert [q.routing_kind for q in qs] == ["single", "multi", "negative", "single"]
+    assert qs[1].expected_subagents == ["sales_agent", "procurement_agent"] and qs[2].is_routing
+    assert not Question("a", "b").is_routing and Question("a", "b").routing_kind is None
+    assert bm.routing_coverage(qs, SUBAGENTS) == []
+    problems = bm.routing_coverage(qs[:1] + [Question("z", "q")], ["other"])
+    assert "z: not a routing question (no expected_subagents)" in problems
+    assert "no multi routing question" in problems and "no negative routing question" in problems
+    assert "r001: unknown subagent 'sales_agent'" in problems
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("- id: a\n  question: q\n  expected_subagents: [x, x]\n", "duplicates"),
+        ("- id: a\n  question: q\n  expected_subagents: {x: 1}\n", "list of subagent names"),
+    ],
+)
+def test_load_questions_rejects_bad_expected_subagents(tmp_path, text, message):
+    p = tmp_path / "r.yml"
+    p.write_text(text)
+    with pytest.raises(ValueError, match=message):
+        load_questions(p)
+
+
+def test_routing_questions_stay_outside_the_gated_set():
+    routing = load_questions(ROUTING)
+    plain = Question("p1", "How much?", expected_sql="SELECT 1", tags=["type:simple"])
+    assert [b["id"] for b in bm.to_space_benchmarks([plain, *routing])["questions"]] == [
+        bm.to_space_benchmarks([plain])["questions"][0]["id"]
+    ]
+    ws = _ws({"How much?": {"sql": "SELECT 1", "rows": [["1"]]}}, [])
+    assert [r.question_id for r in bm.run_benchmark(SPACE, [plain, *routing], ws, max_workers=1)] == ["p1"]
+    assert not bm.defect_review_due(routing)
+
+
+def test_run_routing_needs_agent_mode():
+    ws = NS(genie=RoutingGenie({}), statement_execution=FakeStatements([]))
+    with pytest.raises(ValueError, match="Chat mode ignores subagents"):
+        bm.run_routing(SPACE, load_questions(ROUTING), ws, subagents=SUBAGENTS, mode="chat")
+    with pytest.raises(ValueError, match="unknown subagent"):
+        bm.run_routing(SPACE, load_questions(ROUTING), ws, subagents={"sales_agent": "s"})
+    assert ws.genie.calls == []
+
+
+def test_routing_failures_are_tracked_apart_from_sql_failures(tmp_path):
+    answers = {
+        # right subagent, wrong number: an SQL failure, not a routing failure
+        "What is total net revenue in 1995?": {"sql": "S", "rows": [["999"]], "subagents": ["space-sales"]},
+        # needs two subagents, got one: a routing failure
+        "Compare revenue with supplier cost by region.": {"sql": "S", "rows": [["42"]], "subagents": ["space-sales"]},
+        # negative question routed to a subagent
+        "What is the weather tomorrow?": {"text": "I cannot answer that.", "subagents": ["space-proc"]},
+        # routing not shown in the response
+        "How many suppliers are there?": {"sql": "S", "rows": [["7"]]},
+    }
+    ws = NS(genie=RoutingGenie(answers), statement_execution=FakeStatements([]))
+    rs = bm.run_routing(SPACE, load_questions(ROUTING), ws, subagents=SUBAGENTS, max_workers=1)
+    by_id = {r.question_id: r for r in rs}
+    assert all(c[1] == SPACE for c in ws.genie.calls if c[0] == "start")  # asked of the parent
+    assert by_id["r001"].routing_ok and by_id["r001"].routing_failure is None
+    assert by_id["r001"].sql_failure == "wrong_answer"
+    assert by_id["r002"].routing_failure == "missed_subagent" and by_id["r002"].sql_failure is None
+    assert by_id["r003"].routing_failure == "routed_negative"
+    assert by_id["r004"].routed is None and by_id["r004"].routing_failure == "not_observed"
+    s = bm.score_routing(rs)
+    assert s["routing"] == {"n": 3, "correct": 1, "accuracy": 1 / 3}
+    assert s["sql"] == {"n": 1, "correct": 0, "accuracy": 0.0}
+    assert s["by_kind"]["multi"] == {"n": 1, "correct": 0, "accuracy": 0.0}
+    assert s["routing_failures"] == {"not_observed": 1, "missed_subagent": 1, "extra_subagent": 0, "routed_negative": 1}
+    assert s["sql_failures"]["wrong_answer"] == 1 and sum(s["sql_failures"].values()) == 1
+    entry = history_entry(2, "plan 2", score([]), routing=s)
+    assert entry["routing"]["routing"]["correct"] == 1 and entry["tuning"]["n"] == 0  # outside the gate
+    md = write_iteration_md(tmp_path / "2.md", entry, routing=rs).read_text()
+    assert "## Routing (Agent mode)" in md and "| Routing failures: missed_subagent | 1 |" in md
+    assert "metric views, then subagent titles, descriptions and guidance, then parent instructions" in md
+    assert "| r002 |" in md and "| r004 |" not in md  # holdout rows are not listed
+
+
+def test_routed_subagents_extract_and_negative_routing():
+    assert bm.routed_subagents(NS(attachments=[]), SUBAGENTS) is None
+    assert bm.routed_subagents(NS(subagents=[]), SUBAGENTS) == []
+    msg = {"research": [{"subagent": {"title": "procurement_agent"}}, {"subagent_space_id": "space-sales"}]}
+    assert bm.routed_subagents(msg, SUBAGENTS) == ["procurement_agent", "sales_agent"]
+    r = bm.RoutingResult("n", "q", "negative", [], [], Result("n", "q"))
+    assert r.routing_ok and r.routing_failure is None and r.sql_failure is None
+    extra = bm.RoutingResult("e", "q", "single", ["a"], ["a", "b"], Result("e", "q"))
+    assert extra.routing_failure == "extra_subagent"
+    assert bm.ROUTING_TUNING_ORDER == ("metric_views", "subagent_metadata", "parent_instructions")
+
+
+# --- execution_mode (build 3) -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("mode", "api_value"),
+    [("agent", "AGENT"), ("flash", "FLASH"), ("Chat", "CHAT"), ("GENIE_EVAL_EXECUTION_MODE_FLASH", "FLASH")],
+)
+def test_run_eval_sends_the_execution_mode(no_sleep, mode, api_value):
+    qs = load_question_set(QUESTION_SET)
+    api = FakeApi(qs, throttle_first_get=False)
+    run = run_eval(SPACE, NS(api_client=api), questions=qs, execution_mode=mode)
+    assert api.calls[0][2] == {"execution_mode": f"GENIE_EVAL_EXECUTION_MODE_{api_value}"}
+    assert run.execution_mode == api_value.lower()
+
+
+def test_run_eval_defaults_to_chat_mode_and_none_uses_the_server_default(no_sleep):
+    qs = load_question_set(QUESTION_SET)
+    api = FakeApi(qs, throttle_first_get=False)
+    # The eval-runs API runs Chat only (Agent and Flash are refused), so Chat is the default.
+    assert DEFAULT_EXECUTION_MODE == "chat" and EXECUTION_MODES == ("agent", "flash", "chat")
+    assert run_eval(SPACE, NS(api_client=api), questions=qs).execution_mode == "chat"
+    assert api.calls[0][2] == {"execution_mode": "GENIE_EVAL_EXECUTION_MODE_CHAT"}
+    api2 = FakeApi(qs, throttle_first_get=False)
+    assert run_eval(SPACE, NS(api_client=api2), questions=qs, execution_mode=None).execution_mode is None
+    assert api2.calls[0][2] == {}
+
+
+def test_run_eval_rejects_an_unknown_mode_before_starting_a_run():
+    api = FakeApi(load_question_set(QUESTION_SET), throttle_first_get=False)
+    with pytest.raises(ValueError, match="execution_mode"):
+        run_eval(SPACE, NS(api_client=api), execution_mode="turbo")
+    assert api.calls == []
+
+
+def test_history_entry_records_the_execution_mode():
+    s = score([])
+    assert history_entry(5, "iteration_05", s, execution_mode="flash")["execution_mode"] == "flash"
+    assert "execution_mode" not in history_entry(5, "iteration_05", s)

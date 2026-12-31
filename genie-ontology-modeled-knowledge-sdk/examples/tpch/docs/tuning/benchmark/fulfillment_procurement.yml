@@ -128,16 +128,19 @@
   expected_answer: 0.246947
   tags: ['type:ratio', 'view:mv_tpch_supply_chain_returns', 'measure:Return Rate', 'dimension:Customer Nation']
 - id: f029
+  benchmark_defect: "percent asked, 0-1 fraction expected by grading (build-1 iterations 00-05); not corrected in version 2"
   question: What percent of order lines were returned overall?
   expected_sql: SELECT 100 * MEASURE(`Return Line Rate`) AS return_line_pct FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns
   expected_answer: 24.688
   tags: ['type:ratio', 'view:mv_tpch_supply_chain_returns', 'measure:Return Line Rate']
 - id: f030
+  benchmark_defect: "percent asked, 0-1 fraction expected by grading (build-1 iterations 00-05); not corrected in version 2"
   question: What is the return rate for the AUTOMOBILE market segment, in percent?
   expected_sql: SELECT 100 * MEASURE(`Return Rate`) AS return_rate_pct FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Market Segment` = 'AUTOMOBILE'
   expected_answer: 24.6876
   tags: ['type:ratio', 'view:mv_tpch_supply_chain_returns', 'measure:Return Rate', 'dimension:Market Segment']
 - id: f031
+  benchmark_defect: "percent asked, 0-1 fraction expected by grading (build-1 iterations 00-05); not corrected in version 2"
   question: What percentage of lines shipped by REG AIR came back?
   expected_sql: SELECT 100 * MEASURE(`Return Line Rate`) AS return_line_pct FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Ship Mode` = 'REG AIR'
   expected_answer: 24.7017

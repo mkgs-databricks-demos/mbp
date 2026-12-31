@@ -69,26 +69,28 @@ def test_three_mvs_make_one_agent():
 
 
 def test_exactly_limit_stays_single_agent():
-    assert len(gs.plan_agents(_mvs(30, ["a", "b"]))) == 1
-    assert len(gs.plan_agents(_mvs(31, ["a", "b"]))) == 2
+    assert len(gs.plan_agents(_mvs(50, ["a", "b"]))) == 1
+    assert len(gs.plan_agents(_mvs(51, ["a", "b"]))) == 2
     assert len(gs.plan_agents(_mvs(10, ["a", "b"]), max_per_agent=10)) == 1
     assert len(gs.plan_agents(_mvs(11, ["a", "b"]), max_per_agent=10)) == 2
 
 
 def test_effective_max_per_agent_is_capped_at_data_source_limit():
-    assert gs.effective_max_per_agent() == gs.MAX_DATA_SOURCES == 30
-    assert gs.effective_max_per_agent(50) == 30
+    # B17 C18 verdict: 50 data sources per agent (current Genie Agent docs).
+    assert gs.effective_max_per_agent() == gs.MAX_DATA_SOURCES == 50
+    assert gs.effective_max_per_agent(50) == 50
+    assert gs.effective_max_per_agent(80) == 50
     assert gs.effective_max_per_agent(12) == 12
     with pytest.raises(ValueError, match="max_per_agent"):
         gs.effective_max_per_agent(0)
 
 
-@pytest.mark.parametrize("n", [29, 30, 31, 50])
+@pytest.mark.parametrize("n", [49, 50, 51, 120])
 @pytest.mark.parametrize("subdomains", [["sales", "supply"], ["sales"], [None]])
 def test_split_limit_agents_all_pass_validate_space(n, subdomains):
     mvs = [MvRef(name=f"mv_{i:03d}", domain=DOMAIN, subdomain=subdomains[i % len(subdomains)]) for i in range(n)]
     plans = gs.plan_agents(mvs, max_per_agent=50)
-    assert len(plans) == (1 if n <= 30 else 2)
+    assert (len(plans) == 1) == (n <= gs.MAX_DATA_SOURCES)
     placed = [name for p in plans for name in p.mv_names]
     assert sorted(placed) == sorted(m.name for m in mvs) and len(placed) == len(set(placed))
     for p in plans:
@@ -104,7 +106,7 @@ def test_90_mvs_over_three_subdomains_make_three_agents_without_duplicates():
     placed = [n for p in plans for n in p.mv_names]
     assert len(placed) == len(set(placed)) == 90
     assert set(placed) == {m.name for m in mvs}
-    assert all(len(p.metric_views) <= 30 for p in plans)
+    assert all(len(p.metric_views) <= gs.MAX_DATA_SOURCES for p in plans)
     for p in plans:
         assert all(mv.subdomain == p.subdomain for mv in p.metric_views)
         assert sorted(p.related_agents) == sorted(q.name for q in plans if q is not p)
@@ -118,10 +120,9 @@ def test_oversized_subdomain_is_split_into_numbered_agents():
         f"{DOMAIN}_sales_1_agent",
         f"{DOMAIN}_sales_2_agent",
         f"{DOMAIN}_sales_3_agent",
-        f"{DOMAIN}_sales_4_agent",
         f"{DOMAIN}_supply_agent",
     ]
-    assert [len(p.metric_views) for p in plans] == [30, 30, 30, 20, 1]
+    assert [len(p.metric_views) for p in plans] == [50, 50, 10, 1]
     placed = [n for p in plans for n in p.mv_names]
     assert len(placed) == len(set(placed)) == 111
 
@@ -227,8 +228,8 @@ def test_sales_example_passes_validation():
     "mutate, expected",
     [
         (lambda d: d.update(version=1), "version"),
-        (lambda d: d["data_sources"].update(tables=[]), "1-30"),
-        (lambda d: d["data_sources"].update(tables=[{"identifier": f"c.s.t{i}"} for i in range(31)]), "1-30"),
+        (lambda d: d["data_sources"].update(tables=[]), "1-50"),
+        (lambda d: d["data_sources"].update(tables=[{"identifier": f"c.s.t{i}"} for i in range(51)]), "1-50"),
         (lambda d: d["data_sources"]["tables"][0].update(identifier="schema.table"), "3-part"),
         (lambda d: d["data_sources"]["tables"].append(copy.deepcopy(d["data_sources"]["tables"][0])), "duplicate"),
         (
@@ -255,9 +256,26 @@ def test_validation_errors(mutate, expected):
 
 def test_validate_counts_metric_views_array_and_rejects_non_object():
     doc = _build(_small_plan())
-    doc["data_sources"]["metric_views"] = [{"identifier": f"c.s.mv{i}"} for i in range(28)]
-    assert any("got 31" in e for e in gs.validate_space(doc))
+    doc["data_sources"]["metric_views"] = [{"identifier": f"c.s.mv{i}"} for i in range(48)]
+    assert any("got 51" in e for e in gs.validate_space(doc))
+    doc["data_sources"]["metric_views"] = doc["data_sources"]["metric_views"][:47]
+    assert not any("data_sources" in e for e in gs.validate_space(doc))  # exactly 50 passes
     assert gs.validate_space([]) == ["space: must be a JSON object"]
+
+
+# ----------------------------------------------------------------------------- router file (B32)
+
+
+def test_router_space_has_one_anchor_and_passes_validation():
+    anchor = MvRef(name="mv_orders", domain=DOMAIN, subdomain="sales")
+    assert gs.router_agent_name("TPC-H Supply") == "tpc_h_supply_router_agent"
+    doc = gs.build_router_space(
+        gs.router_agent_name(DOMAIN), anchor=anchor, routing_instructions=["route sales", "route supply"]
+    )
+    assert gs.validate_space(doc) == []
+    sources = doc["data_sources"].get("metric_views", []) + doc["data_sources"].get("tables", [])
+    assert len(sources) == 1  # the platform refuses an agent with zero data sources (B17 C19)
+    assert "Routing context only" in json.dumps(doc)
 
 
 # ----------------------------------------------------------------------------- domain manifest

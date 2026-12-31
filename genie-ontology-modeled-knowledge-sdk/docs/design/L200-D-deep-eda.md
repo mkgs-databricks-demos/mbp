@@ -1,7 +1,7 @@
 # L200-D — Deep Exploratory Data Analyzer
 
 Matthew Giglia | Databricks Field Engineering
-Version: 0.1-draft | Date: 2026-11-24
+Version: 0.2 | Date: 2026-12-24 (v0.1-draft 2026-11-24; build 2 changes below)
 
 **Parent:** [L100 — Genie Ontology Modeled Knowledge SDK](L100-genie-ontology-modeled-knowledge-sdk.md)
 **Wave:** Wave 3
@@ -44,6 +44,12 @@ Flag tables/joins that suggest materialization:
 
 - `docs/data_profiles/<table_name>.md` — one per table
 - `docs/data_profiles/data_model_summary.md` — consolidated cross-table analysis
+
+## Build 2 Changes (SDK 0.2.x)
+
+* **Relationship candidates (B19).** The cross-table analysis feeds the domain relationship model: each verified join key gets a cardinality (`many_to_one`, `one_to_many`, `one_to_one`, `many_to_many`) and source `eda`; BI seed candidates (source `bi_import`) are checked against the data the same way. Wave 4 writes the accepted set to `relationships/<domain>.yml` ([L200-J](L200-J-relationships-and-query-time-joins.md)).
+* **Wiki inputs (B25).** Profiles carry the grain, keys and caveats that `wikis.draft_wikis` reads for table and metric view wikis ([L200-K](L200-K-uc-wikis.md)). Profiles must not quote sample values; wiki drafts are linted for them.
+* **Glossary values (B41).** Terms can carry `values_from_eda`, filled from the profiles, for UC Pages ([L200-F](L200-F-registration-pipeline.md)).
 
 ## Dependencies
 

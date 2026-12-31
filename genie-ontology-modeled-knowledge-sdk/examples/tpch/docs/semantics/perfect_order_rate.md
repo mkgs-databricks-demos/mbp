@@ -17,3 +17,5 @@ An end-to-end reliability KPI. APQC reports a cross-industry median of 88.0%, wi
 
 ## Data usage
 Not yet mapped: TPC-H has no damage, documentation or invoice-accuracy columns. A partial proxy: an order counts as perfect when every line was received by `l_commitdate` and none has `l_returnflag = 'R'`. Label it as a proxy if built.
+
+Source tables: not yet mapped.

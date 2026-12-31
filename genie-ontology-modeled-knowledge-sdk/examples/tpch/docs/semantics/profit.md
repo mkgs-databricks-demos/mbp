@@ -16,3 +16,5 @@ Shows which supplier nations and part lines make money, and how that changes by 
 
 ## Data usage
 `sum(l_extendedprice * (1 - l_discount) - ps_supplycost * l_quantity)`. Join `samples.tpch.lineitem` to `partsupp` on `(l_partkey, l_suppkey) = (ps_partkey, ps_suppkey)`, `supplier` -> `nation` (group by `n_name`), `orders` (`year(o_orderdate)`) and `part` (name filter). Grain: line item.
+
+Source tables: `samples.tpch.lineitem`, `samples.tpch.partsupp`.

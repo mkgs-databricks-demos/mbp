@@ -17,13 +17,23 @@ The six `skills/ontology-*` folders are published to the Unity Gateway skills li
 |---|---|
 | `ci/skills.yaml` | Mapping folder -> `${SKILLS_CATALOG}.${SKILLS_SCHEMA}.<id>`. Staged; the owner moves it to `<repo root>/skills.yaml` |
 | `ci/github/workflows/publish-genie-ontology-skills.yml` | GitHub publishing (Unity Gateway `publish-skills` action, `production` environment, OIDC, path filter, `workflow_dispatch` dry run). Staged; moves to `<repo root>/.github/workflows/`. **Owner:** pin the action to a reviewed SHA (`TODO(owner)` in the file) and check its input names |
-| `src/genie_ontology_modeled_knowledge_sdk/skills_publish.py` | `load_mapping`, `skill_limit_errors`, `check_schema`, `plan_publish`, `publish`, `list_published`; CLI `python -m genie_ontology_modeled_knowledge_sdk.skills_publish --mapping ... --skills-dir ... --catalog ... --schema ... [--dry-run|--check-only]` |
-| `notebooks/publish_skills.ipynb` | Workspace publishing without GitHub. Widgets `skills_catalog`, `skills_schema`, `sdk_version`, `dry_run` (default `true`); installs the SDK wheel from `<sdk_volume_path>/.internal/` |
-| `tests/test_skills.py`, `tests/test_skills_publish.py` | Skill hygiene limits; fake-client publish (second run is a no-op) |
+| `src/genie_ontology_modeled_knowledge_sdk/skills_publish.py` | `load_mapping`, `skill_limit_errors`, `check_schema`, `publish_files`, `plan_publish`, `publish`, `list_published`; CLI `python -m genie_ontology_modeled_knowledge_sdk.skills_publish --mapping ... --skills-dir ... --catalog ... --schema ... [--sdk-version X] [--dry-run|--check-only]` |
+| `notebooks/publish_skills.ipynb` | Workspace publishing without GitHub. Widgets `skills_catalog`, `skills_schema`, `sdk_version` (default: the checkout's `pyproject.toml` version; needs a wheel >= 0.2.0), `dry_run` (default `true`); installs the SDK wheel from `<sdk_volume_path>/releases/<sdk_version>/`. After a real run it checks every published skill with `release.compare_published_skills` and fails on any difference |
+| `src/genie_ontology_modeled_knowledge_sdk/release.py` | `skills_hashes`, `compare_published_skills` (published files vs `skills/<folder>/` by SHA-256, plus the `VERSION` stamp) |
+| `tests/test_skills.py`, `tests/test_skills_publish.py`, `tests/test_release.py` | Skill hygiene limits; fake-client publish (second run is a no-op, republish replaces a remote file, version stamp); published-skill hash check |
 
 ## Publishing flow
 
-Per skill: `ai_gateway.get_skill("skills/<fqn>")`, `create_skill(parent="schemas/<catalog>.<schema>", skill_id=...)` if missing, `files.upload` of **changed** files only under `/Skills/<catalog>/<schema>/<id>/`, then `finalize_skill`. A skill whose files all match the published version is not uploaded or finalized, so a rerun reports 0 changes. Files present only in the published version are reported as `stale` and left in place. The schema must exist; `check_schema` reports and creates only with `create_schema=True`. Needs `databricks-sdk` with the `ai_gateway` skills API (0.171.0 verified; the serverless default image lacked it, so the notebook upgrades the SDK).
+Per skill: `ai_gateway.get_skill("skills/<fqn>")`, `create_skill(parent="schemas/<catalog>.<schema>", skill_id=...)` if missing, `files.upload` of **changed** files only under `/Skills/<catalog>/<schema>/<id>/`, then `finalize_skill`. A skill whose files all match the published version is not uploaded or finalized, so a rerun reports 0 changes. Files present only in the published version are reported as `stale` and left in place (`compare_published_skills` reports them as `extra published file`, so a release check fails until they are removed). The schema must exist; `check_schema` reports and creates only with `create_schema=True`. Needs `databricks-sdk` with the `ai_gateway` skills API (0.171.0 verified; the serverless default image lacked it, so the notebook upgrades the SDK).
+
+## Version stamp (B14)
+
+Every published skill carries a top-level `VERSION` file holding the SDK version it was published from (`publish(..., sdk_version=...)`, default the package `__version__`; CLI `--sdk-version`). The Unity Catalog `Skill` object has no version field (its metadata is `comment`, set at create time, plus fields derived from `SKILL.md`), so the stamp is a file in the skill bundle. `VERSION` is reserved: `skill_limit_errors` rejects a skill folder that contains one, and counts the stamp toward the 50-entry limit. Publishing the same skills under a new SDK version uploads only `VERSION` and finalizes each skill again. The GitHub `publish-skills` action does not write the stamp; skills published that way fail `compare_published_skills(..., sdk_version=...)` until `publish_skills` runs.
+
+## What is replaced and what is never replaced (B15)
+
+* **Published skill files are always replaced by the current repo version.** `publish` uploads every file whose content differs from `skills/<folder>/` with `overwrite=True`, including files edited in the workspace after a publish. There is no "never overwritten" rule for published skills; change a skill in the repo, not in `/Skills/`.
+* **Local project files written by setup are never replaced.** That rule belongs to `setup_project` (the guided notebook) and covers only files in a project checkout, never the published skills.
 
 ## Grants (not applied by the SDK; owner action)
 

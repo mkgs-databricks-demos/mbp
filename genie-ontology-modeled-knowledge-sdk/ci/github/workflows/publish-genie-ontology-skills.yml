@@ -12,6 +12,10 @@
 #   SKILLS_CATALOG, SKILLS_SCHEMA (the SDK schema for this environment).
 # The service principal needs USE CATALOG, USE SCHEMA and CREATE VOLUME on the
 # skills schema, plus READ VOLUME and WRITE VOLUME to update existing skills.
+#
+# Every `uses:` is pinned to a reviewed release commit SHA with the release tag
+# in a trailing comment (pinning rule: ci/README.md; enforced by
+# tests/test_ci_workflows.py).
 name: publish-genie-ontology-skills
 
 on:
@@ -43,8 +47,8 @@ jobs:
       run:
         working-directory: genie-ontology-modeled-knowledge-sdk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
       - run: pip install -e ".[test]"
@@ -61,11 +65,11 @@ jobs:
       SKILLS_CATALOG: ${{ vars.SKILLS_CATALOG }}
       SKILLS_SCHEMA: ${{ vars.SKILLS_SCHEMA }}
     steps:
-      - uses: actions/checkout@v4
-      # TODO(owner): pin reviewed SHA. The commit could not be verified from the
-      # build session; replace the ref below with the reviewed 40-character SHA
-      # and confirm the input names against the action's action.yml.
-      - uses: databricks/unity-gateway/actions/publish-skills@0000000000000000000000000000000000000000
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Input names checked against actions/publish-skills/action.yml at this SHA
+      # (mapping-file, skills-directory, target-schema, source-directory, dry-run,
+      # prune-files, workers).
+      - uses: databricks/unity-gateway/actions/publish-skills@c2f900b18728f999cc5401917d00ca069c89a3a9 # v0.2.3
         with:
-          mapping: skills.yaml
+          mapping-file: skills.yaml
           dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}

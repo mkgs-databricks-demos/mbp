@@ -17,3 +17,5 @@ Shows whether sales grow through bigger orders or through more orders. Compare i
 
 ## Data usage
 Line-item basis: `sum(l_extendedprice * (1 - l_discount)) / count(distinct l_orderkey)` over `samples.tpch.lineitem`. Header basis: `avg(o_totalprice)` over `samples.tpch.orders`. The two differ by discount and tax, so the owner must pick one (see `docs/research/02_kpi_definitions.md`, Open questions).
+
+Source tables: `samples.tpch.lineitem`, `samples.tpch.orders`.

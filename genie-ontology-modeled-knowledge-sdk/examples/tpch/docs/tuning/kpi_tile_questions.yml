@@ -1,0 +1,51 @@
+# TPC-H KPI tile questions (session 77, build 2, B28).
+# One question per counter tile `kpi_<view>` on the companion dashboard's Overview page
+# (benchmark.kpi_tiles lists them). Same contract as benchmark_questions.yml:
+# {id, question, expected_sql?, expected_answer?, tags}; the tile is named by the
+# `tile:<widget name>` tag. Passed only to benchmark.kpi_agreement, never to run_eval:
+# benchmark v2 and its evaluation are unchanged. Each tile is an ungrouped total of the
+# view's first measure not already shown on another page, so the questions ask for
+# all-time totals with no filter. kpi_agreement uses the tile query result as the expected
+# answer; expected_sql documents the tile dataset.
+- id: k01
+  question: "How many order line items are there in total?"
+  expected_sql: |
+    SELECT MEASURE(`Line Item Count`) AS line_item_count
+    FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment
+  tags: ["agent:tpch_supply_chain_agent", "tile:kpi_tpch_supply_chain_fulfillment", simple]
+- id: k02
+  question: "What is the total market volume across all nations and years?"
+  expected_sql: |
+    SELECT MEASURE(`Market Volume`) AS market_volume
+    FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_market_share
+  tags: ["agent:tpch_supply_chain_agent", "tile:kpi_tpch_supply_chain_market_share", simple]
+- id: k03
+  question: "How many orders have been placed in total?"
+  expected_sql: |
+    SELECT MEASURE(`Order Count`) AS order_count
+    FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders
+  tags: ["agent:tpch_supply_chain_agent", "tile:kpi_tpch_supply_chain_orders", simple]
+- id: k04
+  question: "In the profit analysis, what is the total net revenue across all years?"
+  expected_sql: |
+    SELECT MEASURE(`Revenue`) AS revenue
+    FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit
+  tags: ["agent:tpch_supply_chain_agent", "tile:kpi_tpch_supply_chain_profit", simple]
+- id: k05
+  question: "What is the total revenue from returned line items?"
+  expected_sql: |
+    SELECT MEASURE(`Returned Revenue`) AS returned_revenue
+    FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns
+  tags: ["agent:tpch_supply_chain_agent", "tile:kpi_tpch_supply_chain_returns", simple]
+- id: k06
+  question: "What are total gross sales across all orders?"
+  expected_sql: |
+    SELECT MEASURE(`Gross Sales`) AS gross_sales
+    FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue
+  tags: ["agent:tpch_supply_chain_agent", "tile:kpi_tpch_supply_chain_revenue", simple]
+- id: k07
+  question: "How many supplier part offers are there in total?"
+  expected_sql: |
+    SELECT MEASURE(`Offer Count`) AS offer_count
+    FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_supply_cost
+  tags: ["agent:tpch_supply_chain_agent", "tile:kpi_tpch_supply_chain_supply_cost", simple]

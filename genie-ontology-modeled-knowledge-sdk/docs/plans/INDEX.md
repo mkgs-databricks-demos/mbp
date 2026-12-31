@@ -113,7 +113,7 @@ Dogfood sessions use `edit` mode with `allow_execute`, not `execute`. They write
 | `mv_yaml` | `load_mv(path)`, `substitute(text, params)`, `validate_mv(doc, name=) -> list[Finding]`, `render_ddl(doc_text, fq_name, params)`, CLI `python -m genie_ontology_modeled_knowledge_sdk.mv_yaml validate <dir>` | 02 |
 | `manifest` | `build_manifest(metric_views_dir)`, `write_manifest(...)`, `validate_manifest_json(list)` | 02 |
 | `geniespace` | `plan_agents(mvs, max_per_agent=50)`, `build_space(plan, ...)`, `validate_space(doc)`, `write_domain_manifest(plans, path)`, `render_space_file(src, dst, params)`, CLI `python -m genie_ontology_modeled_knowledge_sdk.geniespace render <src> <dst> --params <json>` | 03 |
-| `pages` | `parse_glossary(dir)`, `to_page_payload(term, domain_id=None)`, `upsert_pages(terms, client, dry_run=True)`, `PagesClient`, `RestPagesClient(ws)` | 04 |
+| `pages` | `parse_glossary(dir)`, `to_page_payload(term, domain_id=None)`, `upsert_pages(terms, client, *, domain_id=None, dry_run=True, status="DRAFT", only_ids=None) -> list[PageResult]`, `PagesClient`, `RestPagesClient(ws)` | 04 |
 | `benchmark` | `load_questions(path)`, `run_benchmark(space_id, questions, ws, timeout_s=120)`, `score(results)`, `write_results_md(summary, results, path)` | 04 |
 | `scaffold` | `scaffold_project(cfg, target_dir, sdk_root, force=False) -> ScaffoldReport` | 09 |
 

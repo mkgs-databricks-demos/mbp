@@ -16,3 +16,5 @@ The base amount for every revenue formula in TPC-H. Revenue, discount revenue an
 
 ## Data usage
 `samples.tpch.lineitem.l_extendedprice`. Sum it for gross sales before discount: `sum(l_extendedprice)`. It already includes quantity, so never multiply it by `l_quantity`.
+
+Source tables: `samples.tpch.lineitem`.

@@ -178,6 +178,48 @@ measures:
     comment: "Discounted line revenue per order, USD"
 ```
 
+## Basis-named measures (B37)
+
+A KPI with more than one basis (quantity vs lines, header vs line, ship vs receipt) names the basis in the measure, starts the comment with it, and says which basis is the default, so a follow-up question does not drift from one basis to the other (build-1 report theme 5).
+
+```yaml
+measures:
+  - name: Return Rate (Quantity)
+    expr: MEASURE(`Returned Quantity`) / MEASURE(`Shipped Quantity`)
+    comment: "Quantity basis: returned units over all units, a fraction 0-1. The default return rate (glossary); keep this basis in follow-ups unless lines are asked"
+    format:
+      type: percentage
+  - name: Return Rate (Lines)
+    expr: MEASURE(`Returned Line Count`) / MEASURE(`Line Item Count`)
+    comment: "Line-count basis: returned lines over all lines, a fraction 0-1"
+    format:
+      type: percentage
+```
+
+A view that is already registered and referenced by a frozen benchmark keeps its measure names and carries the basis in `display_name` (`display_name: Return Rate (Quantity)` on `Return Rate`) plus the comment and synonyms; the rename is an owner decision.
+
+## Quarter and month labels (B37, MV008)
+
+Keep the truncated date (joins, sorting and date filters use it) and add a label dimension next to it, so Genie shows `1995-Q3` and `1995-03` instead of a timestamp (build-1 report theme 6). `mv_yaml` rule MV008 warns on a `DATE_TRUNC('QUARTER', <col>)` dimension with no `QUARTER(<col>)` label on the same column. Both label expressions were run on a SQL warehouse (`1996-12-16` gives `1996-Q4` and `1996-12`).
+
+```yaml
+dimensions:
+  - name: Order Quarter
+    expr: DATE_TRUNC('QUARTER', orders.o_orderdate)
+    comment: "First day of the calendar quarter (a date); to show the quarter use Order Quarter Label"
+  - name: Order Quarter Label
+    expr: CONCAT(CAST(YEAR(orders.o_orderdate) AS STRING), '-Q', CAST(QUARTER(orders.o_orderdate) AS STRING))
+    comment: "Calendar quarter as a 'yyyy-Qn' label (for example 1995-Q3)"
+  - name: Order Month
+    expr: DATE_TRUNC('MONTH', orders.o_orderdate)
+    comment: "First day of the calendar month (a date); to show the month use Order Month Label"
+  - name: Order Month Label
+    expr: DATE_FORMAT(orders.o_orderdate, 'yyyy-MM')
+    comment: "Calendar month as a 'yyyy-MM' label (for example 1995-03); sorts in time order"
+```
+
+Labels are strings: do not list them in a materialization block in place of the truncated date, and do not join views on them when the date is available.
+
 ## Unverified or many-to-many relationship
 
 No `rely`, and usually no join at all: model the other table as its own metric view at its own grain.
@@ -216,6 +258,7 @@ materialization:
 | `rely.at_most_one_match: true` without a `# verified:` line | MV005 warning |
 | Measure without `comment` | MV006 warning |
 | Materialization entry without `refresh_policy`, or listing `Order Date` (day grain) / `o_orderkey` | MV007 |
+| `DATE_TRUNC('QUARTER', col)` dimension with no `yyyy-Qn` label on `col` | MV008 warning |
 
 ## Errors only registration catches (verified C7, C8)
 

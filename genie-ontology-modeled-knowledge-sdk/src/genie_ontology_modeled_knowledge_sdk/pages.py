@@ -12,16 +12,22 @@ Glossary term file contract (``docs/plans/INDEX.md``)::
     subdomain: sales
     related_terms: [Discount, Gross Revenue]
     sources: [https://www.tpc.org/tpch/]
+    values_from_eda: true   # optional, default false
+    sensitive: true         # optional, default false
     ---
     ## Definition
     ...
     ## Business context
     ...
     ## Data usage
+    Source tables: catalog.schema.table, ...
+    ...
+    ## Values from EDA
     ...
 
 Page body sections (L200-F Wave 5.5): Definition, Business context, Data
-usage, Related terms, Source.
+usage (plus a ``Metric views:`` line once ``link_metric_views`` ran), Values
+(from EDA) when ``values_from_eda`` is true, Related terms, Source.
 
 Public API:
 
@@ -30,7 +36,15 @@ Public API:
 * ``to_page_payload(term, domain_id=None) -> dict``
 * ``upsert_pages(terms, client, *, domain_id=None, dry_run=True, status="DRAFT", only_ids=None)
   -> list[PageResult]``
+* ``title_collisions(client, domain_id, terms, *, only_ids=None) -> list[str]`` (preflight)
+* ``source_tables(term) -> list[str]``,
+  ``registered_view_map(mv_bundle_dir, params, registered=None) -> dict`` and
+  ``link_metric_views(terms, registered) -> list[Term]`` (Data usage links)
 * ``created_ids(results)`` and ``format_registration_table(results)``
+* ``publish_mode(mode, *, pages_status=None, probe=None) -> dict``,
+  ``publish_plan(results, mode, ...) -> PublishPlan``, ``publish(client, ids)``,
+  ``apply_publish(client, plan) -> PublishPlan`` and
+  ``write_publish_preview(plan, project_dir) -> list[str]`` (B26 publish flag)
 * ``PagesClient`` (protocol) and ``RestPagesClient(ws)``
 
 ``upsert_pages`` is idempotent and domain scoped: a live run needs
@@ -39,17 +53,33 @@ pages (``DRAFT`` by default), updates only the fields that differ, never
 changes a page in another domain and never deletes. In ``dry_run`` mode it
 only reads. All REST details live in ``RestPagesClient``, so an endpoint
 change touches one class.
+
+Publishing (B26, D4 / D5 / D8): pages are always created as ``DRAFT``; the
+``pages_publish`` flag (``off | suggest | apply``, default ``suggest``) decides
+what happens next. ``off``: drafts only, nothing about publishing is written.
+``suggest``: ``docs/previews/pages_publish.md`` lists the drafts to publish and
+the grants needed, plus an owner request. ``apply`` (meant for promoted
+targets, D5): publishes the drafts after the ``MANAGE PAGES`` probe
+(``previews.probe_manage_pages``) is ``enabled``; a failed probe or a refused
+publish drops to ``suggest`` with a warning and an owner request, never an
+error. ``pages_status`` (``DRAFT`` / ``PUBLISHED``) is the build-1 alias.
+Certification is only ever listed as a curator suggestion; the SDK never
+certifies a page.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 import yaml
+
+from .mv_yaml import iter_mv_files, referenced_tables
 
 __all__ = [
     "Term",
@@ -62,10 +92,24 @@ __all__ = [
     "write_terms",
     "to_page_payload",
     "upsert_pages",
+    "title_collisions",
+    "source_tables",
+    "link_metric_views",
+    "registered_view_map",
     "created_ids",
     "format_registration_table",
+    "PublishPlan",
+    "publish_mode",
+    "publish_plan",
+    "publish",
+    "apply_publish",
+    "render_publish_preview",
+    "write_publish_preview",
     "PAGE_FIELDS",
     "PAGE_STATUSES",
+    "PUBLISH_MODES",
+    "DEFAULT_PUBLISH_MODE",
+    "PUBLISH_PREVIEW_FILE",
 ]
 
 # Page fields the SDK manages. ``state`` and ``owner_ids`` are left to people:
@@ -93,6 +137,22 @@ _SECTION_ALIASES = {
     "data_usage": {"data usage", "usage in data", "in the data"},
 }
 
+# Headings of a term file's EDA values section (lower case). The section stays in
+# ``extra_sections``; the page renders it as ``## Values (from EDA)`` only when the
+# term has ``values_from_eda: true``.
+_VALUES_HEADINGS = {"values from eda", "values (from eda)"}
+VALUES_HEADING = "Values (from EDA)"
+_VALUES_MARKER = re.compile(r"^[ \t]*values_from_eda[ \t]*:[ \t]*true[ \t]*$", re.IGNORECASE | re.MULTILINE)
+_VALUES_SOURCE = "Profiling source: deep EDA table profiles (`docs/data_profiles/`)."
+_VALUES_WITHHELD = (
+    "_Values withheld: this term is marked sensitive, so its column values are not shown "
+    "(sensitive columns keep values withheld by default)._"
+)
+_VALUES_PENDING = "_Not yet profiled._"
+
+# ``Source tables: a.b.c, a.b.d`` line in a term's Data usage section.
+_SOURCE_TABLES = re.compile(r"^[ \t]*source[ \t]+tables?[ \t]*:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+
 
 @dataclass
 class Term:
@@ -109,6 +169,13 @@ class Term:
     data_usage: str = ""
     extra_sections: dict[str, str] = field(default_factory=dict)
     path: str | None = None
+    # Front matter flags (B41). ``values_from_eda``: the term's coded values come from
+    # profiling, so the page shows its ``## Values from EDA`` section under Data usage.
+    # ``sensitive``: never show the term's values on the page, whatever the flag says.
+    values_from_eda: bool = False
+    sensitive: bool = False
+    # Registered metric view full names, set by ``link_metric_views`` (not written to term files).
+    metric_views: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -124,7 +191,10 @@ class PageResult:
     the others; machine-readable values are ``collision_other_domain`` (a
     same-title page exists in another domain; it is never updated),
     ``exists_not_owned`` (a same-title page in the domain is not in
-    ``only_ids``) and ``no_domain_id``. ``collisions`` lists the ids of
+    ``only_ids``), ``exists_in_domain`` (dry runs without ``only_ids``: a
+    same-title page already exists in the domain and the run would update it;
+    confirm it is the project's own or rename the term) and ``no_domain_id``.
+    Several flags are joined with ``"; "``. ``collisions`` lists the ids of
     same-title pages in other domains (dry runs only; live runs never list
     outside the domain).
     """
@@ -229,6 +299,16 @@ def _as_list(value: Any, key: str, path: str) -> list[str]:
     raise ValueError(f"{path}: front matter '{key}' must be a list or string")
 
 
+def _as_bool(value: Any, key: str, path: str) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in {"true", "false"}:
+        return value.strip().lower() == "true"
+    raise ValueError(f"{path}: front matter '{key}' must be true or false")
+
+
 def _split_sections(body: str) -> dict[str, str]:
     """Split markdown on ``## `` headings -> {heading: text}."""
     sections: dict[str, str] = {}
@@ -279,6 +359,8 @@ def parse_term_file(path: str | Path) -> Term | None:
         data_usage=known.get("data_usage", ""),
         extra_sections=extra,
         path=str(p),
+        values_from_eda=_as_bool(meta.get("values_from_eda"), "values_from_eda", str(p)),
+        sensitive=_as_bool(meta.get("sensitive"), "sensitive", str(p)),
     )
 
 
@@ -312,7 +394,8 @@ def parse_glossary(directory: str | Path) -> list[Term]:
 # Writing term files
 # ---------------------------------------------------------------------------
 
-_TERM_KEYS = {f for f in Term.__dataclass_fields__ if f != "path"}
+# ``metric_views`` is derived at page time (``link_metric_views``), so term files never carry it.
+_TERM_KEYS = {f for f in Term.__dataclass_fields__ if f not in {"path", "metric_views"}}
 _RESERVED_HEADINGS = {"related terms", "source", "sources"} | {n for names in _SECTION_ALIASES.values() for n in names}
 
 
@@ -343,6 +426,9 @@ def _coerce_term(item: Term | Mapping[str, Any]) -> Term:
             kw[key] = str(kw[key] or "")
     if "extra_sections" in kw:
         kw["extra_sections"] = {str(h): str(c or "") for h, c in dict(kw["extra_sections"] or {}).items()}
+    for key in ("values_from_eda", "sensitive"):
+        if key in kw:
+            kw[key] = _as_bool(kw[key], key, name)
     return Term(term=name, **kw)
 
 
@@ -367,6 +453,10 @@ def render_term_file(term: Term) -> str:
         meta["related_terms"] = list(term.related_terms)
     if term.sources:
         meta["sources"] = list(term.sources)
+    if term.values_from_eda:
+        meta["values_from_eda"] = True
+    if term.sensitive:
+        meta["sensitive"] = True
     front = yaml.safe_dump(meta, sort_keys=False, allow_unicode=True, default_flow_style=None, width=10_000).strip()
 
     sections = [("Definition", term.definition)]
@@ -550,13 +640,40 @@ def _clean_synonyms(term: Term) -> list[str]:
     return out[:MAX_SYNONYMS]
 
 
+def _values_section(term: Term, extras: dict[str, str]) -> str | None:
+    """Pop the term's EDA values section from ``extras``; return the page text for it.
+
+    ``None`` means no ``## Values (from EDA)`` section on the page. A sensitive term's
+    values section is always removed and never shown.
+    """
+    found = [h for h in extras if h.strip().lower() in _VALUES_HEADINGS]
+    if not term.values_from_eda and not (term.sensitive and found):
+        return None  # unchanged: the section (if any) renders as an ordinary extra section
+    content = "\n\n".join(extras.pop(h) for h in found)
+    if not term.values_from_eda:
+        return None  # sensitive: the values section is dropped from the page
+    if term.sensitive:
+        return _VALUES_WITHHELD
+    text = _VALUES_MARKER.sub("", content).strip()
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return f"{text or _VALUES_PENDING}\n\n{_VALUES_SOURCE}"
+
+
 def _render_body(term: Term) -> str:
+    extras = dict(term.extra_sections)
+    values = _values_section(term, extras)
     parts = [f"## Definition\n\n{term.definition or '_Not yet defined._'}"]
     if term.business_context:
         parts.append(f"## Business context\n\n{term.business_context}")
-    if term.data_usage:
-        parts.append(f"## Data usage\n\n{term.data_usage}")
-    for heading, content in term.extra_sections.items():
+    data_usage = term.data_usage
+    if term.metric_views:
+        line = "Metric views: " + ", ".join(f"`{mv}`" for mv in term.metric_views)
+        data_usage = f"{data_usage.rstrip()}\n\n{line}" if data_usage.strip() else line
+    if data_usage:
+        parts.append(f"## Data usage\n\n{data_usage}")
+    if values is not None:
+        parts.append(f"## {VALUES_HEADING}\n\n{values}")
+    for heading, content in extras.items():
         parts.append(f"## {heading}\n\n{content}")
     if term.related_terms:
         parts.append("## Related terms\n\n" + "\n".join(f"* {r}" for r in term.related_terms))
@@ -707,7 +824,12 @@ def upsert_pages(
 
         key = payload["display_name"].casefold()
         collisions = sorted(elsewhere.get(key, set()))
-        flag = "collision_other_domain" if collisions else note
+        flags = ["collision_other_domain"] if collisions else ([note] if note else [])
+        if dry_run and owned is None and in_domain.get(key):
+            # B6 preflight: without only_ids the run cannot tell the project's own page from another
+            # project's same-title page, so the dry run names it before the build.
+            flags.append("exists_in_domain")
+        flag = "; ".join(flags)
         if domain is None:
             results.append(
                 PageResult(
@@ -825,6 +947,462 @@ def upsert_pages(
         except Exception as e:  # noqa: BLE001 - one failing term must not stop the batch; reported per term
             results.append(PageResult(term=term.term, action="error", dry_run=dry_run, reason=str(e)))
     return results
+
+
+def _term_title(term: Term | str) -> str:
+    return (term.term if isinstance(term, Term) else str(term)).strip()
+
+
+def title_collisions(
+    client: PagesClient,
+    domain_id: str,
+    terms: Iterable[Term | str],
+    *,
+    only_ids: Iterable[str] | None = None,
+) -> list[str]:
+    """Glossary titles that already exist in the domain on a page the project does not own (B6).
+
+    Read-only preflight for the Pages dry run and ``setup_project.check_prereqs``:
+    lists only ``domain_id`` (``client.list_pages(domains/<id>)``) and compares
+    titles case insensitively. A same-title page counts unless its id is in
+    ``only_ids`` (the ids the project created, e.g. from ``pages_registration.md``);
+    without ``only_ids`` every same-title page in the domain counts. Pages the
+    client returns from another domain are ignored (titles are unique per
+    domain). Returns the term titles as given, in input order, without
+    duplicates; an empty list means no collision. Raises ``ValueError`` when
+    ``domain_id`` is empty.
+    """
+    if not domain_id or not str(domain_id).strip():
+        raise ValueError("title_collisions needs domain_id")
+    domain = _domain_name(str(domain_id))
+    owned = {_page_id(str(i).strip()) for i in only_ids or [] if str(i).strip()}
+    taken: set[str] = set()
+    for page in client.list_pages(domain):
+        page_domain = _page_domain(page)
+        if page_domain is not None and page_domain != domain:
+            continue
+        if _page_id(str(page.get("name") or "")) in owned:
+            continue
+        taken.add(_title_key(page))
+    out: list[str] = []
+    seen: set[str] = set()
+    for term in terms:
+        title = _term_title(term)
+        key = title.casefold()
+        if title and key in taken and key not in seen:
+            seen.add(key)
+            out.append(title)
+    return out
+
+
+def _table_key(name: str) -> str:
+    return ".".join(part.strip().strip("`").strip() for part in str(name).split(".")).casefold()
+
+
+def source_tables(term: Term) -> list[str]:
+    """Tables named on the ``Source tables:`` line(s) of the term's Data usage section.
+
+    Comma-separated; each entry's first word is the table (a note after it, such as
+    ``(line items)``, is ignored); backticks and a trailing period are removed;
+    entries without a dot (``not yet mapped``) are ignored. Order kept, duplicates
+    dropped.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for m in _SOURCE_TABLES.finditer(term.data_usage or ""):
+        for raw in m.group(1).split(","):
+            words = raw.split()
+            name = words[0].rstrip(".;").strip("`") if words else ""
+            if not name or "." not in name.strip("."):
+                continue
+            key = _table_key(name)
+            if key not in seen:
+                seen.add(key)
+                out.append(name)
+    return out
+
+
+def link_metric_views(terms: Iterable[Term], registered: Mapping[str, Iterable[str]]) -> list[Term]:
+    """Copies of ``terms`` with ``metric_views`` set from their source tables (B40 item 3).
+
+    ``registered`` maps a source table full name to the full names of the registered
+    metric views built on it (from ``docs/registration/registration_results.md`` and the
+    metric view YAML ``source`` / ``joins``). Table names match case insensitively and
+    without backticks. Each term keeps any ``metric_views`` it already has, then gets the
+    views of every table on its ``Source tables:`` line, in order, without duplicates.
+    ``upsert_pages`` renders them on a ``Metric views:`` line in "Data usage". The input
+    terms are not changed; a term with no mapped table is returned unchanged (as a copy).
+    """
+    index: dict[str, list[str]] = {}
+    for table, views in registered.items():
+        bucket = index.setdefault(_table_key(table), [])
+        for view in [views] if isinstance(views, str) else views:
+            v = str(view).strip()
+            if v and v not in bucket:
+                bucket.append(v)
+    out: list[Term] = []
+    for term in terms:
+        views = list(term.metric_views)
+        for table in source_tables(term):
+            for v in index.get(_table_key(table), []):
+                if v not in views:
+                    views.append(v)
+        out.append(
+            replace(
+                term,
+                metric_views=views,
+                synonyms=list(term.synonyms),
+                related_terms=list(term.related_terms),
+                sources=list(term.sources),
+                extra_sections=dict(term.extra_sections),
+            )
+        )
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Publishing (B26)
+# ---------------------------------------------------------------------------
+
+# ``pages_publish`` modes (D4: default ``suggest``, never ``off`` by default).
+PUBLISH_MODES = ("off", "suggest", "apply")
+DEFAULT_PUBLISH_MODE = "suggest"
+PUBLISH_PREVIEW_FILE = "docs/previews/pages_publish.md"
+# Build-1 ``pages_status`` -> ``pages_publish`` (same mapping as ``config.resolve_modes``).
+_PAGES_STATUS_ALIAS = {"PUBLISHED": "apply", "DRAFT": "suggest"}
+# Upsert outcomes whose page belongs to the project and can be published.
+_PUBLISHABLE_ACTIONS = ("created", "updated", "unchanged")
+_GRANTS_NEEDED = (
+    "`MANAGE PAGES` on the Pages domain (granted to All account users by default unless a curator "
+    "revoked it), or curator rights (`MANAGE DOMAIN` on the domain or account-level `MANAGE DISCOVER`)."
+)
+_CERTIFY_NOTE = (
+    "Curator suggestion, never applied by the SDK: once published, a curator (`MANAGE DOMAIN` or "
+    "`MANAGE DISCOVER`) may review and certify these pages. Certification is a human governance step."
+)
+
+
+def registered_view_map(
+    mv_bundle_dir: str | Path,
+    params: Mapping[str, Any],
+    *,
+    registered: Iterable[str] | None = None,
+) -> dict[str, list[str]]:
+    """Source table -> full names of the metric views that read it, for ``link_metric_views``.
+
+    ``mv_bundle_dir`` is the metric views bundle (``ontology-metric-views/``). The views
+    come from ``metric_views/manifest.json`` (``name`` and ``yaml_path``), or, without a
+    manifest, from every YAML file under ``metric_views/`` (file stem as the name). Each
+    view's tables come from ``mv_yaml.referenced_tables``: its ``source`` and every join
+    ``source`` at any nesting depth (build 2 observation 27), with tokens substituted
+    from ``params``. ``params`` takes the four metric view tokens (``source_catalog``,
+    ``source_schema``, ``target_catalog``, ``target_schema``); ``catalog`` / ``schema``
+    (the keys of ``docs/registration/resolved_target.json``) stand in for the target
+    pair. A view's full name is ``<target_catalog>.<target_schema>.<name>``.
+    ``registered`` (short or full view names) keeps only those views, for example the
+    ones ``docs/registration/registration_results.md`` lists as registered. Raises
+    ``ValueError`` when the target pair is missing or a token cannot be resolved.
+    """
+    p = {k: v for k, v in params.items() if isinstance(v, str)}
+    for token, key in (("target_catalog", "catalog"), ("target_schema", "schema")):
+        if not p.get(token) and p.get(key):
+            p[token] = p[key]
+    missing = [t for t in ("target_catalog", "target_schema") if not p.get(t)]
+    if missing:
+        raise ValueError("registered_view_map needs params: " + ", ".join(missing))
+    root = Path(mv_bundle_dir)
+    mv_dir = root / "metric_views"
+    manifest = mv_dir / "manifest.json"
+    if manifest.is_file():
+        entries = [(str(e["name"]), root / e["yaml_path"]) for e in json.loads(manifest.read_text(encoding="utf-8"))]
+    else:
+        entries = [(f.stem, f) for f in iter_mv_files(mv_dir)]
+    keep = None
+    if registered is not None:
+        keep = {str(v).strip().rsplit(".", 1)[-1].strip("`").casefold() for v in registered}
+    out: dict[str, list[str]] = {}
+    for name, path in entries:
+        if keep is not None and name.casefold() not in keep:
+            continue
+        view = f"{p['target_catalog']}.{p['target_schema']}.{name}"
+        for table in referenced_tables(path.read_text(encoding="utf-8"), p):
+            bucket = out.setdefault(table, [])
+            if view not in bucket:
+                bucket.append(view)
+    return out
+
+
+def _is_permission_error(e: Exception) -> bool:
+    text = f"{type(e).__name__} {e}".lower()
+    return any(k in text for k in ("permission", "forbidden", "403", "unauthorized", "401", "not authorized"))
+
+
+def _probe_status(probe: Any) -> tuple[str | None, str]:
+    """``(status, detail)`` from a probe status string or a ``{status, detail}`` dict."""
+    if probe is None:
+        return None, ""
+    if isinstance(probe, Mapping):
+        return (str(probe.get("status") or "") or None), str(probe.get("detail") or "")
+    return str(probe), ""
+
+
+def publish_mode(
+    mode: str | Mapping[str, Any] | None = None,
+    *,
+    pages_status: str | None = None,
+    probe: str | Mapping[str, Any] | None = None,
+) -> dict[str, str]:
+    """Effective ``pages_publish`` mode (B26, D4).
+
+    ``mode`` is ``off | suggest | apply``, the alias ``DRAFT`` / ``PUBLISHED``,
+    a ``config.resolve_modes(...)["features"]["pages_publish"]`` entry, or
+    ``None``. Without a mode, ``pages_status`` is the alias, else the default
+    ``suggest``. ``probe`` is the ``MANAGE PAGES`` probe result (status string or
+    ``previews.probe_manage_pages`` dict); for a resolved entry its ``probe`` is
+    used when no probe is given. ``apply`` stands only when the probe is
+    ``enabled``; otherwise the mode is ``suggest`` with a ``warning``. Raises
+    ``ValueError`` on an unknown mode.
+
+    Returns ``{mode, requested, source, probe, detail, warning}``.
+    """
+    status, detail = _probe_status(probe)
+    if isinstance(mode, Mapping):
+        raw = str(mode.get("requested") or mode.get("mode") or "").strip()
+        source = str(mode.get("source") or "override")
+        if status is None:
+            status, detail = _probe_status({"status": mode.get("probe"), "detail": mode.get("detail")})
+    else:
+        raw = str(mode or "").strip()
+        source = "override" if raw else ""
+    if not raw and pages_status:
+        raw, source = str(pages_status).strip(), "pages_status"
+    if not raw:
+        raw, source = DEFAULT_PUBLISH_MODE, "default"
+    requested = _PAGES_STATUS_ALIAS.get(raw.upper(), raw.lower())
+    if requested not in PUBLISH_MODES:
+        raise ValueError(f"pages_publish must be one of {PUBLISH_MODES} (or DRAFT / PUBLISHED), got {raw!r}")
+    status = status or "unknown"
+    effective, warning = requested, ""
+    if requested == "apply" and status != "enabled":
+        effective = "suggest"
+        why = f": {detail}" if detail else ""
+        warning = f"pages_publish: apply requested but the MANAGE PAGES probe is {status}{why}; using suggest"
+    return {
+        "mode": effective,
+        "requested": requested,
+        "source": source,
+        "probe": status,
+        "detail": detail,
+        "warning": warning,
+    }
+
+
+@dataclass
+class PublishPlan:
+    """What the ``pages_publish`` flag does with one upsert run's pages (B26).
+
+    ``pages`` are the project's pages not yet published (``created`` /
+    ``updated`` / ``unchanged`` results whose state is not ``PUBLISHED``);
+    ``already_published`` the page ids that are. ``published`` holds the
+    ``publish`` results after ``apply_publish``. ``requests`` are owner
+    requests (``to``, ``feature``, ``change``, ``why``, ``priority``), always
+    normal priority: publishing never blocks a build (D4).
+    """
+
+    mode: str
+    requested: str
+    source: str
+    probe: str
+    pages: list[PageResult] = field(default_factory=list)
+    already_published: list[str] = field(default_factory=list)
+    published: list[PageResult] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    requests: list[dict[str, str]] = field(default_factory=list)
+
+    def publishable_ids(self) -> list[str]:
+        """Ids of live (not dry-run) pages that ``apply`` would publish."""
+        return [r.page_id for r in self.pages if r.page_id and not r.dry_run]
+
+
+def _owner_request(change: str, why: str) -> dict[str, str]:
+    return {"to": "owner", "feature": "pages_publish", "change": change, "why": why, "priority": "normal"}
+
+
+def _suggest_request(plan: PublishPlan, why: str) -> dict[str, str]:
+    n = len(plan.pages)
+    return _owner_request(
+        f"publish {n} draft page(s) listed in {PUBLISH_PREVIEW_FILE} (needs MANAGE PAGES on the domain), "
+        "or set features.previews.pages_publish to apply on a promoted target",
+        why,
+    )
+
+
+def publish_plan(
+    results: Iterable[PageResult],
+    mode: str | Mapping[str, Any] | None = None,
+    *,
+    pages_status: str | None = None,
+    probe: str | Mapping[str, Any] | None = None,
+) -> PublishPlan:
+    """Plan the ``pages_publish`` step for ``upsert_pages`` results (B26). Writes nothing.
+
+    ``mode`` / ``pages_status`` / ``probe`` as in ``publish_mode``. A dropped
+    ``apply`` adds a warning and an owner request; ``suggest`` with drafts to
+    publish adds an owner request; ``off`` adds neither. Skipped, error and
+    other-domain results are never planned.
+    """
+    m = publish_mode(mode, pages_status=pages_status, probe=probe)
+    plan = PublishPlan(mode=m["mode"], requested=m["requested"], source=m["source"], probe=m["probe"])
+    for r in results:
+        if r.action not in _PUBLISHABLE_ACTIONS:
+            continue
+        if (r.status or "").upper() == "PUBLISHED":
+            if r.page_id:
+                plan.already_published.append(r.page_id)
+            continue
+        plan.pages.append(r)
+    if m["warning"]:
+        plan.warnings.append(m["warning"])
+        plan.requests.append(
+            _owner_request(
+                "grant MANAGE PAGES (or curator rights) on the Pages domain to the run-as identity and re-run "
+                "previews.check_previews; until then pages_publish runs in suggest",
+                m["warning"],
+            )
+        )
+    if plan.mode == "suggest" and plan.pages and not m["warning"]:
+        plan.requests.append(_suggest_request(plan, "pages_publish is suggest: SDK-created pages stay DRAFT"))
+    return plan
+
+
+def publish(client: PagesClient, ids: Iterable[str]) -> list[PageResult]:
+    """Publish pages by id: ``update_page(id, {"state": "PUBLISHED"}, ["state"])`` each.
+
+    Only ``state`` is written: no other field, and never certification. One
+    failing page does not stop the others, except a permission error (no
+    ``MANAGE PAGES``): the rest are then ``skipped`` with ``reason``
+    ``not_attempted``, because the same refusal would repeat. Results use
+    ``PageResult`` with ``action`` ``published`` / ``error`` / ``skipped`` and
+    ``term`` = the page id. Never raises for API errors.
+    """
+    out: list[PageResult] = []
+    refused = ""
+    for raw in ids:
+        pid = _page_id(str(raw).strip())
+        if not pid:
+            continue
+        if refused:
+            out.append(
+                PageResult(
+                    term=pid,
+                    action="skipped",
+                    page_id=pid,
+                    status="DRAFT",
+                    dry_run=False,
+                    reason=f"not_attempted: {refused}",
+                )
+            )
+            continue
+        try:
+            page = client.update_page(pid, {"state": "PUBLISHED"}, ["state"]) or {}
+        except Exception as e:  # noqa: BLE001 - reported per page; publishing never fails the build (D4)
+            msg = str(e).strip() or type(e).__name__
+            if _is_permission_error(e):
+                refused = f"publish refused ({msg.splitlines()[0][:200]})"
+            out.append(PageResult(term=pid, action="error", page_id=pid, status="DRAFT", dry_run=False, reason=msg))
+            continue
+        state = str(page.get("state") or "PUBLISHED")
+        out.append(PageResult(term=pid, action="published", page_id=pid, status=state, dry_run=False))
+    return out
+
+
+def apply_publish(client: PagesClient, plan: PublishPlan) -> PublishPlan:
+    """Run ``plan`` in ``apply`` mode: publish its live drafts; other modes are returned unchanged.
+
+    Published pages move from ``pages`` to ``published``; pages that failed stay
+    in ``pages``. A refused publish (permission error) drops the plan to
+    ``suggest`` with a warning and an owner request (D4); other errors add a
+    warning. Returns a new plan; never raises for API errors.
+    """
+    if plan.mode != "apply":
+        return plan
+    out = replace(
+        plan,
+        pages=list(plan.pages),
+        already_published=list(plan.already_published),
+        published=list(plan.published),
+        warnings=list(plan.warnings),
+        requests=list(plan.requests),
+    )
+    results = publish(client, out.publishable_ids())
+    done = {r.page_id for r in results if r.action == "published"}
+    out.published.extend(r for r in results if r.action == "published")
+    out.pages = [r for r in out.pages if r.page_id not in done]
+    failed = [r for r in results if r.action != "published"]
+    refused = next((r.reason for r in failed if r.reason.startswith("not_attempted: ")), "")
+    if not refused:
+        refused = next(
+            (r.reason for r in failed if r.action == "error" and _is_permission_error(Exception(r.reason))), ""
+        )
+    if refused:
+        warning = f"pages_publish: apply refused by the Pages API ({refused[:200]}); using suggest"
+        out.mode = "suggest"
+        out.warnings.append(warning)
+        out.requests.append(
+            _owner_request(
+                "grant MANAGE PAGES (or curator rights) on the Pages domain to the run-as identity, then publish "
+                f"the drafts listed in {PUBLISH_PREVIEW_FILE}",
+                warning,
+            )
+        )
+    elif failed:
+        out.warnings.append("pages_publish: " + "; ".join(f"{r.page_id}: {r.reason[:120]}" for r in failed))
+        out.requests.append(_suggest_request(out, "some pages could not be published"))
+    return out
+
+
+def render_publish_preview(plan: PublishPlan, *, now: datetime | None = None) -> str:
+    """Markdown for ``docs/previews/pages_publish.md``. No domain id is written (safe to commit)."""
+    stamp = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+    lines = [
+        "# Pages publishing",
+        "",
+        f"Generated {stamp}. Mode `{plan.mode}` (requested `{plan.requested}`, source `{plan.source}`, "
+        f"MANAGE PAGES probe `{plan.probe}`). Domain: development domain.",
+        "",
+        "SDK-created pages are always DRAFT (D8). `apply` is meant for promoted targets at promotion "
+        "through the normal SDLC / CI-CD (D5); a dev build on a feature branch produces drafts.",
+        "",
+    ]
+    if plan.warnings:
+        lines += ["## Warnings", ""] + [f"* {w}" for w in plan.warnings] + [""]
+    lines += ["## Pages to publish", ""]
+    if plan.pages:
+        lines += ["| Term | Page id | Status | Action |", "| --- | --- | --- | --- |"]
+        for r in plan.pages:
+            action = r.action + (" (dry run)" if r.dry_run else "")
+            row = (_cell(r.term), _cell(r.page_id or ""), _cell(r.status or "DRAFT"), _cell(action))
+            lines.append("| " + " | ".join(row) + " |")
+    else:
+        lines.append("_None: every project page is already published._")
+    if plan.published:
+        lines += ["", "## Published by this run", ""] + [f"* `{r.page_id}`" for r in plan.published]
+    if plan.already_published:
+        lines += ["", f"Already published: {len(plan.already_published)} page(s)."]
+    lines += ["", "## Grants needed", "", _GRANTS_NEEDED, "", "## Certification", "", _CERTIFY_NOTE]
+    if plan.requests:
+        lines += ["", "## Owner requests (normal priority)", ""] + [f"* {r['change']}" for r in plan.requests]
+    return "\n".join(lines) + "\n"
+
+
+def write_publish_preview(plan: PublishPlan, project_dir: str | Path, *, now: datetime | None = None) -> list[str]:
+    """Write ``docs/previews/pages_publish.md`` unless the mode is ``off``; return the paths written."""
+    if plan.mode == "off":
+        return []
+    path = Path(project_dir) / PUBLISH_PREVIEW_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_publish_preview(plan, now=now), encoding="utf-8")
+    return [str(path)]
 
 
 def created_ids(results: Iterable[PageResult]) -> list[str]:

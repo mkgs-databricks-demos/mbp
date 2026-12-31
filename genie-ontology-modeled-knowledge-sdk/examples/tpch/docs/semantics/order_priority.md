@@ -17,3 +17,5 @@ TPC-H Q12 splits late line items into high priority (1-URGENT or 2-HIGH) and low
 
 ## Data usage
 Dimension `samples.tpch.orders.o_orderpriority`. High-priority flag: `o_orderpriority in ('1-URGENT', '2-HIGH')`.
+
+Source tables: `samples.tpch.orders`.

@@ -1,7 +1,7 @@
 # L200-E — Metric View Synthesizer
 
 Matthew Giglia | Databricks Field Engineering
-Version: 0.1-draft | Date: 2026-11-24
+Version: 0.2 | Date: 2026-12-24 (v0.1-draft 2026-11-24; build 2 changes below)
 
 **Parent:** [L100 — Genie Ontology Modeled Knowledge SDK](L100-genie-ontology-modeled-knowledge-sdk.md)
 **Wave:** Wave 4
@@ -48,6 +48,13 @@ This component synthesizes all context into metric view YAML candidates:
 
 - `metric_views/<domain>/*.yml` — one YAML per metric view
 - `manifest.json` — forEach task input
+
+## Build 2 Changes (SDK 0.2.x)
+
+* **BI seed review (D9).** When `docs/context/bi_import/seed.yml` exists, each seeded measure, dimension and join is accepted, modified or rejected under the rules above ([L200-C](L200-C-supplemental-context.md)).
+* **Relationship model (B19, D3).** Wave 4 writes `relationships/<domain>.yml`, the single source for dashboard relationships, UC relationships and query-time joins ([L200-J](L200-J-relationships-and-query-time-joins.md)). Rules: single grain per metric view; `rely` only for keys EDA proved unique; a view with a `one_to_many` join is flagged and never gets query-time join examples.
+* **Registration dry run (B35).** `gos-mv-dry-run` (`dry_run.dry_run`) registers each rendered metric view under a scratch name (`scratch_<project>_<view>_<hash6>`), queries one dimension and every measure with `MEASURE()` and `LIMIT 1`, and always drops it with `DROP VIEW IF EXISTS`; `sweep` removes leftovers. `strip_materialization` removes the `materialization:` block for the dry run, because dropping a materialized metric view leaves pipeline objects behind ([session 61](../sessions/2026-12-15_w2-6-61-registration-dry-run.md)). Gate check `mv_dry_run` (run kit session 05).
+* **Dimension coverage (B37).** Report-driven dimension coverage and measure naming checks ([session 66](../sessions/2026-12-15_w2-7-66-dimension-coverage.md)).
 
 ## Dependencies
 

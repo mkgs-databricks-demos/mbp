@@ -1,0 +1,58 @@
+# Follow-up chains (build-2 session 69, B38). Ids prefixed "c". One chain or more per persona report
+# theme in examples/tpch/docs/evaluation/personas.md. Each turn continues the conversation the way a
+# report builder would; chains are scored per turn and per chain, outside the gate and the coverage
+# totals. Written from the metric views and personas, not from the report ground-truth SQL.
+# expected_sql is tokenized (${target_catalog}.${target_schema}); statement states: followups_notes.md.
+questions:
+  - id: c001
+    question: "Executive quarterly review: a year total, then its quarters, then the busiest quarter"
+    tags: ["type:followup", "theme:exec_quarterly_review", "persona:vp_supply_chain", "view:mv_tpch_supply_chain_revenue", "view:mv_tpch_supply_chain_orders", "measure:mv_tpch_supply_chain_revenue.Revenue", "measure:mv_tpch_supply_chain_orders.Order Count", "dimension:mv_tpch_supply_chain_revenue.Order Quarter Label", "dimension:mv_tpch_supply_chain_orders.Order Quarter Label"]
+    turns:
+      - question: "What was total net revenue on orders placed in 1997?"
+        expected_sql: |-
+          SELECT MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1997
+      - question: "Break that down by quarter."
+        expected_sql: |-
+          SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Order Year` = 1997 GROUP BY ALL ORDER BY order_quarter
+      - question: "Which of those quarters had the most orders, and how many?"
+        expected_sql: |-
+          SELECT `Order Quarter Label` AS order_quarter, MEASURE(`Order Count`) AS order_count FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_orders WHERE `Order Year` = 1997 GROUP BY ALL ORDER BY order_count DESC LIMIT 1
+  - id: c002
+    question: "Regional sales Europe: a France total, then all European customers (the France filter must not carry over), then per nation"
+    tags: ["type:followup", "theme:regional_sales_europe", "persona:regional_sales_manager_europe", "source:report_simulation", "failure_theme:filter_carry_over", "view:mv_tpch_supply_chain_revenue", "measure:mv_tpch_supply_chain_revenue.Revenue", "dimension:mv_tpch_supply_chain_revenue.Customer Nation", "dimension:mv_tpch_supply_chain_revenue.Customer Region", "dimension:mv_tpch_supply_chain_revenue.Order Year"]
+    turns:
+      - question: "What was net revenue from customers in France in 1996?"
+        expected_sql: |-
+          SELECT MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Customer Nation` = 'FRANCE' AND `Order Year` = 1996
+      - question: "And for all European customers?"
+        expected_sql: |-
+          SELECT MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Customer Region` = 'EUROPE' AND `Order Year` = 1996
+      - question: "Split that by nation, largest first."
+        expected_sql: |-
+          SELECT `Customer Nation` AS customer_nation, MEASURE(`Revenue`) AS revenue FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_revenue WHERE `Customer Region` = 'EUROPE' AND `Order Year` = 1996 GROUP BY ALL ORDER BY revenue DESC
+  - id: c003
+    question: "Procurement supplier profit: the top supplier nation, then margin by supplier region, then the best brands in Europe"
+    tags: ["type:followup", "theme:procurement_supplier_profit", "persona:procurement_lead", "view:mv_tpch_supply_chain_profit", "measure:mv_tpch_supply_chain_profit.Profit", "measure:mv_tpch_supply_chain_profit.Profit Margin", "dimension:mv_tpch_supply_chain_profit.Supplier Nation", "dimension:mv_tpch_supply_chain_profit.Supplier Region", "dimension:mv_tpch_supply_chain_profit.Part Brand", "dimension:mv_tpch_supply_chain_profit.Order Year"]
+    turns:
+      - question: "Which supplier nation generated the most profit on 1996 orders?"
+        expected_sql: |-
+          SELECT `Supplier Nation` AS supplier_nation, MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit WHERE `Order Year` = 1996 GROUP BY ALL ORDER BY profit DESC LIMIT 1
+      - question: "What was the profit margin by supplier region that year?"
+        expected_sql: |-
+          SELECT `Supplier Region` AS supplier_region, MEASURE(`Profit Margin`) AS profit_margin FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit WHERE `Order Year` = 1996 GROUP BY ALL ORDER BY supplier_region
+      - question: "Within European suppliers, which 5 part brands made the most profit?"
+        expected_sql: |-
+          SELECT `Part Brand` AS part_brand, MEASURE(`Profit`) AS profit FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_profit WHERE `Supplier Region` = 'EUROPE' AND `Order Year` = 1996 GROUP BY ALL ORDER BY profit DESC LIMIT 5
+  - id: c004
+    question: "Fulfillment quality: on-time shipping, then the return rate, then by ship mode (the basis stays returned quantity)"
+    tags: ["type:followup", "theme:fulfillment_quality", "persona:fulfillment_quality_lead", "source:report_simulation", "failure_theme:return_rate_basis", "view:mv_tpch_supply_chain_fulfillment", "view:mv_tpch_supply_chain_returns", "measure:mv_tpch_supply_chain_fulfillment.On-Time Shipping Rate", "measure:mv_tpch_supply_chain_returns.Return Rate", "dimension:mv_tpch_supply_chain_fulfillment.Order Year", "dimension:mv_tpch_supply_chain_returns.Order Year", "dimension:mv_tpch_supply_chain_returns.Ship Mode"]
+    turns:
+      - question: "What share of order lines shipped on time for orders placed in 1994?"
+        expected_sql: |-
+          SELECT MEASURE(`On-Time Shipping Rate`) AS on_time_shipping_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_fulfillment WHERE `Order Year` = 1994
+      - question: "What was the return rate on those orders?"
+        expected_sql: |-
+          SELECT MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Order Year` = 1994
+      - question: "Now show it by ship mode."
+        expected_sql: |-
+          SELECT `Ship Mode` AS ship_mode, MEASURE(`Return Rate`) AS return_rate FROM ${target_catalog}.${target_schema}.mv_tpch_supply_chain_returns WHERE `Order Year` = 1994 GROUP BY ALL ORDER BY ship_mode

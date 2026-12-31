@@ -1,0 +1,13 @@
+# Fixture: native Tableau import output (metric view YAML), B31. Shape from docs, not verified.
+version: 1.1
+source: supply_db.ops.shipments
+filter: status <> 'CANCELLED'
+dimensions:
+  - name: Ship Month
+    expr: DATE_TRUNC('MONTH', ship_date)
+  - name: Supplier Id
+    expr: supplier_id
+measures:
+  - name: Shipped Units
+    expr: SUM(units)
+    comment: "Tableau calculated field: SUM([Units])"

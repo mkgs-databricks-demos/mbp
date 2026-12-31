@@ -16,3 +16,5 @@ Part of the Q1 pricing summary report, which groups shipped line items by return
 
 ## Data usage
 `sum(l_extendedprice * (1 - l_discount) * (1 + l_tax))` over `samples.tpch.lineitem`. Grain: line item. Q1 filters on a ship-date cutoff and groups by `l_returnflag`, `l_linestatus`.
+
+Source tables: `samples.tpch.lineitem`.

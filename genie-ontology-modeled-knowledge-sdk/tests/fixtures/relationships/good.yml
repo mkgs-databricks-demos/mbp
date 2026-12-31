@@ -1,0 +1,28 @@
+# Valid relationship file for tests/test_relationships.py (metric views defined in the test).
+version: 1
+domain: shop
+relationships:
+  - name: lines_to_orders
+    from: mv_lines
+    to: mv_orders
+    from_subdomain: sales
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_lines.`Order Key` = mv_orders.`Order Key`
+    evidence: "max_right_rows_per_key = 1"
+    orphan_rate: 0.0
+  - name: lines_to_stock_by_year
+    from: mv_lines
+    to: mv_stock
+    from_subdomain: sales
+    to_subdomain: inventory
+    cardinality: many_to_many
+    using: [Order Year]
+  - name: blend_to_orders
+    from: mv_blend
+    to: mv_orders
+    from_subdomain: inventory
+    to_subdomain: sales
+    cardinality: many_to_one
+    on: mv_blend.`Order Key` = mv_orders.`Order Key`
+    query_time_join: false
