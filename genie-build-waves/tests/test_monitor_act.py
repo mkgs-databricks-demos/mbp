@@ -411,3 +411,14 @@ def test_end_tick_without_a_run_records_the_tick(tmp_path):
     act, path = _act(tmp_path, level="4")
     act.end_tick(None)
     assert mj.load(path)["cursor"]["last_tick_run_id"] == "555"
+
+
+def test_level5_escalation_needs_a_frame_or_a_skip_reason(tmp_path):
+    # MC4 F3: the agent escalated a precondition stop at level 5 without running the pipeline.
+    act, path = _act(tmp_path, level="5", manifest=_l5_manifest())
+    r = act.escalate(100, "2", "precondition failed", ["create the flag"])
+    assert r["ok"] is False and "call act.level5_check first" in r["result"]
+    r = act.escalate(100, "2", "platform window", ["wait"], level5_skip="platform start failure: no listed kind")
+    assert r["ok"] is True and mj.load(path)["actions"][-1]["args"]["level5_skip"].startswith("platform")
+    act4, _ = _act(tmp_path / "b", level="4", manifest=_l5_manifest())
+    assert act4.escalate(100, "2", "x", ["y"])["ok"] is True

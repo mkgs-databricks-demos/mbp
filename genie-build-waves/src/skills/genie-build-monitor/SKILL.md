@@ -312,7 +312,10 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   preconditions are run for you). Then escalate as at level 4 with `frame_id=` the returned frame id:
   the post recommends the frame's choice and shows the Level 5 block. Never act on a frame: `repair`
   and `fresh_run` refuse a `frame_id`. Stops no listed kind covers (platform windows, blocked sessions)
-  escalate without a frame, and level 4 actions work as before. In shadow mode, when the owner answers
+  escalate with `level5_skip="<why no listed kind covers it>"` instead of a frame (C14 refuses a level 5
+  escalation with neither), and level 4 actions work as before. A wave precondition failure
+  (`PRECONDITION_FAILED`) is a `clear_owner_stop` stop: check it even while the precondition still fails
+  (the frame then escalates with the precondition's hint). In shadow mode, when the owner answers
   in words (no option number) and the stop is a listed kind, run `level5_check` again with what changed;
   if the frame is `shadow`, escalate with it so the owner confirms the option by number (that confirmation
   is the label). An option number is acted on directly, as at level 4.

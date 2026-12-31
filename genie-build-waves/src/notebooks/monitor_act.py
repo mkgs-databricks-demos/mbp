@@ -270,7 +270,7 @@ class Act:
         return {"ok": True, "result": "recorded", "action_id": aid, "genie_one": thread}
 
     def escalate(self, run_id, wave, stop: str, options: list, reason: str = "", evidence: list | None = None,
-                 done: list | None = None, session=None, frame_id=None) -> dict:
+                 done: list | None = None, session=None, frame_id=None, level5_skip: str | None = None) -> dict:
         """Open an escalation; tick_report then fails the tick with ESCALATION: ... (failure email).
 
         frame_id: a level 5 frame from level5_check this tick. Its choice (the option whose action and
@@ -279,6 +279,15 @@ class Act:
         check = self.guard("escalate")
         if check:
             return self._refuse("escalate", {"stop": stop}, check, reason)
+        # MC4 F3: at level 5 with a policy, every escalation either carries this tick's frame or says
+        # why no listed kind covers the stop (enforced here, not only in the skill).
+        if self.level >= 5 and not frame_id and not (level5_skip or "").strip():
+            from monitor_policy import effective_policy
+            if effective_policy(self.manifest) is not None:
+                kinds = ", ".join(sorted(((effective_policy(self.manifest) or {}).get("kinds") or {}).keys()))
+                return self._refuse("escalate", {"stop": stop}, "level 5: call act.level5_check first and pass "
+                                    f"frame_id=, or pass level5_skip=<why no listed kind ({kinds}) covers this stop>",
+                                    reason)
         frame = self.load_frame(frame_id) if frame_id else None
         opts = [_option(i, o) for i, o in enumerate(options or [])]
         l5 = None
@@ -303,7 +312,8 @@ class Act:
             "answered_by": None, "via": None, "closed_at": None})
         aid = mj.next_id(new.get("actions"), "a")
         new.setdefault("actions", []).append({"id": aid, "at": mj.now_iso(self.now()), "tick_run_id": self.tick_run_id,
-                                              "kind": "escalate", "args": {"escalation": eid, "stop": stop},
+                                              "kind": "escalate", "args": {"escalation": eid, "stop": stop,
+                                                                           **({"level5_skip": level5_skip} if level5_skip else {})},
                                               "result": "ok", "reason": reason,
                                               "frame_id": (frame or {}).get("frame_id"), "decision_id": None})
         mj.save(self.path, self.journal, new)
