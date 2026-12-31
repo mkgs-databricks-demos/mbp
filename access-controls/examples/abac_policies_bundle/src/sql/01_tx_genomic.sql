@@ -17,7 +17,8 @@ WHEN has_tag_value('reg_tx_genomic', 'in_scope')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_dora')
  AND NOT has_tag('reg_gdpr')
- AND NOT has_tag('reg_hipaa');
+ AND NOT has_tag('reg_hipaa')
+ AND NOT has_tag('reg_doj');
 -- @beta DENY lock
 CREATE OR REPLACE POLICY tx_genomic_lock_acl
 ON CATALOG ${catalog}

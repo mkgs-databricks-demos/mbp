@@ -1,0 +1,36 @@
+# Requires the abac_policies job first (security.pseudonymisation_keys).
+resources:
+  jobs:
+    me_residency:
+      name: "[${bundle.target}] access-controls - Middle East residency"
+      parameters:
+        - {name: catalog, default: "${var.catalog}"}
+        - {name: governance_group, default: "${var.governance_group}"}
+        - {name: pipeline_principal, default: "${var.pipeline_principal}"}
+        - {name: me_catalog, default: "${var.me_catalog}"}
+        - {name: me_country, default: "${var.me_country}"}
+        - {name: me_residency, default: "${var.me_residency}"}
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/15_me_setup.sql}
+        - task_key: policies
+          depends_on: [{task_key: setup}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/16_me_policies.sql}
+        - task_key: seed_sample
+          depends_on: [{task_key: policies}]
+          notebook_task:
+            notebook_path: ../src/seed_regional_sample.py
+            base_parameters: {region: me}
+        - task_key: pipeline
+          depends_on: [{task_key: seed_sample}]
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.me_residency.id}
+        - task_key: checks
+          depends_on: [{task_key: pipeline}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/17_me_checks.sql}

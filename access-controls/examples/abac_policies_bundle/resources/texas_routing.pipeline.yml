@@ -1,0 +1,17 @@
+# Texas residency routing pipeline (posture 3). Serverless SDP, multi-catalog publishing.
+resources:
+  pipelines:
+    texas_routing:
+      name: "[${bundle.target}] access-controls - Texas routing"
+      catalog: ${var.ingest_catalog}
+      schema: tx_ingest_silver
+      serverless: true
+      root_path: ../src/pipelines/texas_routing
+      libraries:
+        - glob:
+            include: ../src/pipelines/texas_routing/transformations/**
+      configuration:
+        config_path: ${workspace.file_path}/src/pipelines/texas_routing/config/routing.yml
+        ingest_catalog: ${var.ingest_catalog}
+        tx_catalog: ${var.tx_catalog}
+        nontx_catalog: ${var.nontx_catalog}

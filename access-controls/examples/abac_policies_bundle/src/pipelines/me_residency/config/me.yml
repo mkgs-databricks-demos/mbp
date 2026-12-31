@@ -1,0 +1,44 @@
+# Middle East in-country residency: one deployment per country (bundle variables me_catalog,
+# me_country, me_residency). A residency guard quarantines records for another country or sector.
+config_version: 1
+source_system: card_switch
+synthetic: true
+auto_loader:
+  format: json
+  inferColumnTypes: false
+  useManagedFileEvents: true          # needs file events on the storage location; set false if unavailable
+  cleanSource: DELETE
+  cleanSourceRetentionPeriod: 7 days
+
+bronze:
+  - name: transactions
+    table: ${me_catalog}.me_bronze.transactions
+    comment: Raw card transactions for one country. Key envelope + VARIANT payload. In-country only.
+    landing_path: /Volumes/${me_catalog}/me_landing/files/transactions
+    envelope: {txn_id: string, customer_id: string, booking_country: string, data_domain: string}
+    archive: ${me_catalog}.me_bronze.transactions_archive
+
+typed_columns:
+  - {name: account_id,    path: account_id,    type: string}
+  - {name: city,          path: city,          type: string}
+  - {name: merchant_name, path: merchant_name, type: string}
+  - {name: amount,        path: amount,        type: "decimal(20,4)"}
+  - {name: txn_ts,        path: txn_ts,        type: timestamp}
+
+residency_guard:
+  country: ${me_country}             # records must be booked here...
+  allowed_domains: [banking]         # ...and belong to this sector; everything else is quarantined
+  quarantine: ${me_catalog}.me_quarantine.residency_mismatch
+
+silver: ${me_catalog}.me_silver.transactions
+keys_table: ${security_catalog}.security.pseudonymisation_keys
+
+products:
+  pseudonymised:
+    table: ${me_catalog}.me_group.transactions_pseudo       # privacy=pseudonymised: approved-flows gate applies
+    hash_columns: [customer_id, account_id]
+    drop_columns: [txn_id, merchant_name, txn_ts, booking_country, data_domain]
+  aggregates:
+    table: ${me_catalog}.me_group.transactions_agg
+    group_by: [city]
+    min_group_size: 10

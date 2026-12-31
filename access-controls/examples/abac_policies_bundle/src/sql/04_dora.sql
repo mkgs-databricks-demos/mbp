@@ -20,6 +20,7 @@ WHEN has_tag_value('reg_dora', 'critical_or_important')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_gdpr')
  AND NOT has_tag('reg_hipaa')
+ AND NOT has_tag('reg_doj')
 MATCH COLUMNS has_tag_value('entity_key', 'business_unit') AS bu
 USING COLUMNS (bu);
 -- @beta DENY lock

@@ -1,0 +1,14 @@
+resources:
+  pipelines:
+    usfed_doj_gate:
+      name: "[${bundle.target}] access-controls - US federal DOJ gate"
+      catalog: ${var.usfed_catalog}
+      schema: usfed_silver
+      serverless: true
+      root_path: ../src/pipelines
+      libraries:
+        - glob:
+            include: ../src/pipelines/usfed_doj_gate/transformations/**
+      configuration:
+        config_path: ${workspace.file_path}/src/pipelines/usfed_doj_gate/config/usfed.yml
+        usfed_catalog: ${var.usfed_catalog}

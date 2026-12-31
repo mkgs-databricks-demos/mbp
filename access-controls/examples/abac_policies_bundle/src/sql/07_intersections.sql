@@ -51,6 +51,7 @@ WHEN has_tag_value('reg_hipaa', 'phi') AND has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_itar')
  AND NOT has_tag('reg_dora')
  AND NOT has_tag('reg_gdpr')
+ AND NOT has_tag('reg_doj')
 MATCH COLUMNS has_tag_value('entity_key', 'patient_id') AS pid, has_tag_value('entity_key', 'patient_state') AS st
 USING COLUMNS (pid, st);
 CREATE OR REPLACE POLICY rows__hipaa_sb1188_genomic
@@ -63,6 +64,7 @@ WHEN has_tag_value('reg_hipaa', 'phi') AND has_tag('reg_tx_sb1188') AND has_tag(
  AND NOT has_tag('reg_itar')
  AND NOT has_tag('reg_dora')
  AND NOT has_tag('reg_gdpr')
+ AND NOT has_tag('reg_doj')
 MATCH COLUMNS has_tag_value('entity_key', 'patient_id') AS pid, has_tag_value('entity_key', 'patient_state') AS st
 USING COLUMNS (pid, st);
 CREATE OR REPLACE POLICY rows__gdpr_dora
@@ -76,6 +78,7 @@ WHEN has_tag('reg_gdpr') AND has_tag('reg_dora')
  AND NOT has_tag('reg_itar')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_hipaa')
+ AND NOT has_tag('reg_doj')
 MATCH COLUMNS has_tag_value('entity_key', 'business_unit') AS bu
 USING COLUMNS (bu);
 CREATE OR REPLACE POLICY rows__itar_gdpr
@@ -88,7 +91,8 @@ WHEN has_tag('reg_itar') AND has_tag('reg_gdpr')
  AND NOT has_tag('reg_tx_genomic')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_dora')
- AND NOT has_tag('reg_hipaa');
+ AND NOT has_tag('reg_hipaa')
+ AND NOT has_tag('reg_doj');
 CREATE OR REPLACE POLICY rows__hipaa_gdpr
 ON CATALOG ${catalog}
 ROW FILTER ${catalog}.security.rows__hipaa_gdpr
@@ -100,6 +104,7 @@ WHEN has_tag_value('reg_hipaa', 'phi') AND has_tag('reg_gdpr')
  AND NOT has_tag('reg_itar')
  AND NOT has_tag('reg_tx_sb1188')
  AND NOT has_tag('reg_dora')
+ AND NOT has_tag('reg_doj')
 MATCH COLUMNS has_tag_value('entity_key', 'patient_id') AS pid
 USING COLUMNS (pid);
 CREATE OR REPLACE POLICY mask__hipaa_gdpr_art9_clinical

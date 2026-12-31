@@ -20,6 +20,7 @@ WHEN has_tag_value('reg_tx_sb1188', 'in_scope')
  AND NOT has_tag('reg_dora')
  AND NOT has_tag('reg_gdpr')
  AND NOT has_tag('reg_hipaa')
+ AND NOT has_tag('reg_doj')
 MATCH COLUMNS has_tag_value('entity_key', 'patient_state') AS st
 USING COLUMNS (st, true);
 -- @beta DENY lock

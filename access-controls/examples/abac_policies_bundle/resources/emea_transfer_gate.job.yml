@@ -1,0 +1,34 @@
+# Requires the abac_policies job first (security tables, GDPR policies).
+resources:
+  jobs:
+    emea_transfer_gate:
+      name: "[${bundle.target}] access-controls - EMEA transfer gate"
+      parameters:
+        - {name: catalog, default: "${var.catalog}"}
+        - {name: governance_group, default: "${var.governance_group}"}
+        - {name: pipeline_principal, default: "${var.pipeline_principal}"}
+        - {name: emea_catalog, default: "${var.emea_catalog}"}
+      tasks:
+        - task_key: setup
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/12_emea_setup.sql}
+        - task_key: seed_sample
+          depends_on: [{task_key: setup}]
+          notebook_task:
+            notebook_path: ../src/seed_regional_sample.py
+            base_parameters: {region: emea}
+        - task_key: pipeline
+          depends_on: [{task_key: seed_sample}]
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.emea_transfer_gate.id}
+        - task_key: column_tags
+          depends_on: [{task_key: pipeline}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/13_emea_tags.sql}
+        - task_key: checks
+          depends_on: [{task_key: column_tags}]
+          notebook_task:
+            notebook_path: ../src/run_sql.py
+            base_parameters: {sql_file: sql/14_emea_checks.sql}
