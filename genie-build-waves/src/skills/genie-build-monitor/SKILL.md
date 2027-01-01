@@ -336,7 +336,10 @@ interactive session. Sections 1-9 still apply as written, with these changes:
   `tick_report` task then fails with `ESCALATION: ...`, which emails the owner. Do not wait for an answer.
 * **Platform start failures:** a session whose every Genie Code attempt failed at about 55 s with no
   conversation (`platform_unavailable`, `BUILD_PAUSED_PLATFORM`) is not the session's fault. Report it;
-  repair from `w<w>_sync` only after a later tick sees a smoke or another task start normally.
+  repair from `w<w>_sync` only after a later tick sees a smoke or another task start normally. That
+  repair **counts** against `max_repairs` like any other (only blackout repairs are free); when the
+  budget is used up, escalate with the options "owner repairs from the Jobs UI after a passing smoke"
+  and "leave the build failed".
 * **"The same failure returned after a repair" needs evidence from after the repair.** A status file,
   gate problem or output older than the repair's start is the earlier attempt's. Check the session
   re-run (`status_check`'s `session_rerun`: its run, result and conversation) before you conclude the

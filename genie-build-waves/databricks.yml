@@ -62,9 +62,6 @@ variables:
     description: "UC Skill id for the build monitor (external agents, and the Level 5 monitor job's tick automation); empty skips publishing"
     default: "genie_build_monitor"
 
-  # Level 5 monitor owner channel (L200-06 3.3b): the project's Genie One thread. Empty: the monitor
-  # creates the thread on its first post and writes the id into vars_file, so the next deploy reuses it
-  # and the owner can rename and pin one thread per project.
   # Level 5 monitor safety tick (Quartz cron, UTC). Default: minutes 7, 14, 21, 28, 35, 42, 49 and 56 of
   # every hour (owner decision 2026-12-30). A tick with nothing new is a short notebook run; the agent
   # starts only on change. "0 7 * * * ?" = hourly.
@@ -72,6 +69,9 @@ variables:
     description: "Quartz cron (UTC) of the monitor's safety tick; default every 7 minutes from :07"
     default: "0 7/7 * * * ?"
 
+  # Level 5 monitor owner channel (L200-06 3.3b): the project's Genie One thread. Empty: the monitor
+  # creates the thread on its first post and writes the id into vars_file, so the next deploy reuses it
+  # and the owner can rename and pin one thread per project.
   genie_one_conversation_id:
     description: "Genie One conversation id of the project's monitor thread; empty = create one on the first post"
     default: ""
